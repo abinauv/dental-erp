@@ -69,9 +69,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const body = await req.json()
     const data = updateTemplateSchema.parse(body)
 
-    // Validate template content if provided
+    // Validate template content if provided, for the template's own channel
     if (data.content) {
-      const validation = templateService.validateTemplate(data.content)
+      const existing = await templateService.getTemplate(id, hospitalId)
+      if (!existing) {
+        return NextResponse.json(
+          { error: await translateError('Template not found') },
+          { status: 404 }
+        )
+      }
+      const validation = templateService.validateTemplate(data.content, existing.channel)
 
       if (!validation.isValid) {
         return NextResponse.json(

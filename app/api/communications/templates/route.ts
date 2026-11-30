@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const data = createTemplateSchema.parse(body)
 
     // Validate template
-    const validation = templateService.validateTemplate(data.content)
+    const validation = templateService.validateTemplate(data.content, data.channel)
 
     if (!validation.isValid) {
       return NextResponse.json(

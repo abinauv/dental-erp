@@ -153,14 +153,11 @@ describe('TemplateService - replaceVariables', () => {
 // ---------------------------------------------------------------------------
 
 describe('TemplateService - extractVariables', () => {
-  // Note: extractVariables regex uses \\s in a regex literal, which matches
-  // literal backslash+s rather than whitespace. Tests verify actual behavior.
-
-  it('returns an array', () => {
+  it('finds each {{variable}} once, with or without spaces inside the braces', () => {
     const vars = templateService.extractVariables(
-      'Hello {{patientName}}, your appointment is {{appointmentDate}}'
+      'Dear {{patientName}}, see you on {{ appointmentDate }}. Bye {{patientName}} - {{clinicName}}'
     )
-    expect(Array.isArray(vars)).toBe(true)
+    expect(vars).toEqual(['patientName', 'appointmentDate', 'clinicName'])
   })
 
   it('returns empty array for content with no variables', () => {
@@ -194,11 +191,25 @@ describe('TemplateService - validateTemplate', () => {
     expect(result.errors).toHaveLength(0)
   })
 
-  it('flags content that is too long for SMS', () => {
-    const longContent = 'A'.repeat(501)
-    const result = templateService.validateTemplate(longContent)
+  it('reports a misspelt variable, which would reach patients as typed', () => {
+    const result = templateService.validateTemplate('Dear {{patientNmae}}, your bill is ready.')
     expect(result.isValid).toBe(false)
-    expect(result.errors.some((e) => e.includes('too long'))).toBe(true)
+    expect(result.unknownVariables).toEqual(['patientNmae'])
+  })
+
+  it('flags an SMS that is too long, but not an email', () => {
+    const longContent = 'A'.repeat(501)
+    const sms = templateService.validateTemplate(longContent, 'SMS')
+    expect(sms.isValid).toBe(false)
+    expect(sms.errors.some((e) => e.includes('too long'))).toBe(true)
+    expect(templateService.validateTemplate(longContent, 'EMAIL').isValid).toBe(true)
+  })
+
+  it('stays fast on content full of unclosed braces', () => {
+    const content = '{{'.repeat(25_000) + 'x'
+    const started = performance.now()
+    templateService.validateTemplate(content, 'SMS')
+    expect(performance.now() - started).toBeLessThan(500)
   })
 
   it('allows content under 500 chars', () => {

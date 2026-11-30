@@ -96,7 +96,8 @@ export async function sendInviteEmail(params: {
     })
     return true
   } catch (err) {
-    logger.error({ err }, `[email-helpers] Failed to send invite email to ${to}:`)
+    // Not the address: it's personal data, and the email log has it.
+    logger.error({ err, hospitalId }, '[email-helpers] Failed to send invite email')
     return false
   }
 }
@@ -138,7 +139,8 @@ export async function sendVerificationEmail(params: {
     })
     return true
   } catch (err) {
-    logger.error({ err }, `[email-helpers] Failed to send verification email to ${to}:`)
+    // Not the address: it's personal data, and the email log has it.
+    logger.error({ err, hospitalId }, '[email-helpers] Failed to send verification email')
     return false
   }
 }
@@ -179,7 +181,7 @@ export async function sendPasswordResetEmail(params: {
     })
     return true
   } catch (err) {
-    logger.error({ err }, `[email-helpers] Failed to send password reset email to ${to}:`)
+    logger.error({ err, hospitalId }, '[email-helpers] Failed to send password reset email')
     return false
   }
 }
