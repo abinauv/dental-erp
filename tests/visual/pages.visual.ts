@@ -47,6 +47,7 @@ const PAGES: { path: string; core?: boolean }[] = [
   { path: '/staff/new' },
   { path: '/staff/attendance' },
   { path: '/staff/leaves' },
+  { path: '/staff/invites' },
   { path: '/communications' },
   { path: '/communications/analytics' },
   { path: '/communications/automations' },

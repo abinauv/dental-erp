@@ -51,18 +51,9 @@ export default function BookAppointment() {
   const [bookingResult, setBookingResult] = useState<any>(null)
   const [error, setError] = useState('')
 
-  // Fetch doctors on mount — uses portal API which provides hospitalId
+  // The clinic's doctors, from the signed-in patient's clinic. The portal
+  // layout has already sent anyone not signed in to the login page.
   useEffect(() => {
-    // We need to know the hospital slug. Get it from the portal context cookie
-    // by calling the dashboard API which requires auth.
-    fetch('/api/patient-portal/appointments?filter=upcoming&limit=0')
-      .then(() => {
-        // The slug comes from the portal layout context.
-        // For booking, we use the patient portal appointment API directly.
-      })
-      .catch(() => {})
-
-    // Fetch doctors via a helper that reads from the portal auth context
     fetchDoctors()
   }, [])
 

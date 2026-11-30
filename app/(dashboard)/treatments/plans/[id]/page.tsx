@@ -462,7 +462,7 @@ export default function TreatmentPlanDetailPage({ params }: { params: Promise<{ 
                 </div>
               </div>
 
-              {plan.estimatedDuration && (
+              {!!plan.estimatedDuration && (
                 <div>
                   <div className="text-sm text-muted-foreground">{t('estDuration')}</div>
                   <div className="font-medium">

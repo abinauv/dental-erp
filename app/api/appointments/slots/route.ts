@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { clinicHoursOn, DEFAULT_CLINIC_HOURS, weekdayOf } from '@/lib/working-hours'
 
 // GET - Get available time slots for a doctor on a specific date
 export async function GET(request: NextRequest) {
@@ -33,18 +34,9 @@ export async function GET(request: NextRequest) {
       select: { workingHours: true },
     })
 
-    let workingHours = { start: '09:00', end: '21:00', lunchStart: '13:00', lunchEnd: '14:00' }
-
-    if (hospital?.workingHours) {
-      try {
-        workingHours = JSON.parse(hospital.workingHours)
-      } catch (e) {
-        // Use defaults
-      }
-    }
-
     // Check if it's a holiday for this hospital
     const dateObj = new Date(date)
+    const clinicHours = clinicHoursOn(hospital?.workingHours, dateObj)
     const holiday = await prisma.holiday.findFirst({
       where: {
         hospitalId,
@@ -70,7 +62,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get doctor's shift for the day of week
-    const dayOfWeek = dateObj.getDay()
+    const dayOfWeek = weekdayOf(dateObj)
     const doctorShift = await prisma.staffShift.findUnique({
       where: {
         staffId_dayOfWeek: {
@@ -95,6 +87,16 @@ export async function GET(request: NextRequest) {
         duration: true,
       },
     })
+
+    // Closed that day, unless the doctor has a shift of their own.
+    if (!clinicHours && !doctorShift) {
+      return NextResponse.json({
+        available: false,
+        reason: await translateError('The clinic is closed on this day'),
+        slots: [],
+      })
+    }
+    const workingHours = clinicHours ?? DEFAULT_CLINIC_HOURS
 
     // Generate all possible slots
     const slots: { time: string; available: boolean }[] = []

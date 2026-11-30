@@ -102,8 +102,15 @@ export async function GET(req: Request) {
     emailDailyMap[day] = (emailDailyMap[day] || 0) + entry._count
   }
 
-  // Combine into daily trend
+  // Combine into daily trend. For a fixed period, every day in it, quiet days
+  // included: the chart gives each day an equal share of its width, so a period
+  // with messages on one day would otherwise draw one bar across the whole chart.
   const allDays = new Set([...Object.keys(smsDailyMap), ...Object.keys(emailDailyMap)])
+  if (since) {
+    for (let day = new Date(since); day <= now; day = new Date(day.getTime() + 86400000)) {
+      allDays.add(day.toISOString().split('T')[0])
+    }
+  }
   const dailyTrend = Array.from(allDays)
     .sort()
     .map((day) => ({

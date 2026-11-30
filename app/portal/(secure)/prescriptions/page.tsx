@@ -127,7 +127,7 @@ export default function PatientPrescriptions() {
                                 })
                               : item.medication?.name || item.medicationName}
                           </p>
-                          {item.quantity && (
+                          {!!item.quantity && (
                             <Badge variant="outline" className="text-xs">
                               {t('qty', { quantity: item.quantity })}
                             </Badge>

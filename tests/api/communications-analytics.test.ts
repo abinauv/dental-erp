@@ -205,6 +205,22 @@ describe('GET /api/communications/analytics', () => {
     }
   })
 
+  it('lists every day of a fixed period, quiet days included', async () => {
+    mockAuth()
+    mockAllAnalytics()
+    const res = await analyticsGET(makeReq('/api/communications/analytics?period=7d'))
+    const { dailyTrend } = await res.json()
+    const dates = dailyTrend.map((d: { date: string }) => d.date)
+    // The seven days back to today, each once, in order.
+    const week = Array.from({ length: 8 }, (_, i) =>
+      new Date(Date.now() - (7 - i) * 86400000).toISOString().slice(0, 10)
+    )
+    for (const day of week) expect(dates).toContain(day)
+    expect([...dates].sort()).toEqual(dates)
+    expect(new Set(dates).size).toBe(dates.length)
+    expect(dailyTrend.some((d: { sms: number; email: number }) => d.sms + d.email === 0)).toBe(true)
+  })
+
   it('returns template performance data', async () => {
     mockAuth()
     mockAllAnalytics()

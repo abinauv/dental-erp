@@ -396,7 +396,7 @@ export default function PreAuthorizationsPage() {
                         {proc.name}{' '}
                         {proc.code && <span className="text-muted-foreground">({proc.code})</span>}
                       </span>
-                      {proc.cost && (
+                      {!!proc.cost && (
                         <span className="font-medium">{formatCurrency(proc.cost)}</span>
                       )}
                     </div>

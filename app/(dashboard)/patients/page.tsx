@@ -45,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ExportMenu } from '@/components/ui/export-menu'
+import { bloodGroupLabel } from '@/lib/patient-format'
 
 interface Patient {
   id: string
@@ -307,7 +308,9 @@ export default function PatientsPage() {
                       <div className="text-sm">{t('ageYears', { age: patient.age })}</div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{patient.bloodGroup || t('na')}</Badge>
+                      <Badge variant="outline">
+                        {bloodGroupLabel(patient.bloodGroup) || t('na')}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       <div className="text-sm text-muted-foreground">{patient.city || t('na')}</div>

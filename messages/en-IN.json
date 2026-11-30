@@ -75,7 +75,7 @@
       "checkEmail": "Please check your email to verify your account.",
       "errorTitle": "Error",
       "title": "Create your clinic",
-      "subtitle": "Start your free trial with up to 100 patients",
+      "subtitle": "Set up your clinic and its admin account",
       "hospitalNameLabel": "Hospital/Clinic Name",
       "hospitalNamePlaceholder": "Dr. Smith's Dental Clinic",
       "yourNameLabel": "Your Name",
@@ -1271,7 +1271,25 @@
       "noInvoices": "No invoices found",
       "colInvoice": "Invoice #",
       "colAmount": "Amount",
-      "colPaid": "Paid"
+      "colPaid": "Paid",
+      "allergiesNoted": "Allergies noted, not specified",
+      "allergyKind": {
+        "drug": "Drugs",
+        "food": "Food",
+        "material": "Materials"
+      },
+      "condition": {
+        "diabetes": "Diabetes",
+        "hypertension": "Hypertension",
+        "heartDisease": "Heart disease",
+        "bleedingDisorder": "Bleeding disorder",
+        "asthma": "Asthma",
+        "thyroid": "Thyroid disorder",
+        "hepatitis": "Hepatitis",
+        "hiv": "HIV",
+        "epilepsy": "Epilepsy",
+        "pregnant": "Pregnant"
+      }
     }
   },
   "appointments": {
@@ -1724,12 +1742,8 @@
       "followUpRequiredTitle": "Follow-up Required",
       "dateNotScheduled": "Date not scheduled",
       "scheduleFollowUp": "Schedule Follow-up",
-      "prescriptions": "Prescriptions",
-      "prescriptionsIssued": "{count, plural, one {# prescription issued} other {# prescriptions issued}}",
-      "viewPrescriptions": "View Prescriptions",
       "billing": "Billing",
       "invoiceItems": "{count, plural, one {# invoice item} other {# invoice items}}",
-      "viewInvoices": "View Invoices",
       "completeTitle": "Complete Treatment",
       "completeDesc": "Add final notes and complete this treatment.",
       "procedureNotesPlaceholder": "Final procedure notes… (use mic for voice dictation)",
@@ -4682,6 +4696,46 @@
       "createFailed": "Failed to create staff member",
       "passwordHint": "They'll choose their own password the first time they sign in.",
       "passwordRules": "The password doesn't meet your clinic's password rules."
+    },
+    "invites": {
+      "title": "Staff Invitations",
+      "subtitle": "Invite staff by email. They set their own password when they accept.",
+      "back": "Back to staff",
+      "invite": "Invite staff",
+      "error": "Error",
+      "loadFailed": "Couldn’t load the invitations.",
+      "inviteFailed": "Couldn’t create the invitation.",
+      "actionFailed": "That didn’t work. Please try again.",
+      "sentTitle": "Invitation sent",
+      "sent": "An invitation was emailed to {email}.",
+      "createdTitle": "Invitation created",
+      "notEmailed": "The email to {email} couldn’t be sent. Check the clinic’s email settings, then resend it.",
+      "cancelled": "The invitation to {email} was cancelled.",
+      "emptyTitle": "No invitations yet",
+      "emptyDescription": "Invite a doctor, receptionist, accountant or lab technician to join your clinic.",
+      "colName": "Invited",
+      "colRole": "Role",
+      "colStatus": "Status",
+      "colSent": "Sent",
+      "colExpires": "Expires",
+      "colActions": "Actions",
+      "acceptedOn": "Joined {date}",
+      "resend": "Resend",
+      "cancel": "Cancel",
+      "status": {
+        "PENDING": "Pending",
+        "ACCEPTED": "Accepted",
+        "EXPIRED": "Expired",
+        "CANCELLED": "Cancelled"
+      },
+      "dialogTitle": "Invite a staff member",
+      "dialogDescription": "They’ll get an email with a link to set up their account. The link is valid for 7 days.",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "rolePlaceholder": "Select a role",
+      "close": "Close",
+      "send": "Send invitation"
     }
   },
   "lab": {
