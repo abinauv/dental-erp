@@ -123,7 +123,10 @@ describe('GET /api/crm/segments', () => {
     await segmentsGET(makeReq('/api/crm/segments'))
     // Not a booking still ahead, nor a cancellation or no-show.
     expect(vi.mocked(prisma.patient.findMany).mock.calls[0][0].select.appointments).toMatchObject({
-      where: { status: { in: ['COMPLETED', 'CHECKED_IN', 'IN_PROGRESS'] } },
+      where: {
+        status: { in: ['COMPLETED', 'CHECKED_IN', 'IN_PROGRESS'] },
+        scheduledDate: { lte: expect.any(Date) },
+      },
       orderBy: { scheduledDate: 'desc' },
       take: 1,
     })
