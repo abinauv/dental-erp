@@ -280,7 +280,8 @@ class TemplateService {
   }
 
   extractVariables(content: string): string[] {
-    const regex = /{{\\s*([a-zA-Z0-9_]+)\\s*}}/g
+    // \s here, not \\s: a regex literal, unlike the RegExp string in render().
+    const regex = /{{\s*([a-zA-Z0-9_]+)\s*}}/g
     const variables: string[] = []
     let match
 
@@ -293,7 +294,11 @@ class TemplateService {
     return variables
   }
 
-  validateTemplate(content: string): {
+  /** `channel`: the length limit is for SMS only; an email can be long. */
+  validateTemplate(
+    content: string,
+    channel?: string
+  ): {
     isValid: boolean
     errors: string[]
     unknownVariables: string[]
@@ -307,9 +312,11 @@ class TemplateService {
       errors.push(`Unknown variables found: ${unknownVariables.join(', ')}`)
     }
 
-    // Check for SMS length (if applicable)
-    const contentWithoutVars = content.replace(/{{[^}]+}}/g, 'X'.repeat(20))
-    if (contentWithoutVars.length > 500) {
+    // SMS length, with each variable counted as 20 characters.
+    // [^{}], not [^}]: a run of '{' with no closing braces would otherwise be
+    // rescanned from every '{{' (slow on long input).
+    const contentWithoutVars = content.replace(/{{[^{}]*}}/g, 'X'.repeat(20))
+    if (channel === 'SMS' && contentWithoutVars.length > 500) {
       errors.push('Content may be too long for SMS (estimated > 500 characters)')
     }
 

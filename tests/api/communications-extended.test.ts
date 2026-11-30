@@ -161,8 +161,20 @@ describe('PUT /api/communications/templates/[id]', () => {
     expect(res.status).toBe(401)
   })
 
-  it('validates template content before update', async () => {
+  it('returns 404 when updating the content of a template that does not exist', async () => {
     mockAuth()
+    mockTemplateService.getTemplate.mockResolvedValue(null)
+    const res = await templateDetailPUT(
+      makeReq('/api/communications/templates/t9', 'PUT', { content: 'Hello' }),
+      makeParams('t9') as any
+    )
+    expect(res.status).toBe(404)
+    expect(mockTemplateService.updateTemplate).not.toHaveBeenCalled()
+  })
+
+  it('validates template content before update, for its own channel', async () => {
+    mockAuth()
+    mockTemplateService.getTemplate.mockResolvedValue({ id: 't1', channel: 'EMAIL' })
     mockTemplateService.validateTemplate.mockReturnValue({
       isValid: false,
       errors: ['Invalid variable'],
@@ -175,6 +187,7 @@ describe('PUT /api/communications/templates/[id]', () => {
     const body = await res.json()
     expect(res.status).toBe(400)
     expect(body.error).toContain('validation')
+    expect(mockTemplateService.validateTemplate).toHaveBeenCalledWith('Hello {{bad_var}}', 'EMAIL')
   })
 
   it('updates template successfully', async () => {
