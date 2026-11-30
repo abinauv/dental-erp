@@ -464,7 +464,7 @@ export default function AppointmentsPage() {
                     <TableRow key={appointment.id}>
                       <TableCell>
                         <div className="font-medium">{appointment.appointmentNo}</div>
-                        {appointment.chairNumber && (
+                        {!!appointment.chairNumber && (
                           <div className="text-sm text-muted-foreground">
                             {t('chair', { number: appointment.chairNumber })}
                           </div>

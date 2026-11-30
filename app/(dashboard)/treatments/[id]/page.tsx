@@ -36,10 +36,10 @@ import {
   Edit,
   Printer,
   AlertCircle,
-  Pill,
   Receipt,
 } from 'lucide-react'
 import { VoiceInput } from '@/components/clinical/voice-input'
+import { bloodGroupLabel } from '@/lib/patient-format'
 import {
   treatmentStatusConfig,
   procedureCategoryConfig,
@@ -101,8 +101,10 @@ interface Treatment {
     scheduledTime: string
     status: string
   } | null
-  prescriptions: any[]
-  invoiceItems: any[]
+  invoiceItems: {
+    id: string
+    invoice: { id: string; invoiceNo: string; status: string; totalAmount: string | number }
+  }[]
 }
 
 export default function TreatmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -239,6 +241,12 @@ export default function TreatmentDetailPage({ params }: { params: Promise<{ id: 
   }
 
   const teeth = treatment.toothNumbers ? parseToothNumbers(treatment.toothNumbers) : []
+  // The invoices this treatment was billed on, once each.
+  const invoices = [
+    ...new Map(
+      (treatment.invoiceItems ?? []).map((item) => [item.invoice.id, item.invoice])
+    ).values(),
+  ]
 
   return (
     <div className="space-y-6">
@@ -522,7 +530,7 @@ export default function TreatmentDetailPage({ params }: { params: Promise<{ id: 
                 {treatment.patient.bloodGroup && (
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">{t('bloodGroup')}</span>
-                    <Badge variant="outline">{treatment.patient.bloodGroup}</Badge>
+                    <Badge variant="outline">{bloodGroupLabel(treatment.patient.bloodGroup)}</Badge>
                   </div>
                 )}
               </div>
@@ -607,35 +615,17 @@ export default function TreatmentDetailPage({ params }: { params: Promise<{ id: 
                 ) : (
                   <p className="text-sm text-muted-foreground">{t('dateNotScheduled')}</p>
                 )}
-                <Button variant="outline" size="sm" className="w-full mt-4">
-                  {t('scheduleFollowUp')}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Prescriptions */}
-          {treatment.prescriptions.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Pill className="h-5 w-5" />
-                  {t('prescriptions')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-sm">
-                  {t('prescriptionsIssued', { count: treatment.prescriptions.length })}
-                </div>
-                <Button variant="outline" size="sm" className="w-full mt-4">
-                  {t('viewPrescriptions')}
-                </Button>
+                <Link href={`/appointments/new?patientId=${treatment.patient.id}`}>
+                  <Button variant="outline" size="sm" className="w-full mt-4">
+                    {t('scheduleFollowUp')}
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
           )}
 
           {/* Invoices */}
-          {treatment.invoiceItems.length > 0 && (
+          {invoices.length > 0 && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -647,9 +637,13 @@ export default function TreatmentDetailPage({ params }: { params: Promise<{ id: 
                 <div className="text-sm">
                   {t('invoiceItems', { count: treatment.invoiceItems.length })}
                 </div>
-                <Button variant="outline" size="sm" className="w-full mt-4">
-                  {t('viewInvoices')}
-                </Button>
+                {invoices.map((invoice) => (
+                  <Link key={invoice.id} href={`/billing/invoices/${invoice.id}`}>
+                    <Button variant="outline" size="sm" className="w-full mt-2">
+                      {invoice.invoiceNo}
+                    </Button>
+                  </Link>
+                ))}
               </CardContent>
             </Card>
           )}

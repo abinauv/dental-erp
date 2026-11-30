@@ -85,6 +85,7 @@ import { ImageViewer } from '@/components/imaging/image-viewer'
 import { ImageAnnotator, type Annotation } from '@/components/imaging/image-annotator'
 import { ImageCompare } from '@/components/imaging/image-compare'
 import { uploadUrl } from '@/lib/storage/keys'
+import { bloodGroupLabel } from '@/lib/patient-format'
 
 interface Patient {
   id: string
@@ -105,12 +106,29 @@ interface Patient {
   emergencyContactName?: string
   emergencyContactPhone?: string
   emergencyContactRelation?: string
+  // The MedicalHistory record, as the API sends it.
   medicalHistory?: {
-    allergies?: string[]
-    chronicConditions?: string[]
-    currentMedications?: string[]
-    familyHistory?: string
-  }
+    hasAllergies: boolean
+    drugAllergies: string | null
+    foodAllergies: string | null
+    materialAllergies: string | null
+    hasDiabetes: boolean
+    diabetesType: string | null
+    hasHypertension: boolean
+    hasHeartDisease: boolean
+    heartCondition: string | null
+    hasBleedingDisorder: boolean
+    hasAsthma: boolean
+    hasThyroid: boolean
+    thyroidType: string | null
+    hasHepatitis: boolean
+    hepatitisType: string | null
+    hasHiv: boolean
+    hasEpilepsy: boolean
+    isPregnant: boolean
+    otherConditions: string | null
+    currentMedications: string | null
+  } | null
   appointments: any[]
   treatments: any[]
   invoices: any[]
@@ -463,7 +481,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
               <Badge variant="outline">
                 {tGender.has(patient.gender) ? tGender(patient.gender) : patient.gender}
               </Badge>
-              {patient.bloodGroup && <Badge variant="secondary">{patient.bloodGroup}</Badge>}
+              {patient.bloodGroup && (
+                <Badge variant="secondary">{bloodGroupLabel(patient.bloodGroup)}</Badge>
+              )}
             </div>
           </div>
         </div>
@@ -594,7 +614,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">{t('bloodGroup')}</p>
-                    <p>{patient.bloodGroup || t('na')}</p>
+                    <p>{bloodGroupLabel(patient.bloodGroup) || t('na')}</p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">{t('occupation')}</p>
@@ -640,47 +660,88 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {patient.medicalHistory ? (
-                  <div className="space-y-3">
-                    {patient.medicalHistory.allergies &&
-                      patient.medicalHistory.allergies.length > 0 && (
+                {(() => {
+                  const history = patient.medicalHistory
+                  const allergies = history
+                    ? (
+                        [
+                          ['drug', history.drugAllergies],
+                          ['food', history.foodAllergies],
+                          ['material', history.materialAllergies],
+                        ] as const
+                      ).filter(([, value]) => value?.trim())
+                    : []
+                  const conditions = history
+                    ? (
+                        [
+                          ['diabetes', history.hasDiabetes, history.diabetesType],
+                          ['hypertension', history.hasHypertension, null],
+                          ['heartDisease', history.hasHeartDisease, history.heartCondition],
+                          ['bleedingDisorder', history.hasBleedingDisorder, null],
+                          ['asthma', history.hasAsthma, null],
+                          ['thyroid', history.hasThyroid, history.thyroidType],
+                          ['hepatitis', history.hasHepatitis, history.hepatitisType],
+                          ['hiv', history.hasHiv, null],
+                          ['epilepsy', history.hasEpilepsy, null],
+                          ['pregnant', history.isPregnant, null],
+                        ] as const
+                      ).filter(([, present]) => present)
+                    : []
+                  const hasAllergies = !!history?.hasAllergies || allergies.length > 0
+                  if (
+                    !history ||
+                    (!hasAllergies &&
+                      conditions.length === 0 &&
+                      !history.otherConditions?.trim() &&
+                      !history.currentMedications?.trim())
+                  ) {
+                    return <p className="text-muted-foreground">{t('noMedicalHistory')}</p>
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {hasAllergies && (
                         <div>
                           <p className="text-sm text-muted-foreground">{t('allergies')}</p>
                           <div className="flex flex-wrap gap-1 mt-1">
-                            {patient.medicalHistory.allergies.map((allergy, i) => (
-                              <Badge key={i} variant="destructive">
-                                {allergy}
-                              </Badge>
-                            ))}
+                            {allergies.length > 0 ? (
+                              allergies.map(([kind, value]) => (
+                                <Badge key={kind} variant="destructive">
+                                  {t(`allergyKind.${kind}`)}: {value}
+                                </Badge>
+                              ))
+                            ) : (
+                              <Badge variant="destructive">{t('allergiesNoted')}</Badge>
+                            )}
                           </div>
                         </div>
                       )}
-                    {patient.medicalHistory.chronicConditions &&
-                      patient.medicalHistory.chronicConditions.length > 0 && (
+                      {(conditions.length > 0 || history.otherConditions?.trim()) && (
                         <div>
                           <p className="text-sm text-muted-foreground">{t('chronicConditions')}</p>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {patient.medicalHistory.chronicConditions.map((condition, i) => (
-                              <Badge key={i} variant="secondary">
-                                {condition}
-                              </Badge>
-                            ))}
-                          </div>
+                          {conditions.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {conditions.map(([condition, , detail]) => (
+                                <Badge key={condition} variant="secondary">
+                                  {t(`condition.${condition}`)}
+                                  {detail ? ` (${detail})` : ''}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                          {history.otherConditions?.trim() && (
+                            <p className="text-sm mt-1">{history.otherConditions}</p>
+                          )}
                         </div>
                       )}
-                    {patient.medicalHistory.currentMedications &&
-                      patient.medicalHistory.currentMedications.length > 0 && (
+                      {history.currentMedications?.trim() && (
                         <div>
                           <p className="text-sm text-muted-foreground">{t('currentMedications')}</p>
-                          <p className="text-sm">
-                            {patient.medicalHistory.currentMedications.join(', ')}
-                          </p>
+                          <p className="text-sm">{history.currentMedications}</p>
                         </div>
                       )}
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground">{t('noMedicalHistory')}</p>
-                )}
+                    </div>
+                  )
+                })()}
               </CardContent>
             </Card>
           </div>
@@ -834,12 +895,12 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                                     {t('teeth', { teeth: event.metadata.toothNumbers })}
                                   </span>
                                 )}
-                                {event.metadata.cost && (
+                                {!!event.metadata.cost && (
                                   <span className="text-xs bg-muted px-2 py-1 rounded">
                                     {fmt.formatCurrency(Number(event.metadata.cost))}
                                   </span>
                                 )}
-                                {event.metadata.amount && (
+                                {!!event.metadata.amount && (
                                   <span className="text-xs bg-muted px-2 py-1 rounded">
                                     {fmt.formatCurrency(Number(event.metadata.amount))}
                                   </span>

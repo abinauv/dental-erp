@@ -31,7 +31,10 @@ export async function GET(request: NextRequest) {
         lastName: true,
         phone: true,
         createdAt: true,
+        // The last visit: an appointment the patient came to, not a booking
+        // still ahead or one they missed.
         appointments: {
+          where: { status: { in: ['COMPLETED', 'CHECKED_IN', 'IN_PROGRESS'] } },
           select: { scheduledDate: true, status: true },
           orderBy: { scheduledDate: 'desc' },
           take: 1,

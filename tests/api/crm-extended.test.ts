@@ -117,6 +117,18 @@ describe('GET /api/crm/segments', () => {
     expect(body.segments).toHaveProperty('highValue')
   })
 
+  it('takes the last visit from appointments the patient came to', async () => {
+    mockAuth()
+    vi.mocked(prisma.patient.findMany).mockResolvedValue([] as any)
+    await segmentsGET(makeReq('/api/crm/segments'))
+    // Not a booking still ahead, nor a cancellation or no-show.
+    expect(vi.mocked(prisma.patient.findMany).mock.calls[0][0].select.appointments).toMatchObject({
+      where: { status: { in: ['COMPLETED', 'CHECKED_IN', 'IN_PROGRESS'] } },
+      orderBy: { scheduledDate: 'desc' },
+      take: 1,
+    })
+  })
+
   it('classifies new patients (registered < 3 months)', async () => {
     mockAuth()
     vi.mocked(prisma.patient.findMany).mockResolvedValue([
