@@ -121,7 +121,8 @@ export default function QueueManagementPage() {
   const fetchQueue = async () => {
     try {
       const params = new URLSearchParams()
-      if (selectedDoctor) params.append('doctorId', selectedDoctor)
+      // 'all' is the filter's own value for every doctor, not a doctor's id.
+      if (selectedDoctor && selectedDoctor !== 'all') params.append('doctorId', selectedDoctor)
 
       const response = await fetch(`/api/appointments/today?${params}`)
       if (response.ok) {
@@ -281,7 +282,7 @@ export default function QueueManagementPage() {
             <p className="text-xs text-muted-foreground mt-1">
               {getDoctorName(appointment.doctor)}
             </p>
-            {appointment.chairNumber && (
+            {!!appointment.chairNumber && (
               <p className="text-xs text-muted-foreground">
                 {t('chair', { number: appointment.chairNumber })}
               </p>

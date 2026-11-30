@@ -594,5 +594,6 @@
   "roomName is required": "roomName ist erforderlich",
   "shifts must be an array": "shifts muss ein Array sein",
   "templateId is required": "templateId ist erforderlich",
-  "token, orderId, paymentId are required": "token, orderId und paymentId sind erforderlich"
+  "token, orderId, paymentId are required": "token, orderId und paymentId sind erforderlich",
+  "The clinic is closed on this day": "Die Praxis ist an diesem Tag geschlossen"
 }
