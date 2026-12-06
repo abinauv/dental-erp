@@ -37,7 +37,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       })
     : null
 
-  // Redirect to onboarding if not complete (except if already on onboarding page)
+  // A clinic that hasn't finished setup goes to the wizard. It lives in its own
+  // route group, app/(onboarding), so it isn't rendered through this layout:
+  // inside it, this redirect sent /onboarding to itself (#117).
   if (hospital && !hospital.onboardingCompleted) {
     redirect('/onboarding')
   }

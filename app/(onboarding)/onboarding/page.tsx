@@ -95,6 +95,7 @@ export default function OnboardingPage() {
   const {
     register,
     handleSubmit,
+    trigger,
     formState: { errors },
     setValue,
     watch,
@@ -190,7 +191,12 @@ export default function OnboardingPage() {
     }
   }
 
-  const nextStep = () => setCurrentStep((prev) => Math.min(prev + 1, 3))
+  // The clinic details are required: check them before moving on, where their
+  // errors can still be seen.
+  const nextStep = async () => {
+    if (currentStep === 1 && !(await trigger(['address', 'city', 'state', 'pincode']))) return
+    setCurrentStep((prev) => Math.min(prev + 1, 3))
+  }
   const prevStep = () => setCurrentStep((prev) => Math.max(prev - 1, 1))
 
   return (
@@ -235,7 +241,7 @@ export default function OnboardingPage() {
             <CardDescription>{t(`stepDescription.${currentStep}`)}</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(onSubmit, () => setCurrentStep(1))}>
               {/* Step 1: Clinic Details */}
               {currentStep === 1 && (
                 <div className="space-y-4">
@@ -460,13 +466,16 @@ export default function OnboardingPage() {
                     {t('nav.back')}
                   </Button>
 
+                  {/* Separate keys: one reused <button> would turn into the submit
+                      button during the click on Next, and submit the form from
+                      step 2, skipping Payment Setup. */}
                   {currentStep < 3 ? (
-                    <Button type="button" onClick={nextStep}>
+                    <Button key="next" type="button" onClick={nextStep}>
                       {t('nav.next')}
                       <ChevronRight className="h-4 w-4 ml-1" />
                     </Button>
                   ) : (
-                    <Button type="submit" disabled={isLoading}>
+                    <Button key="submit" type="submit" disabled={isLoading}>
                       {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('nav.completeSetup')}
                     </Button>
