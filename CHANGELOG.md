@@ -42,7 +42,9 @@ set of screens that broke on real data. No database migrations.
   limit applied to every channel.
 - Smaller display fixes: blood groups as written (O+), not as stored
   (O_POSITIVE); no stray "0" on treatment plans; CRM no longer counts future
-  bookings as a patient's last visit; the message volume chart shows each day.
+  bookings as a patient's last visit; the message volume chart shows each day;
+  an empty dropdown's placeholder is greyed out, so it no longer looks like a
+  chosen value.
 - Sign-up no longer offers a free trial with up to 100 patients: clinics have
   had no limits since 2.0.1.
 
