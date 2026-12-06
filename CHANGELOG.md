@@ -11,6 +11,62 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-06
+
+Fixes the setup wizard, which no newly signed-up clinic could reach, and a
+set of screens that broke on real data. No database migrations.
+
+### Fixed
+
+- A newly signed-up clinic landed on a blank page instead of the setup wizard,
+  and stayed there (#117, reported by @phuong-journal). The wizard now opens.
+  Its Payment Setup step is no longer skipped, and a missing required clinic
+  detail is pointed out instead of the wizard doing nothing.
+- No booking screen offered free times once a clinic had set its opening hours:
+  staff booking, the patient portal and online booking. Free times now follow
+  each day's hours; a closed day offers none, unless the doctor has a shift.
+- The treatment page didn't open, for any treatment. Its follow-up and invoice
+  buttons now work.
+- The patient page's medical history was always empty. Allergies, conditions
+  and current medications now show.
+- Today's Queue was empty unless one doctor was chosen.
+- Staff → Invites led to a missing page. Staff can now be invited, and
+  invitations resent or cancelled, from there.
+- Receptionists saw an error on Billing. They now see the billing pages their
+  role can open.
+- Booking in the patient portal showed an empty form to a visitor who wasn't
+  signed in, and left the portal's menu when signed in.
+- A misspelt variable in a message template, such as `{{patientNmae}}`, wasn't
+  caught when the template was saved, and reached patients as typed. It is now
+  refused. Email templates over 500 characters can be saved: the SMS length
+  limit applied to every channel.
+- Smaller display fixes: blood groups as written (O+), not as stored
+  (O_POSITIVE); no stray "0" on treatment plans; CRM no longer counts future
+  bookings as a patient's last visit; the message volume chart shows each day;
+  an empty dropdown's placeholder is greyed out, so it no longer looks like a
+  chosen value.
+- Sign-up no longer offers a free trial with up to 100 patients: clinics have
+  had no limits since 2.0.1.
+
+### Security
+
+- A failed email no longer writes the recipient's address to the server log.
+- `cross-spawn` 7.1.2, used by the migration tool in the image: command
+  injection on Windows. ESLint's `minimatch` is 11.0.10.
+
+### Changed
+
+- Dependency updates, among them better-auth 1.7.28, next-intl 4.16 and the
+  Anthropic SDK 1.14. The unused `@types/nodemailer` is removed: nodemailer
+  ships its own types.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- A clinic that got past the blank page by setting `onboardingCompleted` in the
+  database (the workaround in #117) needs nothing more; its address, hours and
+  payment details can be filled in under Settings.
+
 ## [3.2.0] - 2026-11-18
 
 Adds a full audit trail: every change to clinic records and every sign-in is
