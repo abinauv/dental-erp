@@ -66,18 +66,20 @@ and `openssl rand -hex 32` produce the same thing.
 Two that are easy to get wrong:
 
 - **`NEXTAUTH_URL` must be the public HTTPS URL**, exactly as a browser will
-  see it. Wrong value means redirect loops and cookies set on the wrong host.
+  see it. Wrong value means redirect loops, cookies set on the wrong host, and
+  sign-in refused. Serving more than one address (say the public name and a LAN
+  IP)? List the others, comma-separated, in `BETTER_AUTH_TRUSTED_ORIGINS`.
 - **`ENCRYPTION_KEY` cannot be rotated casually.** It encrypts stored
   payment-gateway credentials; change it and they become undecryptable. Keep a
   copy somewhere other than this server.
 
 Then pin your version. `latest` means the next `docker compose pull` changes
 what you are running without asking. Image tags are the version number
-without a leading `v` (`3.2.1`, or `3.2` / `3` to follow patch or minor
+without a leading `v` (`3.2.2`, or `3.2` / `3` to follow patch or minor
 releases):
 
 ```bash
-DENTAL_ERP_VERSION="3.2.1"
+DENTAL_ERP_VERSION="3.2.2"
 ```
 
 ## 3. Start it
@@ -214,7 +216,7 @@ lifecycle policy there. The database backup still covers everything else.
 
 ```bash
 ./backup.sh                          # first, always
-# edit .env: DENTAL_ERP_VERSION="3.2.2"
+# edit .env: DENTAL_ERP_VERSION="3.2.3"
 docker compose pull
 docker compose up -d
 ```
@@ -253,7 +255,7 @@ container health with no extra configuration.
 ## Running the image without Compose
 
 ```bash
-docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.2.1
+docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.2.2
 ```
 
 **Mount a volume at `/app/uploads`.** On the default `STORAGE_DRIVER=local`,
@@ -274,7 +276,7 @@ Running the image this way does not migrate the database. The image carries the
 Prisma CLI to do it:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.2.1   node node_modules/prisma/build/index.js migrate deploy
+docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.2.2   node node_modules/prisma/build/index.js migrate deploy
 ```
 
 ---
@@ -326,6 +328,15 @@ probes at `/api/health` and readiness at `/api/ready` — pointing liveness at
 **Login redirects in a loop, or the session never sticks.** `NEXTAUTH_URL` does
 not match the URL in the browser, or your proxy is not forwarding
 `X-Forwarded-Proto`.
+
+**Sign-in says DentalERP "isn't set up to be opened at" this address.** The
+address in the browser is not `NEXTAUTH_URL`, and sign-in is refused from any
+address the server was not told about, to stop other sites signing people in.
+Open the app at its `NEXTAUTH_URL`, or set `NEXTAUTH_URL` to the address you
+use and restart the app (`docker compose up -d`); list any further addresses in
+`BETTER_AUTH_TRUSTED_ORIGINS`. Your data and passwords are untouched: there is
+nothing to reset or restore. Version 3.2.1 and earlier reported this as
+"Invalid email or password", even for the right password (#131).
 
 **`Access denied for user` after changing a database password.** The MySQL
 volume keeps the user created on first start; changing `MYSQL_PASSWORD` in

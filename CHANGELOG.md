@@ -11,6 +11,28 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-23
+
+Fixes sign-in being refused with "Invalid email or password" when the password
+was right. No database migrations.
+
+### Fixed
+
+- Sign-in failed with "Invalid email or password", even for the right password,
+  when the app was opened at an address other than `NEXTAUTH_URL` (#131,
+  reported by @narenworkplacemail-dev). Typically `npm run dev` had moved to
+  port 3001 because 3000 was taken. In development, any `localhost` port now
+  works. Elsewhere the login page now says the address is the problem and how to
+  fix it, and no longer blames the password for a rate limit, a deactivated
+  account or a server error either. Extra addresses (e.g. a LAN IP) can be
+  allowed with `BETTER_AUTH_TRUSTED_ORIGINS`. No data or passwords were affected.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- Optional: `BETTER_AUTH_TRUSTED_ORIGINS` (comma-separated) lets people sign in
+  at addresses other than `NEXTAUTH_URL`, such as the server's LAN IP.
+
 ## [3.2.1] - 2026-12-06
 
 Fixes the setup wizard, which no newly signed-up clinic could reach, and a

@@ -14,6 +14,8 @@ import {
 } from './auth-passwords'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './password-policy'
 import { trustedProxies } from './trusted-proxies'
+import { extraTrustedOrigins } from './trusted-origins'
+import { ACCOUNT_INACTIVE } from './sign-in-error'
 import { currentAuditActor } from './audit-context'
 import { recordSignIn } from './audit-log'
 
@@ -77,6 +79,9 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: 'mysql' }),
   secret: process.env.NEXTAUTH_SECRET,
   baseURL: process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
+  // Sign-in is accepted only from the page's own address (baseURL above).
+  // Development also accepts any localhost port: see lib/trusted-origins.
+  trustedOrigins: extraTrustedOrigins(),
 
   emailAndPassword: {
     enabled: true,
@@ -182,7 +187,12 @@ export const auth = betterAuth({
             select: { isActive: true, hospital: { select: { isActive: true } } },
           })
           if (!user || !user.isActive || !user.hospital || !user.hospital.isActive) {
-            throw new APIError('UNAUTHORIZED', { message: 'Account or clinic is inactive' })
+            // Only reached after the password checked out, so saying so
+            // reveals nothing a wrong guess could learn.
+            throw new APIError('UNAUTHORIZED', {
+              message: 'Account or clinic is inactive',
+              code: ACCOUNT_INACTIVE,
+            })
           }
           return { data: session }
         },
