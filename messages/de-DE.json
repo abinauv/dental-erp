@@ -37,6 +37,10 @@
       "demoCredentials": "Demo-Zugangsdaten:",
       "loginFailed": "Anmeldung fehlgeschlagen",
       "invalidCredentials": "Ungültige E-Mail oder Passwort. Bitte versuchen Sie es erneut.",
+      "tooMany": "Zu viele Anmeldeversuche. Warten Sie eine Minute und versuchen Sie es erneut.",
+      "inactive": "Dieses Konto oder seine Praxis wurde deaktiviert. Bitten Sie die Praxisverwaltung, den Zugang wiederherzustellen.",
+      "wrongAddress": "Die Anmeldung wurde blockiert, weil DentalERP nicht für den Aufruf unter {address} eingerichtet ist. Öffnen Sie es unter der üblichen Adresse, oder setzen Sie NEXTAUTH_URL auf diese Adresse und starten Sie DentalERP neu.",
+      "unavailable": "Die Anmeldung konnte wegen eines Serverproblems nicht abgeschlossen werden. Versuchen Sie es gleich noch einmal; falls es weiterhin auftritt, prüfen Sie das Serverprotokoll.",
       "errorTitle": "Fehler",
       "forgotPassword": "Passwort vergessen?"
     },

@@ -66,7 +66,9 @@ and `openssl rand -hex 32` produce the same thing.
 Two that are easy to get wrong:
 
 - **`NEXTAUTH_URL` must be the public HTTPS URL**, exactly as a browser will
-  see it. Wrong value means redirect loops and cookies set on the wrong host.
+  see it. Wrong value means redirect loops, cookies set on the wrong host, and
+  sign-in refused. Serving more than one address (say the public name and a LAN
+  IP)? List the others, comma-separated, in `BETTER_AUTH_TRUSTED_ORIGINS`.
 - **`ENCRYPTION_KEY` cannot be rotated casually.** It encrypts stored
   payment-gateway credentials; change it and they become undecryptable. Keep a
   copy somewhere other than this server.
@@ -326,6 +328,15 @@ probes at `/api/health` and readiness at `/api/ready` — pointing liveness at
 **Login redirects in a loop, or the session never sticks.** `NEXTAUTH_URL` does
 not match the URL in the browser, or your proxy is not forwarding
 `X-Forwarded-Proto`.
+
+**Sign-in says DentalERP "isn't set up to be opened at" this address.** The
+address in the browser is not `NEXTAUTH_URL`, and sign-in is refused from any
+address the server was not told about, to stop other sites signing people in.
+Open the app at its `NEXTAUTH_URL`, or set `NEXTAUTH_URL` to the address you
+use and restart the app (`docker compose up -d`); list any further addresses in
+`BETTER_AUTH_TRUSTED_ORIGINS`. Your data and passwords are untouched: there is
+nothing to reset or restore. Version 3.2.1 and earlier reported this as
+"Invalid email or password", even for the right password (#131).
 
 **`Access denied for user` after changing a database password.** The MySQL
 volume keeps the user created on first start; changing `MYSQL_PASSWORD` in

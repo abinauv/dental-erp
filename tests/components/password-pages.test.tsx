@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Forgot password, reset password, change password, and the login link.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import React from 'react'
 
 const h = vi.hoisted(() => ({
@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   resetPassword: vi.fn(),
   changePassword: vi.fn(),
   signOut: vi.fn(),
+  signInEmail: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
   back: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock('@/lib/auth-client', () => ({
     resetPassword: h.resetPassword,
     changePassword: h.changePassword,
   },
-  signIn: { email: vi.fn() },
+  signIn: { email: h.signInEmail },
   signOut: h.signOut,
   oidcEnabled: false,
   signInWithOidc: vi.fn(),
@@ -63,6 +64,55 @@ describe('login', () => {
       'href',
       '/forgot-password'
     )
+  })
+
+  const signInWith = async (error) => {
+    h.signInEmail.mockResolvedValue({ data: error ? null : { user: {} }, error })
+    render(<LoginPage />)
+    type('Email', 'admin@demo-dental.com')
+    type('Password', 'Admin@123')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(h.signInEmail).toHaveBeenCalled())
+  }
+  const toastText = async () => {
+    await waitFor(() => expect(h.toast).toHaveBeenCalled())
+    return h.toast.mock.calls[0][0].description
+  }
+
+  it('signs in and goes to the dashboard', async () => {
+    await signInWith(null)
+    await waitFor(() => expect(h.push).toHaveBeenCalledWith('/dashboard'))
+    expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('says the password is wrong only when it is', async () => {
+    await signInWith({ status: 401, code: 'INVALID_EMAIL_OR_PASSWORD' })
+    expect(await toastText()).toBe('Invalid email or password. Please try again.')
+  })
+
+  // #131: opened at an address the server doesn't accept (e.g. next dev on
+  // :3001 while NEXTAUTH_URL says :3000). The password was fine.
+  it('says the address is wrong, naming it, when the server rejects the origin', async () => {
+    await signInWith({ status: 403, code: 'INVALID_ORIGIN', message: 'Invalid origin' })
+    const text = await toastText()
+    expect(text).toContain(`isn't set up to be opened at ${window.location.origin}`)
+    expect(text).toContain('NEXTAUTH_URL')
+    expect(text).not.toMatch(/invalid email or password/i)
+  })
+
+  it('explains a rate limit, a deactivated account and a server failure', async () => {
+    await signInWith({ status: 429 })
+    expect(await toastText()).toBe('Too many sign-in attempts. Wait a minute and try again.')
+
+    cleanup()
+    vi.clearAllMocks()
+    await signInWith({ status: 401, code: 'ACCOUNT_INACTIVE' })
+    expect(await toastText()).toMatch(/deactivated/)
+
+    cleanup()
+    vi.clearAllMocks()
+    await signInWith({ status: 500, statusText: 'Internal Server Error' })
+    expect(await toastText()).toMatch(/server ran into a problem/)
   })
 })
 

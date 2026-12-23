@@ -2,6 +2,7 @@
 
 import { useState, Suspense } from 'react'
 import { signIn, oidcEnabled, signInWithOidc } from '@/lib/auth-client'
+import { signInFailure } from '@/lib/sign-in-error'
 import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
@@ -48,10 +49,14 @@ function LoginForm() {
       })
 
       if (error) {
+        const failure = signInFailure(error)
         toast({
           variant: 'destructive',
           title: t('loginFailed'),
-          description: t('invalidCredentials'),
+          description:
+            failure === 'wrongAddress'
+              ? t('wrongAddress', { address: window.location.origin })
+              : t(failure),
         })
       } else {
         router.push(callbackUrl)
