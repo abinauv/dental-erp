@@ -75,11 +75,11 @@ Two that are easy to get wrong:
 
 Then pin your version. `latest` means the next `docker compose pull` changes
 what you are running without asking. Image tags are the version number
-without a leading `v` (`3.2.1`, or `3.2` / `3` to follow patch or minor
+without a leading `v` (`3.2.2`, or `3.2` / `3` to follow patch or minor
 releases):
 
 ```bash
-DENTAL_ERP_VERSION="3.2.1"
+DENTAL_ERP_VERSION="3.2.2"
 ```
 
 ## 3. Start it
@@ -216,7 +216,7 @@ lifecycle policy there. The database backup still covers everything else.
 
 ```bash
 ./backup.sh                          # first, always
-# edit .env: DENTAL_ERP_VERSION="3.2.2"
+# edit .env: DENTAL_ERP_VERSION="3.2.3"
 docker compose pull
 docker compose up -d
 ```
@@ -255,7 +255,7 @@ container health with no extra configuration.
 ## Running the image without Compose
 
 ```bash
-docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.2.1
+docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.2.2
 ```
 
 **Mount a volume at `/app/uploads`.** On the default `STORAGE_DRIVER=local`,
@@ -276,7 +276,7 @@ Running the image this way does not migrate the database. The image carries the
 Prisma CLI to do it:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.2.1   node node_modules/prisma/build/index.js migrate deploy
+docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.2.2   node node_modules/prisma/build/index.js migrate deploy
 ```
 
 ---

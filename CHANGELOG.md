@@ -11,6 +11,11 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-23
+
+Fixes sign-in being refused with "Invalid email or password" when the password
+was right. No database migrations.
+
 ### Fixed
 
 - Sign-in failed with "Invalid email or password", even for the right password,
@@ -21,6 +26,12 @@ before it are not itemized here; see the git history and the
   fix it, and no longer blames the password for a rate limit, a deactivated
   account or a server error either. Extra addresses (e.g. a LAN IP) can be
   allowed with `BETTER_AUTH_TRUSTED_ORIGINS`. No data or passwords were affected.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- Optional: `BETTER_AUTH_TRUSTED_ORIGINS` (comma-separated) lets people sign in
+  at addresses other than `NEXTAUTH_URL`, such as the server's LAN IP.
 
 ## [3.2.1] - 2026-12-06
 
