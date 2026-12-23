@@ -37,6 +37,10 @@
       "demoCredentials": "Demo credentials:",
       "loginFailed": "Login failed",
       "invalidCredentials": "Invalid email or password. Please try again.",
+      "tooMany": "Too many sign-in attempts. Wait a minute and try again.",
+      "inactive": "This account or its clinic has been deactivated. Ask your clinic administrator to restore access.",
+      "wrongAddress": "Sign-in was blocked because DentalERP isn't set up to be opened at {address}. Open it at its usual address, or set NEXTAUTH_URL to this address and restart DentalERP.",
+      "unavailable": "Sign-in couldn't be completed because the server ran into a problem. Try again in a moment; if it keeps happening, check the server log.",
       "errorTitle": "Error",
       "forgotPassword": "Forgot password?"
     },

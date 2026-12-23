@@ -78,6 +78,11 @@ docker compose -f docker-compose.dev.yml down -v      # stop and wipe the data
 or change the host port in `docker-compose.dev.yml` to `'3307:3306'` and update
 `DATABASE_URL` to match.
 
+**Port 3000 already in use?** `npm run dev` moves to the next free port (3001,
+3002, ...) and says so. Sign-in works there too: in development the app accepts
+any `localhost` port. Links in emails (password reset, invites) still point at
+`NEXTAUTH_URL`, so set it to the port you are on when testing those.
+
 <details>
 <summary>Running this stack since before August 2026?</summary>
 
