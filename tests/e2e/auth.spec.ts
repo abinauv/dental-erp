@@ -47,6 +47,31 @@ test.describe('Authentication', () => {
     })
   })
 
+  // #131: opened at an address the server doesn't accept, Better Auth turns
+  // even a correct sign-in away, and the page used to blame the password.
+  // 127.0.0.2 reaches the same server but isn't an address it accepts.
+  test('should say the address is wrong, not the password, from an untrusted address', async ({
+    page,
+  }) => {
+    // Needs the production server CI runs (playwright.config.ts): `next dev`
+    // serves its scripts only to localhost, so at 127.0.0.2 the page never
+    // comes to life.
+    test.skip(!process.env.CI, 'needs a production server (npm run start)')
+    const other = new URL(page.url())
+    other.hostname = '127.0.0.2'
+    await page.goto(new URL('/login', other).href)
+
+    await page.getByLabel(/email/i).fill('admin@demo-dental.com')
+    await page.getByLabel(/password/i).fill('Admin@123')
+    await page.getByRole('button', { name: /sign in|login/i }).click()
+
+    await expect(
+      page.getByText(/isn't set up to be opened at http:\/\/127\.0\.0\.2/i).first()
+    ).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText(/invalid email or password/i)).toHaveCount(0)
+    await expect(page).toHaveURL(/\/login/)
+  })
+
   test('should have link to signup page', async ({ page }) => {
     await page.goto('/login')
 
