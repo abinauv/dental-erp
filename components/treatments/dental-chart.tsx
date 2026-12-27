@@ -221,6 +221,7 @@ export function DentalChart({
     return (
       <button
         key={toothNumber}
+        type="button"
         onClick={() => handleToothClick(toothNumber)}
         className={`
           relative flex flex-col items-center justify-center
