@@ -151,8 +151,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       items,
       discountType,
       discountValue,
-      cgstRate = existingInvoice.cgstRate,
-      sgstRate = existingInvoice.sgstRate,
+      // Stored rates are Decimals: `+` on two of those joins their digits.
+      cgstRate = Number(existingInvoice.cgstRate),
+      sgstRate = Number(existingInvoice.sgstRate),
       dueDate,
       notes,
       termsAndConditions,
