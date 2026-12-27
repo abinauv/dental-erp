@@ -32,6 +32,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           plan: true,
           logo: true,
           currency: true,
+          country: true,
+          state: true,
           onboardingCompleted: true,
         },
       })
@@ -60,7 +62,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
     : undefined
 
   return (
-    <ClinicLocaleProvider currency={hospital?.currency || 'INR'}>
+    <ClinicLocaleProvider
+      currency={hospital?.currency || 'INR'}
+      country={hospital?.country}
+      region={hospital?.state ?? undefined}
+    >
       <DashboardShell user={user} hospital={hospitalInfo}>
         {children}
       </DashboardShell>

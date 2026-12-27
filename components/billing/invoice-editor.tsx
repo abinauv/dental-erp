@@ -36,13 +36,8 @@ import {
   Calculator,
   FileText,
 } from 'lucide-react'
-import {
-  calculateDueDate,
-  calculateInvoiceTotals,
-  gstConfig,
-  paymentTermsOptions,
-} from '@/lib/billing-utils'
-import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { calculateDueDate, calculateInvoiceTotals, paymentTermsOptions } from '@/lib/billing-utils'
+import { useClinicFormatters, useClinicLocale } from '@/components/i18n/clinic-locale-provider'
 
 interface Patient {
   id: string
@@ -51,6 +46,7 @@ interface Patient {
   lastName: string
   phone: string
   email: string | null
+  state?: string | null
 }
 
 interface UnbilledTreatment {
@@ -94,6 +90,7 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
   const tInv = useTranslations('billing.invoice')
   const tEdit = useTranslations('billing.invoiceEdit')
   const { formatCurrency: fc } = useClinicFormatters()
+  const { country, region } = useClinicLocale()
   const formatCurrency = (amount: Parameters<typeof fc>[0]) =>
     fc(amount, { minimumFractionDigits: 2 })
 
@@ -130,7 +127,7 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
   )
 
   // Calculated totals
-  const [totals, setTotals] = useState({
+  const [totals, setTotals] = useState<ReturnType<typeof calculateInvoiceTotals>>({
     subtotal: 0,
     discountAmount: 0,
     taxableAmount: 0,
@@ -139,6 +136,8 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
     sgstAmount: 0,
     totalTax: 0,
     totalAmount: 0,
+    taxComponents: [],
+    taxAmount: 0,
   })
 
   // Fetch patients for search
@@ -243,7 +242,8 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
       .catch(() => setLoadState('error'))
   }, [invoiceId])
 
-  // Calculate totals when items or discount changes
+  // Calculate totals when items, discount or patient change. The tax follows the
+  // clinic's country and the patient's region, as it does when the API saves.
   useEffect(() => {
     const calculated = calculateInvoiceTotals(
       items.map((item) => ({
@@ -252,10 +252,13 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
         taxable: item.taxable,
       })),
       discountType,
-      discountValue
+      discountValue,
+      undefined,
+      undefined,
+      { country, clinicRegion: region, placeOfSupply: selectedPatient?.state ?? undefined }
     )
     setTotals(calculated)
-  }, [items, discountType, discountValue])
+  }, [items, discountType, discountValue, country, region, selectedPatient?.state])
 
   const selectPatient = (patient: Patient) => {
     setSelectedPatient(patient)
@@ -749,18 +752,17 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
                     <span>-{formatCurrency(totals.discountAmount)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-sm">
-                  <span>
-                    {tInv('cgst')} ({gstConfig.cgstRate}%)
-                  </span>
-                  <span>{formatCurrency(totals.cgstAmount)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>
-                    {tInv('sgst')} ({gstConfig.sgstRate}%)
-                  </span>
-                  <span>{formatCurrency(totals.sgstAmount)}</span>
-                </div>
+                {totals.taxComponents.map((component) => {
+                  const key = component.code.toLowerCase()
+                  return (
+                    <div key={component.code} className="flex justify-between text-sm">
+                      <span>
+                        {tInv.has(key) ? tInv(key) : component.label} ({component.rate}%)
+                      </span>
+                      <span>{formatCurrency(component.amount)}</span>
+                    </div>
+                  )
+                })}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">
                   <span>{tInv('total')}</span>
                   <span className="text-primary">{formatCurrency(totals.totalAmount)}</span>

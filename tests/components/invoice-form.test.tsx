@@ -39,10 +39,13 @@ vi.mock('@/lib/billing-utils', () => ({
       cgstAmount: cgst,
       sgstAmount: sgst,
       totalTax: cgst + sgst,
+      taxComponents: [
+        { code: 'CGST', label: 'CGST', rate: 9, amount: cgst },
+        { code: 'SGST', label: 'SGST', rate: 9, amount: sgst },
+      ],
       totalAmount: afterDiscount + cgst + sgst,
     }
   },
-  gstConfig: { cgstRate: 9, sgstRate: 9 },
   paymentTermsOptions: [
     { value: 0, label: 'Due on Receipt' },
     { value: 7, label: 'Net 7' },
