@@ -2,9 +2,28 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { generatePaymentNo } from '@/lib/billing-utils'
-import { PaymentMethod } from '@/lib/generated/prisma/enums'
+import type { PaymentMethod } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+
+const PAYMENT_METHODS: ReadonlySet<string> = new Set([
+  'CASH',
+  'CARD',
+  'UPI',
+  'BANK_TRANSFER',
+  'CHEQUE',
+  'INSURANCE',
+  'WALLET',
+  'ONLINE',
+])
+
+function parsePositiveAmount(value: unknown): number | null {
+  let n: number
+  if (typeof value === 'number') n = value
+  else if (typeof value === 'string' && value.trim() !== '') n = Number(value)
+  else return null
+  return Number.isFinite(n) && n > 0 ? n : null
+}
 
 // GET - Get payments for an invoice
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -76,7 +95,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const { id } = await params
-    const body = await request.json()
+    let body: Record<string, unknown>
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+    }
 
     const {
       amount,
@@ -88,21 +115,61 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       chequeDate,
       upiId,
       notes,
-    } = body
+    } = body as Record<string, any>
 
     // Validate required fields
-    if (!amount || amount <= 0) {
+    const numericAmount = parsePositiveAmount(amount)
+    if (numericAmount === null) {
       return NextResponse.json(
         { error: await translateError('Valid payment amount is required') },
         { status: 400 }
       )
     }
 
-    if (!paymentMethod) {
+    if (!paymentMethod || typeof paymentMethod !== 'string') {
       return NextResponse.json(
         { error: await translateError('Payment method is required') },
         { status: 400 }
       )
+    }
+    const normalizedMethod = paymentMethod.trim().toUpperCase()
+    if (!PAYMENT_METHODS.has(normalizedMethod)) {
+      return NextResponse.json(
+        { error: await translateError('Invalid payment method') },
+        { status: 400 }
+      )
+    }
+
+    const parsedPaymentDate = new Date(paymentDate)
+    if (Number.isNaN(parsedPaymentDate.getTime())) {
+      return NextResponse.json(
+        { error: await translateError('Invalid payment date') },
+        { status: 400 }
+      )
+    }
+    let parsedChequeDate: Date | null = null
+    if (chequeDate !== undefined && chequeDate !== null && chequeDate !== '') {
+      parsedChequeDate = new Date(chequeDate)
+      if (Number.isNaN(parsedChequeDate.getTime())) {
+        return NextResponse.json(
+          { error: await translateError('Invalid cheque date') },
+          { status: 400 }
+        )
+      }
+    }
+    for (const [field, value] of [
+      ['transactionId', transactionId],
+      ['bankName', bankName],
+      ['chequeNumber', chequeNumber],
+      ['upiId', upiId],
+      ['notes', notes],
+    ] as const) {
+      if (value !== undefined && value !== null && typeof value !== 'string') {
+        return NextResponse.json(
+          { error: await translateError('Invalid {field}', { field }) },
+          { status: 400 }
+        )
+      }
     }
 
     // Check if invoice exists
@@ -134,11 +201,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Check if payment amount exceeds balance
     const currentBalance = Number(invoice.balanceAmount)
-    if (amount > currentBalance) {
+    if (numericAmount > currentBalance) {
       return NextResponse.json(
         {
           error: await translateError('Payment amount ({amount}) exceeds balance ({balance})', {
-            amount,
+            amount: numericAmount,
             balance: currentBalance,
           }),
         },
@@ -155,22 +222,26 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         hospitalId,
         paymentNo,
         invoiceId: id,
-        amount,
-        paymentMethod: paymentMethod as PaymentMethod,
-        paymentDate: new Date(paymentDate),
+        amount: numericAmount,
+        paymentMethod: normalizedMethod as PaymentMethod,
+        paymentDate: parsedPaymentDate,
         status: 'COMPLETED',
-        transactionId,
-        bankName,
-        chequeNumber,
-        chequeDate: chequeDate ? new Date(chequeDate) : null,
-        upiId,
-        notes,
+        transactionId: transactionId ?? undefined,
+        bankName: bankName ?? undefined,
+        chequeNumber: chequeNumber ?? undefined,
+        chequeDate: parsedChequeDate,
+        upiId: upiId ?? undefined,
+        notes: notes ?? undefined,
       },
     })
 
-    // Update invoice amounts
-    const newPaidAmount = Number(invoice.paidAmount) + amount
-    const newBalanceAmount = Number(invoice.totalAmount) - newPaidAmount
+    // Update invoice amounts (compute in integer paise/cents to avoid float drift)
+    const newPaidAmount =
+      Math.round((Number(invoice.paidAmount) + numericAmount) * 100) / 100
+    const newBalanceAmount = Math.max(
+      0,
+      Math.round((Number(invoice.totalAmount) - newPaidAmount) * 100) / 100
+    )
 
     // Determine new invoice status
     let newStatus:
