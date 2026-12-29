@@ -7,6 +7,7 @@
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { getTaxProvider } from '@/lib/tax'
+import { isMutatingIntent } from '@/lib/ai/intent-policy'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1342,8 +1343,21 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
 export async function executeIntent(
   intent: string,
   params: Record<string, string>,
-  hospitalId: string
+  hospitalId: string,
+  options: { approved?: boolean } = {}
 ): Promise<any> {
+  // Defense in depth: mutating intents must carry an explicit approval from
+  // the route-level approval flow. Callers that bypass the route still cannot
+  // execute mutations accidentally.
+  if (isMutatingIntent(intent) && options.approved !== true) {
+    return {
+      success: false,
+      pendingApproval: true,
+      approvalRequired: true,
+      message: 'This action requires explicit approval before execution.',
+    }
+  }
+
   switch (intent) {
     // Patient
     case 'create_patient':

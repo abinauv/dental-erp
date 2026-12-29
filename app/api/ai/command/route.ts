@@ -5,6 +5,17 @@ import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { executeIntent } from '@/lib/ai/command-executors'
+import {
+  isKnownIntent,
+  normalizeIntentParams,
+  requiresApproval,
+} from '@/lib/ai/intent-policy'
+import {
+  consumePendingApproval,
+  createPendingApproval,
+  finishPendingApproval,
+} from '@/lib/ai/approval'
+import { isPhiConsentGranted } from '@/lib/ai/privacy'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // ---------------------------------------------------------------------------
@@ -108,6 +119,40 @@ async function execGeneral(command: string, contextStr: string, hospitalName: st
   return { success: true, message: content, type: 'general' }
 }
 
+async function handleApproval(approvalToken: string, hospitalId: string, userId: string) {
+  const startTime = Date.now()
+  const payload = await consumePendingApproval({ token: approvalToken, userId, hospitalId })
+  if (!payload || !isKnownIntent(payload.intent) || payload.intent === 'general') {
+    return NextResponse.json(
+      { error: await translateError('Invalid or expired approval token') },
+      { status: 400 }
+    )
+  }
+
+  let result: any
+  try {
+    result = await executeIntent(payload.intent, payload.params, hospitalId, { approved: true })
+    if (!result) result = { success: false, message: 'Action could not be executed.' }
+  } catch (err) {
+    result = { success: false, message: err instanceof Error ? err.message : 'Execution error' }
+  }
+
+  await finishPendingApproval({
+    nonce: payload.nonce,
+    result,
+    duration: Date.now() - startTime,
+    success: Boolean(result?.success),
+    error: result?.success ? undefined : result?.message,
+  })
+
+  return NextResponse.json({
+    intent: payload.intent,
+    approved: true,
+    requiresApproval: false,
+    result,
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Main handler
 // ---------------------------------------------------------------------------
@@ -118,11 +163,23 @@ export async function POST(req: Request) {
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
 
-  let body: { command: string; patientId?: string; page?: string }
+  let body: {
+    command?: string
+    patientId?: string
+    page?: string
+    phiConsent?: boolean
+    approvalToken?: string
+  }
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+  }
+
+  // Explicit approval POST: only the signed token is trusted; the server
+  // replays the intent/params that were bound into the token at pending time.
+  if (typeof body.approvalToken === 'string' && body.approvalToken.trim()) {
+    return handleApproval(body.approvalToken.trim(), hospitalId, user.id)
   }
 
   const { command, patientId, page } = body
@@ -132,6 +189,8 @@ export async function POST(req: Request) {
       { status: 400 }
     )
   }
+
+  const phiConsent = isPhiConsentGranted(body.phiConsent)
 
   const hospital = await prisma.hospital.findUnique({
     where: { id: hospitalId },
@@ -147,6 +206,7 @@ export async function POST(req: Request) {
     hospitalPlan: hospital?.plan || 'FREE',
     patientId,
     currentPage: page,
+    phiConsent,
   })
   const contextStr = serializeContext(context)
   const today = new Date().toISOString().split('T')[0]
@@ -173,7 +233,42 @@ export async function POST(req: Request) {
     parsed = { intent: 'general', params: {} }
   }
 
-  // Step 2 — execute
+  // Step 2 — gate mutating intents behind explicit human approval
+  if (requiresApproval(parsed.intent, parsed.requiresApproval)) {
+    let pending: { token: string; exp: number; nonce: string }
+    try {
+      pending = await createPendingApproval({
+        hospitalId,
+        userId: user.id,
+        intent: parsed.intent,
+        params: normalizeIntentParams(parsed.params),
+        summary: parsed.summary,
+        command,
+        patientId,
+        page,
+      })
+    } catch {
+      return NextResponse.json(
+        { error: await translateError('Unable to create approval request') },
+        { status: 500 }
+      )
+    }
+    return NextResponse.json({
+      intent: parsed.intent,
+      summary: parsed.summary,
+      requiresApproval: true,
+      pendingApproval: true,
+      approvalToken: pending.token,
+      expiresAt: new Date(pending.exp).toISOString(),
+      result: {
+        success: false,
+        pendingApproval: true,
+        message: 'Approval required before this action can run.',
+      },
+    })
+  }
+
+  // Step 3 — execute read-only / general intent
   let result: any
   try {
     if (parsed.intent === 'general') {
@@ -194,7 +289,7 @@ export async function POST(req: Request) {
       hospitalId,
       userId: user.id,
       skill: parsed.intent,
-      input: { command, patientId, page } as any,
+      input: { command, patientId, page, phiConsent } as any,
       output: result as any,
       status: result?.success ? 'COMPLETED' : 'FAILED',
       duration,

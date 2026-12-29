@@ -18,6 +18,8 @@ const BASE_PARAMS = {
   userRole: 'DOCTOR',
   hospitalName: 'Bright Smile Dental',
   hospitalPlan: 'PROFESSIONAL',
+  // Existing suite covers the explicit-consent (full context) path.
+  phiConsent: true,
 } as const
 
 const MOCK_MEDICAL_HISTORY = {
@@ -716,6 +718,7 @@ describe('serializeContext', () => {
     const fullCtx: AIContext = {
       hospital: { id: 'hosp-001', name: 'Bright Smile Dental', plan: 'PROFESSIONAL' },
       user: { id: 'user-001', name: 'Dr. Smith', role: 'DOCTOR' },
+      phiConsent: true,
       patient: {
         id: 'pat-001',
         patientId: 'PAT-2025-001',
@@ -875,6 +878,7 @@ describe('serializeContext', () => {
       const ctx: AIContext = {
         hospital: { id: 'hosp-001', name: 'Bright Smile Dental', plan: 'PROFESSIONAL' },
         user: { id: 'user-001', name: 'Dr. Smith', role: 'DOCTOR' },
+        phiConsent: true,
         patient: {
           id: 'pat-001',
           patientId: 'PAT-2025-001',

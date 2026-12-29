@@ -21,6 +21,10 @@ export interface AIContext {
     riskScore?: number
   }
   currentPage?: string
+  /** Explicit per-request consent (also requires deployment AI_PHI_CONSENT). */
+  phiConsent?: boolean
+  /** Set when a patient was requested but PHI was withheld by privacy mode. */
+  patientContextWithheld?: boolean
 }
 
 export async function buildContext(params: {
@@ -32,14 +36,22 @@ export async function buildContext(params: {
   hospitalPlan: string
   patientId?: string | null
   currentPage?: string
+  phiConsent?: boolean
 }): Promise<AIContext> {
   const ctx: AIContext = {
     hospital: { id: params.hospitalId, name: params.hospitalName, plan: params.hospitalPlan },
     user: { id: params.userId, name: params.userName, role: params.userRole },
     currentPage: params.currentPage,
+    phiConsent: params.phiConsent === true,
   }
 
   if (params.patientId) {
+    // Privacy mode default: do not even load or forward patient PHI to an
+    // external model provider without explicit consent.
+    if (params.phiConsent !== true) {
+      ctx.patientContextWithheld = true
+      return ctx
+    }
     const patient = await prisma.patient.findUnique({
       where: { id: params.patientId, hospitalId: params.hospitalId },
       include: {
@@ -115,7 +127,8 @@ export function serializeContext(ctx: AIContext): string {
     `Logged-in user: ${ctx.user.name} (Role: ${ctx.user.role})`,
   ]
 
-  if (ctx.patient) {
+  const consented = ctx.phiConsent === true
+  if (ctx.patient && consented) {
     lines.push('')
     lines.push(`Patient: ${ctx.patient.name} | ID: ${ctx.patient.patientId}`)
     if (ctx.patient.age)
@@ -134,6 +147,9 @@ export function serializeContext(ctx: AIContext): string {
       lines.push(
         `  Treatment plans: ${ctx.patient.treatmentPlans.map((tp) => `${tp.title} (${tp.status})`).join(', ')}`
       )
+  } else if (ctx.patient || ctx.patientContextWithheld) {
+    lines.push('')
+    lines.push('Patient clinical/identifying context withheld (AI privacy mode; no consent).')
   }
 
   if (ctx.currentPage) lines.push(`\nCurrent page: ${ctx.currentPage}`)

@@ -5,6 +5,9 @@ import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON, streamResponse } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { executeIntent } from '@/lib/ai/command-executors'
+import { normalizeIntentParams, requiresApproval } from '@/lib/ai/intent-policy'
+import { createPendingApproval } from '@/lib/ai/approval'
+import { isPhiConsentGranted, sanitizeForAI } from '@/lib/ai/privacy'
 import type { ChatMessage } from '@/lib/ai/openrouter'
 import { logger } from '@/lib/logger'
 import { checkRateLimit } from '@/lib/rate-limit'
@@ -98,6 +101,7 @@ export async function POST(req: Request) {
     skillName?: string
     stream?: boolean
     voiceMode?: boolean
+    phiConsent?: boolean
   }
   try {
     body = await req.json()
@@ -113,6 +117,8 @@ export async function POST(req: Request) {
     stream: shouldStream = true,
     voiceMode = false,
   } = body
+
+  const phiConsent = isPhiConsentGranted(body.phiConsent)
 
   if (!Array.isArray(messages) || messages.length === 0) {
     return NextResponse.json(
@@ -149,6 +155,7 @@ export async function POST(req: Request) {
       hospitalPlan: hospital?.plan || 'FREE',
       patientId,
       currentPage: page,
+      phiConsent,
     })
 
     const contextStr = serializeContext(context)
@@ -208,6 +215,8 @@ ${contextStr}`
     // -----------------------------------------------------------------------
     let actionContext = ''
     let messageComplexity: 'simple' | 'complex' = 'simple'
+    let pendingAction: { intent: string; params: Record<string, string>; summary?: string } | null =
+      null
     try {
       const recentMessages = messages.slice(-8) // last 4 turns for context
       const { content: intentRaw } = await complete(
@@ -226,26 +235,40 @@ ${contextStr}`
       if (parsed.complexity === 'complex') messageComplexity = 'complex'
 
       if (parsed.action && parsed.action !== 'none') {
-        // Only escalate to Pro for actions that need analysis/reasoning in the response.
-        // Simple CRUD confirmations (create, update, book, cancel, record, add, show, search)
-        // can be handled by Flash Lite — they just report back the result.
-        const ANALYSIS_ACTIONS = new Set([
-          'daily_summary',
-          'show_revenue',
-          'check_overdue',
-          'low_stock',
-        ])
-        if (ANALYSIS_ACTIONS.has(parsed.action)) {
-          messageComplexity = 'complex'
-        }
-        // For all other actions, keep the complexity from intent detection (defaults to "simple")
-        const result = await executeIntent(parsed.action, parsed.params || {}, hospitalId)
-        if (result) {
-          actionContext = `\n\n--- ACTION RESULT ---
-Action: ${parsed.action}
-${JSON.stringify(result, null, 2)}
+        const action = String(parsed.action)
+        const actionParams = normalizeIntentParams(parsed.params || {})
+
+        if (requiresApproval(action, parsed.requiresApproval)) {
+          // Never auto-execute a mutating intent from chat; return a signed
+          // approval token instead (same approval flow as /api/ai/command).
+          pendingAction = {
+            intent: action,
+            params: actionParams,
+            summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
+          }
+        } else {
+          // Only escalate to Pro for actions that need analysis/reasoning in the response.
+          // Simple CRUD confirmations (create, update, book, cancel, record, add, show, search)
+          // can be handled by Flash Lite — they just report back the result.
+          const ANALYSIS_ACTIONS = new Set([
+            'daily_summary',
+            'show_revenue',
+            'check_overdue',
+            'low_stock',
+          ])
+          if (ANALYSIS_ACTIONS.has(action)) {
+            messageComplexity = 'complex'
+          }
+          // For all other actions, keep the complexity from intent detection (defaults to "simple")
+          const result = await executeIntent(action, actionParams, hospitalId)
+          if (result) {
+            const promptResult = phiConsent ? result : sanitizeForAI(result)
+            actionContext = `\n\n--- ACTION RESULT ---
+Action: ${action}
+${JSON.stringify(promptResult, null, 2)}
 ---
 IMPORTANT: The above action was ACTUALLY executed in the database. Report the real result to the user. Do NOT invent different details.`
+          }
         }
       }
     } catch {
@@ -281,6 +304,53 @@ IMPORTANT: The above action was ACTUALLY executed in the database. Report the re
         },
       })
       .catch((e: any) => logger.error({ err: e.message }, 'AI audit log failed'))
+
+    if (pendingAction) {
+      let pending: { token: string; exp: number; nonce: string }
+      try {
+        pending = await createPendingApproval({
+          hospitalId,
+          userId: user.id,
+          intent: pendingAction.intent,
+          params: pendingAction.params,
+          summary: pendingAction.summary,
+        })
+      } catch (err) {
+        logger.error({ err }, 'Failed to create AI approval request')
+        return NextResponse.json(
+          { error: await translateError('Unable to create approval request') },
+          { status: 500 }
+        )
+      }
+      const summaryText = pendingAction.summary || pendingAction.intent.replace(/_/g, ' ')
+      const message = `Approval required before this action can run: ${summaryText}.`
+      const expiresAt = new Date(pending.exp).toISOString()
+      if (!shouldStream) {
+        return NextResponse.json({
+          response: message,
+          intent: pendingAction.intent,
+          summary: summaryText,
+          requiresApproval: true,
+          pendingApproval: true,
+          approvalToken: pending.token,
+          expiresAt,
+        })
+      }
+      const streamBody = [
+        `data: ${JSON.stringify({
+          approvalRequired: true,
+          approvalToken: pending.token,
+          intent: pendingAction.intent,
+          summary: summaryText,
+          expiresAt,
+        })}\n\n`,
+        `data: ${JSON.stringify({ text: message })}\n\n`,
+        `data: ${JSON.stringify({ done: true })}\n\n`,
+      ].join('')
+      return new Response(streamBody, {
+        headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+      })
+    }
 
     // -----------------------------------------------------------------------
     // Smart model routing — Flash Lite by default, escalate only when needed

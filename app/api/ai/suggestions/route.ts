@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
+import { isPhiConsentGranted } from '@/lib/ai/privacy'
 import { translateError } from '@/lib/i18n/api-messages'
 
 function suggestionsPrompt(contextStr: string, page: string) {
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams
   const page = searchParams.get('page') || '/dashboard'
   const patientId = searchParams.get('patientId')
+  const phiConsent = isPhiConsentGranted(searchParams.get('phiConsent') === 'true')
 
   const hospital = await prisma.hospital.findUnique({
     where: { id: hospitalId },
@@ -64,6 +66,7 @@ export async function GET(req: NextRequest) {
     hospitalPlan: hospital?.plan || 'FREE',
     patientId,
     currentPage: page,
+    phiConsent,
   })
   const contextStr = serializeContext(context)
 

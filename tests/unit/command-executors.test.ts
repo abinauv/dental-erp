@@ -353,9 +353,21 @@ describe('Command Executors', () => {
       const result = await executeIntent(
         'create_patient',
         { firstName: 'Test', lastName: 'User', phone: '123' },
-        'h1'
+        'h1',
+        { approved: true }
       )
       expect(result.success).toBe(true)
+    })
+
+    it('refuses mutating intents until explicitly approved', async () => {
+      const result = await executeIntent(
+        'create_patient',
+        { firstName: 'Test', lastName: 'User', phone: '123' },
+        'h1'
+      )
+      expect(result.success).toBe(false)
+      expect(result.pendingApproval).toBe(true)
+      expect(prisma.patient.create).not.toHaveBeenCalled()
     })
 
     it('routes search_patients intent', async () => {
@@ -392,7 +404,9 @@ describe('Command Executors', () => {
         balanceAmount: 118,
       })
 
-      const result = await executeIntent('generate_invoice', { query: 'A' }, 'h1')
+      const result = await executeIntent('generate_invoice', { query: 'A' }, 'h1', {
+        approved: true,
+      })
       expect(result.success).toBe(true)
     })
 
