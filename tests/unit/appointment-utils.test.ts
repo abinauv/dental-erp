@@ -6,6 +6,10 @@ import {
   formatTime,
   formatDate,
   formatDateForApi,
+  formatLocalDateForApi,
+  formatDateInTimezone,
+  formatTimeInTimezone,
+  dateTimeInTimezone,
   isToday,
   getPatientName,
   getDoctorName,
@@ -134,6 +138,25 @@ describe('Appointment Utils - formatDateForApi', () => {
   it('should format date as YYYY-MM-DD', () => {
     const date = new Date('2024-06-15T10:30:00')
     expect(formatDateForApi(date)).toBe('2024-06-15')
+  })
+
+  describe('Appointment Utils - date-only and clinic-timezone formatting', () => {
+    it('formats a local date for a date input without converting it through UTC', () => {
+      expect(formatLocalDateForApi(new Date(2024, 0, 5, 0, 30))).toBe('2024-01-05')
+    })
+
+    it('uses the clinic timezone when resolving the current date and time', () => {
+      const now = new Date('2026-12-27T01:15:00.000Z')
+
+      expect(formatDateInTimezone(now, 'America/Los_Angeles')).toBe('2026-12-26')
+      expect(formatTimeInTimezone(now, 'America/Los_Angeles')).toBe('17:15')
+    })
+
+    it('converts a clinic wall-clock appointment time to the matching UTC instant', () => {
+      expect(dateTimeInTimezone('2026-06-01', '09:00', 'America/New_York')).toEqual(
+        new Date('2026-06-01T13:00:00.000Z')
+      )
+    })
   })
 
   it('should pad month and day correctly', () => {

@@ -272,6 +272,7 @@ export default function PaymentsPage() {
                   <SelectItem value="PENDING">{tPayStatus('PENDING')}</SelectItem>
                   <SelectItem value="COMPLETED">{tPayStatus('COMPLETED')}</SelectItem>
                   <SelectItem value="FAILED">{tPayStatus('FAILED')}</SelectItem>
+                  <SelectItem value="REFUND_PENDING">{tPayStatus('REFUND_PENDING')}</SelectItem>
                   <SelectItem value="REFUNDED">{tPayStatus('REFUNDED')}</SelectItem>
                   <SelectItem value="CANCELLED">{tPayStatus('CANCELLED')}</SelectItem>
                 </SelectContent>

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { createDeviceApiKey } from '@/lib/device-auth'
 
 /**
  * GET /api/devices/status — Get all devices and their statuses
@@ -62,7 +63,8 @@ export async function GET(request: NextRequest) {
       maintenance: devices.filter((d) => d.status === 'MAINTENANCE').length,
     }
 
-    return NextResponse.json({ devices, summary })
+    const safeDevices = devices.map(({ apiKeyHash: _storedHash, ...device }) => device)
+    return NextResponse.json({ devices: safeDevices, summary })
   } catch (err) {
     logger.error({ err }, 'Device status error:')
     return NextResponse.json(
@@ -81,8 +83,18 @@ export async function PUT(request: NextRequest) {
     if (error) return error
 
     const body = await request.json()
-    const { id, name, type, location, status, serialNumber, ipAddress, firmwareVersion, metadata } =
-      body
+    const {
+      id,
+      name,
+      type,
+      location,
+      status,
+      serialNumber,
+      ipAddress,
+      firmwareVersion,
+      metadata,
+      rotateApiKey,
+    } = body
 
     if (!id) {
       return NextResponse.json(
@@ -107,13 +119,16 @@ export async function PUT(request: NextRequest) {
     if (ipAddress !== undefined) updateData.ipAddress = ipAddress
     if (firmwareVersion !== undefined) updateData.firmwareVersion = firmwareVersion
     if (metadata !== undefined) updateData.metadata = metadata
+    const issuedKey = rotateApiKey === true ? createDeviceApiKey() : null
+    if (issuedKey) updateData.apiKeyHash = issuedKey.apiKeyHash
 
     const updated = await prisma.device.update({
       where: { id },
       data: updateData,
     })
 
-    return NextResponse.json(updated)
+    const { apiKeyHash: _storedHash, ...safeDevice } = updated
+    return NextResponse.json({ ...safeDevice, ...(issuedKey ? { apiKey: issuedKey.apiKey } : {}) })
   } catch (err) {
     logger.error({ err }, 'Device update error:')
     return NextResponse.json(

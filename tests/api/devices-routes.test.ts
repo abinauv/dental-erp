@@ -21,6 +21,9 @@ import {
 } from '@/app/api/devices/status/route'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { hashDeviceApiKey } from '@/lib/device-auth'
+
+const DEVICE_API_KEY = 'derp_test-device-api-key'
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
 
@@ -39,12 +42,19 @@ function mockAuthError() {
   } as any)
 }
 
-function makeReq(path: string, method = 'GET', body?: any): NextRequest {
+function makeReq(
+  path: string,
+  method = 'GET',
+  body?: any,
+  headers: Record<string, string> = {}
+): NextRequest {
   const url = `http://localhost${path}`
   const init: any = { method }
   if (body) {
     init.body = JSON.stringify(body)
-    init.headers = { 'Content-Type': 'application/json' }
+    init.headers = { 'Content-Type': 'application/json', ...headers }
+  } else if (Object.keys(headers).length > 0) {
+    init.headers = headers
   }
   return new NextRequest(url, init)
 }
@@ -127,11 +137,14 @@ describe('POST /api/devices/register', () => {
     expect(res.status).toBe(201)
     expect(body.status).toBe('OFFLINE')
     expect(body.type).toBe('DENTAL_CHAIR')
+    expect(body.apiKey).toMatch(/^derp_/)
+    expect(body.apiKeyHash).toBeUndefined()
     expect(prisma.device.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           hospitalId: 'h1',
           status: 'OFFLINE',
+          apiKeyHash: hashDeviceApiKey(body.apiKey),
         }),
       })
     )
@@ -153,7 +166,24 @@ describe('POST /api/devices/data', () => {
     expect(body.error).toContain('data')
   })
 
-  it('returns 404 when device not found', async () => {
+  it('rejects unauthenticated device data writes', async () => {
+    vi.mocked(prisma.device.findUnique).mockResolvedValue({
+      id: 'd1',
+      apiKeyHash: hashDeviceApiKey(DEVICE_API_KEY),
+    } as any)
+
+    const res = await dataPOST(
+      makeReq('/api/devices/data', 'POST', {
+        deviceId: 'd1',
+        data: { temperature: 36.5 },
+      })
+    )
+
+    expect(res.status).toBe(401)
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
+  })
+
+  it('returns 401 when device or key is invalid', async () => {
     vi.mocked(prisma.device.findUnique).mockResolvedValue(null)
 
     const res = await dataPOST(
@@ -163,20 +193,47 @@ describe('POST /api/devices/data', () => {
       })
     )
 
-    expect(res.status).toBe(404)
+    expect(res.status).toBe(401)
+  })
+
+  it('rejects an incorrect key for a registered device', async () => {
+    vi.mocked(prisma.device.findUnique).mockResolvedValue({
+      id: 'd1',
+      apiKeyHash: hashDeviceApiKey(DEVICE_API_KEY),
+    } as any)
+
+    const res = await dataPOST(
+      makeReq(
+        '/api/devices/data',
+        'POST',
+        { deviceId: 'd1', data: { temperature: 36.5 } },
+        { Authorization: 'Bearer derp_wrong-key' }
+      )
+    )
+
+    expect(res.status).toBe(401)
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
   })
 
   it('records data and updates device status to ONLINE', async () => {
-    vi.mocked(prisma.device.findUnique).mockResolvedValue({ id: 'd1' } as any)
+    vi.mocked(prisma.device.findUnique).mockResolvedValue({
+      id: 'd1',
+      apiKeyHash: hashDeviceApiKey(DEVICE_API_KEY),
+    } as any)
     vi.mocked(prisma.deviceDataLog.create).mockResolvedValue({ id: 'log1' } as any)
     vi.mocked(prisma.device.update).mockResolvedValue({} as any)
 
     const res = await dataPOST(
-      makeReq('/api/devices/data', 'POST', {
-        deviceId: 'd1',
-        data: { temperature: 36.5 },
-        eventType: 'READING',
-      })
+      makeReq(
+        '/api/devices/data',
+        'POST',
+        {
+          deviceId: 'd1',
+          data: { temperature: 36.5 },
+          eventType: 'READING',
+        },
+        { Authorization: `Bearer ${DEVICE_API_KEY}` }
+      )
     )
     const body = await res.json()
 
@@ -190,16 +247,24 @@ describe('POST /api/devices/data', () => {
   })
 
   it('sets device status to ERROR on error event', async () => {
-    vi.mocked(prisma.device.findUnique).mockResolvedValue({ id: 'd1' } as any)
+    vi.mocked(prisma.device.findUnique).mockResolvedValue({
+      id: 'd1',
+      apiKeyHash: hashDeviceApiKey(DEVICE_API_KEY),
+    } as any)
     vi.mocked(prisma.deviceDataLog.create).mockResolvedValue({ id: 'log2' } as any)
     vi.mocked(prisma.device.update).mockResolvedValue({} as any)
 
     await dataPOST(
-      makeReq('/api/devices/data', 'POST', {
-        deviceId: 'd1',
-        data: { error: 'sensor fault' },
-        eventType: 'ERROR',
-      })
+      makeReq(
+        '/api/devices/data',
+        'POST',
+        {
+          deviceId: 'd1',
+          data: { error: 'sensor fault' },
+          eventType: 'ERROR',
+        },
+        { Authorization: `Bearer ${DEVICE_API_KEY}` }
+      )
     )
 
     expect(prisma.device.update).toHaveBeenCalledWith(
@@ -269,7 +334,14 @@ describe('GET /api/devices/status', () => {
   it('returns devices with summary stats', async () => {
     mockAuth()
     vi.mocked(prisma.device.findMany).mockResolvedValue([
-      { id: 'd1', name: 'Chair 1', status: 'ONLINE', lastPingAt: new Date(), dataLogs: [] },
+      {
+        id: 'd1',
+        apiKeyHash: hashDeviceApiKey(DEVICE_API_KEY),
+        name: 'Chair 1',
+        status: 'ONLINE',
+        lastPingAt: new Date(),
+        dataLogs: [],
+      },
       { id: 'd2', name: 'Chair 2', status: 'OFFLINE', lastPingAt: null, dataLogs: [] },
     ] as any)
     vi.mocked(prisma.device.updateMany).mockResolvedValue({ count: 0 } as any)
@@ -282,6 +354,7 @@ describe('GET /api/devices/status', () => {
     expect(body.summary.total).toBe(2)
     expect(body.summary.online).toBe(1)
     expect(body.summary.offline).toBe(1)
+    expect(body.devices[0].apiKeyHash).toBeUndefined()
   })
 
   it('marks stale online devices as offline', async () => {
@@ -341,6 +414,25 @@ describe('PUT /api/devices/status', () => {
 
     expect(res.status).toBe(200)
     expect(body.name).toBe('Updated Chair')
+  })
+
+  it('rotates the device API key and never returns its hash', async () => {
+    mockAuth()
+    vi.mocked(prisma.device.findFirst).mockResolvedValue({ id: 'd1' } as any)
+    vi.mocked(prisma.device.update).mockImplementation(async ({ data }: any) => ({
+      id: 'd1',
+      apiKeyHash: data.apiKeyHash,
+    }))
+
+    const res = await statusPUT(
+      makeReq('/api/devices/status', 'PUT', { id: 'd1', rotateApiKey: true })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.apiKey).toMatch(/^derp_/)
+    expect(body.apiKeyHash).toBeUndefined()
+    expect(body.apiKeyHash).not.toBe(hashDeviceApiKey(body.apiKey))
   })
 })
 

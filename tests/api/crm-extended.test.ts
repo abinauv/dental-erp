@@ -462,20 +462,91 @@ describe('PUT /api/referrals/[id]', () => {
       id: 'r1',
       hospitalId: 'h1',
       status: 'CONVERTED',
+      rewardGiven: false,
     } as any)
-    vi.mocked(prisma.referral.update).mockResolvedValue({
+    vi.mocked(prisma.referral.updateMany).mockResolvedValue({ count: 1 } as any)
+    await referralPUT(
+      makeReq('/api/referrals/r1', 'PUT', { status: 'REWARDED' }),
+      makeParams('r1') as any
+    )
+
+    const updateCall = vi.mocked(prisma.referral.updateMany).mock.calls[0][0]
+    expect(updateCall.where).toEqual({ id: 'r1', hospitalId: 'h1', rewardGiven: false })
+    expect(updateCall.data.rewardGiven).toBe(true)
+    expect(updateCall.data.rewardGivenAt).toBeInstanceOf(Date)
+  })
+
+  it('adds POINTS rewards to the referrer loyalty balance once', async () => {
+    mockAuth({ session: { user: { id: 'u1', role: 'RECEPTIONIST' } } })
+    vi.mocked(prisma.referral.findUnique).mockResolvedValue({
       id: 'r1',
+      hospitalId: 'h1',
       status: 'REWARDED',
-      rewardGiven: true,
+      rewardGiven: false,
+      rewardType: 'POINTS',
+      rewardValue: 125,
+      referrerPatientId: 'p1',
+      referredName: 'Alex',
     } as any)
+    vi.mocked(prisma.referral.updateMany).mockResolvedValue({ count: 1 } as any)
+
+    const res = await referralPUT(
+      makeReq('/api/referrals/r1', 'PUT', { status: 'REWARDED' }),
+      makeParams('r1') as any
+    )
+
+    expect(res.status).toBe(200)
+    expect(prisma.loyaltyTransaction.create).toHaveBeenCalledWith({
+      data: {
+        hospitalId: 'h1',
+        patientId: 'p1',
+        points: 125,
+        type: 'REFERRAL',
+        description: 'Referral reward',
+        referenceId: 'r1',
+      },
+    })
+  })
+
+  it('does not issue a reward when another request already claimed it', async () => {
+    mockAuth({ session: { user: { id: 'u1', role: 'RECEPTIONIST' } } })
+    vi.mocked(prisma.referral.findUnique).mockResolvedValue({
+      id: 'r1',
+      hospitalId: 'h1',
+      status: 'CONVERTED',
+      rewardGiven: false,
+      rewardType: 'POINTS',
+      rewardValue: 125,
+      referrerPatientId: 'p1',
+    } as any)
+    vi.mocked(prisma.referral.updateMany).mockResolvedValue({ count: 0 } as any)
 
     await referralPUT(
       makeReq('/api/referrals/r1', 'PUT', { status: 'REWARDED' }),
       makeParams('r1') as any
     )
 
-    const updateCall = vi.mocked(prisma.referral.update).mock.calls[0][0]
-    expect(updateCall.data.rewardGiven).toBe(true)
-    expect(updateCall.data.rewardGivenAt).toBeInstanceOf(Date)
+    expect(prisma.loyaltyTransaction.create).not.toHaveBeenCalled()
+  })
+
+  it('does not issue a second reward for an already rewarded referral', async () => {
+    mockAuth({ session: { user: { id: 'u1', role: 'RECEPTIONIST' } } })
+    vi.mocked(prisma.referral.findUnique).mockResolvedValue({
+      id: 'r1',
+      hospitalId: 'h1',
+      status: 'REWARDED',
+      rewardGiven: true,
+      rewardType: 'POINTS',
+      rewardValue: 125,
+      referrerPatientId: 'p1',
+    } as any)
+
+    const res = await referralPUT(
+      makeReq('/api/referrals/r1', 'PUT', { status: 'REWARDED' }),
+      makeParams('r1') as any
+    )
+
+    expect(res.status).toBe(200)
+    expect(prisma.loyaltyTransaction.create).not.toHaveBeenCalled()
   })
 })

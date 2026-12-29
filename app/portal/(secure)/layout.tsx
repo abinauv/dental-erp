@@ -24,6 +24,7 @@ export default async function PortalLayout({ children }: { children: React.React
       email: true,
       slug: true,
       currency: true,
+      timezone: true,
     },
   })
 
@@ -32,7 +33,7 @@ export default async function PortalLayout({ children }: { children: React.React
   }
 
   return (
-    <ClinicLocaleProvider currency={hospital.currency}>
+    <ClinicLocaleProvider currency={hospital.currency} timeZone={hospital.timezone}>
       <PortalShell
         patient={{
           name: `${patient.firstName} ${patient.lastName}`,

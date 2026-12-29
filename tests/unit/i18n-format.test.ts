@@ -166,6 +166,14 @@ describe('createFormatters', () => {
     expect(us.formatNumber(100000)).toBe('100,000')
   })
 
+  it('formats timestamps in the clinic timezone when provided', () => {
+    const clinic = createFormatters('en-US', 'USD', 'America/New_York')
+    const utcInstant = '2026-01-15T14:30:00.000Z'
+
+    expect(clinic.formatTime(utcInstant)).toBe('09:30 AM')
+    expect(clinic.formatDateTime(utcInstant)).toContain('09:30')
+  })
+
   it('falls back to the default locale for unsupported input', () => {
     expect(createFormatters('fr-FR').locale).toBe('en-IN')
     expect(createFormatters(null).currency).toBe('INR')

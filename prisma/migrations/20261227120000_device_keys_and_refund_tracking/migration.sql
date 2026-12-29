@@ -1,0 +1,10 @@
+ALTER TABLE `Device`
+    ADD COLUMN `apiKeyHash` CHAR(64) NULL,
+    ADD UNIQUE INDEX `Device_apiKeyHash_key` (`apiKeyHash`);
+
+ALTER TABLE `Payment`
+    ADD COLUMN `gatewayRefundId` VARCHAR(191) NULL,
+    ADD COLUMN `gatewayRefundStatus` VARCHAR(191) NULL;
+
+ALTER TABLE `Payment`
+    MODIFY `status` ENUM('PENDING', 'COMPLETED', 'FAILED', 'REFUND_PENDING', 'REFUNDED', 'CANCELLED') NOT NULL DEFAULT 'COMPLETED';

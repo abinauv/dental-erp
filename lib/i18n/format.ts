@@ -151,10 +151,12 @@ export function formatTime(
  */
 export function createFormatters(
   locale: string | null | undefined = defaultLocale,
-  currencyOverride?: string | null
+  currencyOverride?: string | null,
+  timeZone?: string | null
 ) {
   const resolved = resolveLocale(locale)
   const currency = currencyOverride || getLocaleDefaults(resolved).currency
+  const dateTimeDefaults = timeZone ? { timeZone } : {}
 
   // The bare currency symbol (e.g. ₹, $, €), derived from the locale+currency
   // via Intl, for places that need the glyph in a label rather than a formatted
@@ -173,10 +175,10 @@ export function createFormatters(
     formatNumber: (value: number | string | null | undefined, o: Intl.NumberFormatOptions = {}) =>
       formatNumber(value, { locale: resolved, ...o }),
     formatDate: (date: Date | string | number | null | undefined, o: DateFormatOptions = {}) =>
-      formatDate(date, { locale: resolved, ...o }),
+      formatDate(date, { locale: resolved, ...dateTimeDefaults, ...o }),
     formatDateTime: (date: Date | string | number | null | undefined, o: DateFormatOptions = {}) =>
-      formatDateTime(date, { locale: resolved, ...o }),
+      formatDateTime(date, { locale: resolved, ...dateTimeDefaults, ...o }),
     formatTime: (date: Date | string | number | null | undefined, o: DateFormatOptions = {}) =>
-      formatTime(date, { locale: resolved, ...o }),
+      formatTime(date, { locale: resolved, ...dateTimeDefaults, ...o }),
   }
 }

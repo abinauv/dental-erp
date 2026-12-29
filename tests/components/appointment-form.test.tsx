@@ -22,6 +22,8 @@ vi.mock('@/lib/utils', () => ({
 
 vi.mock('@/lib/appointment-utils', () => ({
   formatTime: (t: string) => t,
+  formatLocalDateForApi: (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
 }))
 
 vi.mock('lucide-react', async (importOriginal) => {

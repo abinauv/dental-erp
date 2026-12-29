@@ -26,7 +26,7 @@ test.describe('Onboarding a new clinic', () => {
     await expect(page.getByText('Clinic Details').first()).toBeVisible()
 
     // The clinic details are required before moving on.
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.getByLabel(/address/i)).toBeVisible()
 
     await page.getByLabel(/address/i).fill('12, Main Road')
@@ -34,9 +34,9 @@ test.describe('Onboarding a new clinic', () => {
     await page.locator('#state').click()
     await page.getByRole('option', { name: 'Tamil Nadu' }).click()
     await page.getByLabel(/pincode/i).fill('600001')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.getByText('Working Hours').first()).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     // Payment Setup is a step of its own, not skipped by the Next click.
     await page.getByLabel(/upi id/i).fill('newclinic@upi')

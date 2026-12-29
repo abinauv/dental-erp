@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -103,6 +104,7 @@ export default function DevicesPage() {
   })
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null)
   const [filterType, setFilterType] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
   const { toast } = useToast()
@@ -161,6 +163,11 @@ export default function DevicesPage() {
         const err = await res.json()
         throw new Error(err.error)
       }
+      const registeredDevice: { apiKey?: unknown } = await res.json()
+      if (typeof registeredDevice.apiKey !== 'string') {
+        throw new Error(t('apiKeyUnavailable'))
+      }
+      setIssuedApiKey(registeredDevice.apiKey)
       toast({ title: t('successTitle'), description: t('registered') })
       setDialogOpen(false)
       resetForm()
@@ -295,6 +302,27 @@ export default function DevicesPage() {
                   {t('registerDevice')}
                 </Button>
               </div>
+            </DialogContent>
+          </Dialog>
+          <Dialog
+            open={issuedApiKey !== null}
+            onOpenChange={(open) => {
+              if (!open) setIssuedApiKey(null)
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{t('apiKeyTitle')}</DialogTitle>
+                <DialogDescription>{t('apiKeyNotice')}</DialogDescription>
+              </DialogHeader>
+              <Label htmlFor="device-api-key">{t('apiKeyLabel')}</Label>
+              <Input
+                id="device-api-key"
+                value={issuedApiKey || ''}
+                readOnly
+                className="font-mono"
+                onFocus={(event) => event.currentTarget.select()}
+              />
             </DialogContent>
           </Dialog>
         </div>

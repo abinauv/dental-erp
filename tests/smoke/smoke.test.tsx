@@ -5,7 +5,7 @@
  * full Playwright E2E tests, so they run fast and don't need a live server.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
 // ---------------------------------------------------------------------------
@@ -505,6 +505,51 @@ describe('Smoke Tests — Pages render without crashing', () => {
     const { default: DevicesPage } = await import('@/app/(dashboard)/devices/page')
     const container = await smokeRender(DevicesPage)
     expect(container.innerHTML).toBeTruthy()
+  })
+
+  it('shows the one-time API key after device registration', async () => {
+    const defaultFetch = mockFetch.getMockImplementation()!
+    const scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'scrollIntoView'
+    )
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    mockFetch.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === '/api/devices/register' && options?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ apiKey: 'derp_test_device_key' }),
+          text: async () => JSON.stringify({ apiKey: 'derp_test_device_key' }),
+        })
+      }
+      return defaultFetch(url)
+    })
+
+    try {
+      const { default: DevicesPage } = await import('@/app/(dashboard)/devices/page')
+      render(<DevicesPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Register Device' }))
+      fireEvent.change(screen.getByPlaceholderText('e.g. Chair Unit 1'), {
+        target: { value: 'Test chair' },
+      })
+      fireEvent.click(screen.getByRole('combobox'))
+      fireEvent.click(await screen.findByRole('option', { name: 'Dental Chair' }))
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Register Device' })
+      )
+
+      expect(await screen.findByDisplayValue('derp_test_device_key')).toBeVisible()
+      expect(screen.getByText(/Copy and store this key now/)).toBeVisible()
+    } finally {
+      if (scrollIntoViewDescriptor) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
+      } else {
+        delete (Element.prototype as any).scrollIntoView
+      }
+    }
   })
 
   it('Video page loads', async () => {

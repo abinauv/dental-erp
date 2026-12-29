@@ -18,7 +18,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ArrowLeft, Calendar, Clock, User, Search, Check, Loader2, Video } from 'lucide-react'
-import { formatTime } from '@/lib/appointment-utils'
+import { formatLocalDateForApi, formatTime } from '@/lib/appointment-utils'
 
 interface Patient {
   id: string
@@ -212,8 +212,7 @@ export default function NewAppointmentPage() {
   }
 
   const getMinDate = () => {
-    const today = new Date()
-    return today.toISOString().split('T')[0]
+    return formatLocalDateForApi(new Date())
   }
 
   if (loading) {

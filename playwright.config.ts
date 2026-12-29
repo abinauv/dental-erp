@@ -22,9 +22,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  // GitHub-hosted runners have 4 cores. One worker per test file is plenty and
-  // keeps concurrent writes against the single test database manageable.
-  workers: isCI ? 2 : undefined,
+  // The dev server and shared test database bottleneck before local CPU does;
+  // running with every detected core caused login timeouts under E2E load.
+  workers: 2,
   // Cap the whole run so a systemic failure surfaces as a red build in minutes
   // instead of burning the job's six-hour ceiling. 45min, because retrying the
   // suite's ~184 currently-failing specs is what makes a full run slow; a

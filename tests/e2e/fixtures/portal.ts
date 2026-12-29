@@ -1,5 +1,8 @@
 import type { APIRequestContext, BrowserContext } from '@playwright/test'
+import { loadEnvConfig } from '@next/env'
 import { SignJWT } from 'jose'
+
+loadEnvConfig(process.cwd())
 
 /**
  * Signs a patient in to the patient portal for a test, without the SMS code:

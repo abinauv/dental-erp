@@ -202,6 +202,10 @@ lists them all with what each one does; these are the ones you must set:
 Email and SMS are set up per clinic in **Settings → Communications**; the
 `SMTP_*` variables are a server-wide fallback for email.
 
+Medical devices send readings through the authenticated REST ingestion API;
+vendor firmware or a local protocol bridge is required. See
+[device integration](docs/DEVICE_INTEGRATION.md).
+
 ## Documentation
 
 | Guide                                    | What it covers                                               |

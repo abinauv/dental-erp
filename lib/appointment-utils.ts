@@ -122,11 +122,84 @@ export function formatDateForApi(date: Date): string {
   return date.toISOString().split('T')[0]
 }
 
+export function formatLocalDateForApi(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function formatDateInTimezone(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+export function formatTimeInTimezone(date: Date, timezone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)
+}
+
+export function dateTimeInTimezone(date: string, time: string, timezone: string): Date {
+  const [year, month, day] = date.split('-').map(Number)
+  const [hours, minutes] = time.split(':').map(Number)
+  const target = Date.UTC(year, month - 1, day, hours, minutes)
+
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
+    Number.isNaN(target) ||
+    new Date(target).toISOString().slice(0, 10) !== date
+  ) {
+    throw new RangeError('Invalid clinic date or time')
+  }
+
+  let instant = target
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+
+  // Resolve the clinic's wall-clock time to UTC without relying on the server timezone.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const parts = formatter.formatToParts(new Date(instant))
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+    const represented = Date.UTC(
+      Number(values.year),
+      Number(values.month) - 1,
+      Number(values.day),
+      Number(values.hour),
+      Number(values.minute)
+    )
+    const adjustment = target - represented
+    if (adjustment === 0) return new Date(instant)
+    instant += adjustment
+  }
+
+  throw new RangeError(`Clinic date and time do not exist in ${timezone}`)
+}
+
 // Check if date is today
 export function isToday(date: Date | string): boolean {
-  const d = new Date(date)
-  const today = new Date()
-  return d.toDateString() === today.toDateString()
+  const dateString =
+    typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date
+      : formatLocalDateForApi(new Date(date))
+  return dateString === formatLocalDateForApi(new Date())
 }
 
 // Get patient full name

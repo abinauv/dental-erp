@@ -266,7 +266,11 @@ export default function ReferralsPage() {
       toast({ title: t('toast.phoneRequired'), variant: 'destructive' })
       return
     }
-    if (!rewardValue || Number(rewardValue) <= 0) {
+    if (
+      !rewardValue ||
+      Number(rewardValue) <= 0 ||
+      (rewardType === 'POINTS' && !Number.isSafeInteger(Number(rewardValue)))
+    ) {
       toast({ title: t('toast.rewardValueInvalid'), variant: 'destructive' })
       return
     }
@@ -700,6 +704,7 @@ export default function ReferralsPage() {
                 id="rewardValue"
                 type="number"
                 min="1"
+                step={rewardType === 'POINTS' ? '1' : '0.01'}
                 placeholder={t('dialog.rewardValuePlaceholder')}
                 value={rewardValue}
                 onChange={(e) => setRewardValue(e.target.value)}

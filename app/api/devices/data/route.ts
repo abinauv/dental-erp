@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { verifyDeviceApiKey } from '@/lib/device-auth'
 
 /**
  * POST /api/devices/data — Receive sensor data from a device
@@ -13,19 +14,35 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { deviceId, data, eventType } = body
 
-    if (!deviceId || !data) {
+    if (
+      typeof deviceId !== 'string' ||
+      !deviceId ||
+      !data ||
+      typeof data !== 'object' ||
+      Array.isArray(data)
+    ) {
       return NextResponse.json(
         { error: await translateError('deviceId and data are required') },
         { status: 400 }
       )
     }
 
-    // Verify device exists
+    const authorization = request.headers.get('authorization')
+    const apiKey = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
     const device = await prisma.device.findUnique({
       where: { id: deviceId },
+      select: { id: true, apiKeyHash: true },
     })
-    if (!device) {
-      return NextResponse.json({ error: await translateError('Device not found') }, { status: 404 })
+    if (!device || !verifyDeviceApiKey(apiKey, device.apiKeyHash)) {
+      return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    }
+
+    const validEventTypes = ['READING', 'ALERT', 'STATUS_CHANGE', 'ERROR']
+    if (eventType !== undefined && !validEventTypes.includes(eventType)) {
+      return NextResponse.json(
+        { error: await translateError('Invalid device event type') },
+        { status: 400 }
+      )
     }
 
     // Record data log

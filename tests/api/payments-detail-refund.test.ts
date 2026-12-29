@@ -4,8 +4,10 @@ import prisma from '@/tests/__mocks__/prisma'
 const mockAuth = vi.hoisted(() => ({
   requireAuthAndRole: vi.fn(),
 }))
+const mockGetGateway = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/api-helpers', () => mockAuth)
+vi.mock('@/lib/payment-gateways', () => ({ getGateway: mockGetGateway }))
 vi.mock('@/lib/prisma', () => ({ prisma, default: prisma }))
 
 const detailModule = await import('@/app/api/payments/[id]/route')
@@ -25,11 +27,13 @@ const ctx = { params: Promise.resolve({ id: 'pay-1' }) }
 describe('Payments Detail & Refund API', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGetGateway.mockResolvedValue(null)
     mockAuth.requireAuthAndRole.mockResolvedValue({
       error: null,
       hospitalId: 'hospital-1',
       session: { user: { id: 'user-1', role: 'ADMIN' } },
     })
+    ;(prisma.payment.updateMany as any).mockResolvedValue({ count: 1 })
   })
 
   // ─── GET /api/payments/[id] ───────────────────────────
@@ -136,6 +140,7 @@ describe('Payments Detail & Refund API', () => {
       ;(prisma.payment.findUnique as any).mockResolvedValue({
         id: 'pay-1',
         status: 'COMPLETED',
+        paymentMethod: 'CASH',
         amount: 1000,
         invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
       })
@@ -257,7 +262,8 @@ describe('Payments Detail & Refund API', () => {
       )
       expect(res.status).toBe(200)
       const body = await res.json()
-      expect(body.message).toContain('Refund processed')
+      expect(body.message).toContain('offline refund')
+      expect(body.refundProcessedByGateway).toBe(false)
       expect(prisma.invoice.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ status: 'REFUNDED' }),
@@ -270,6 +276,7 @@ describe('Payments Detail & Refund API', () => {
         .mockResolvedValueOnce({
           id: 'pay-1',
           status: 'COMPLETED',
+          paymentMethod: 'CASH',
           amount: 1000,
           refundAmount: null,
           invoiceId: 'inv-1',
@@ -358,6 +365,119 @@ describe('Payments Detail & Refund API', () => {
 
       const res = await refundModule.POST(makeRequest('POST', { refundAmount: 500 }), ctx)
       expect(res.status).toBe(403)
+    })
+
+    it('submits gateway refunds before updating the invoice', async () => {
+      const initiateRefund = vi.fn().mockResolvedValue({
+        success: true,
+        refundId: 'refund-1',
+        status: 'processed',
+        amount: 500,
+      })
+      mockGetGateway.mockResolvedValue({
+        gateway: { initiateRefund },
+        credentials: { provider: 'RAZORPAY' },
+      })
+      ;(prisma.payment.findUnique as any)
+        .mockResolvedValueOnce({
+          id: 'pay-1',
+          status: 'COMPLETED',
+          paymentMethod: 'ONLINE',
+          gateway: 'razorpay',
+          gatewayPaymentId: 'provider-payment-1',
+          amount: 1000,
+          refundAmount: null,
+          invoiceId: 'inv-1',
+          invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
+        })
+        .mockResolvedValueOnce({
+          id: 'pay-1',
+          status: 'REFUNDED',
+          refundAmount: 500,
+          gatewayRefundId: 'refund-1',
+          invoice: { id: 'inv-1', paidAmount: 500, balanceAmount: 500, status: 'PARTIALLY_PAID' },
+        })
+
+      const res = await refundModule.POST(
+        makeRequest('POST', { refundAmount: 500, refundReason: 'Patient request' }),
+        ctx
+      )
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(initiateRefund).toHaveBeenCalledWith({
+        paymentId: 'provider-payment-1',
+        amount: 500,
+        reason: 'Patient request',
+      })
+      expect(body).toMatchObject({
+        refundProcessedByGateway: true,
+        payment: { gatewayRefundId: 'refund-1' },
+      })
+    })
+
+    it('keeps accepted asynchronous gateway refunds pending without reducing invoice balance', async () => {
+      const initiateRefund = vi.fn().mockResolvedValue({
+        success: true,
+        refundId: 'refund-pending-1',
+        status: 'pending',
+        amount: 500,
+      })
+      mockGetGateway.mockResolvedValue({
+        gateway: { initiateRefund },
+        credentials: { provider: 'RAZORPAY' },
+      })
+      ;(prisma.payment.findUnique as any).mockResolvedValue({
+        id: 'pay-1',
+        status: 'COMPLETED',
+        paymentMethod: 'ONLINE',
+        gateway: 'razorpay',
+        gatewayPaymentId: 'provider-payment-1',
+        amount: 1000,
+        refundAmount: null,
+        invoiceId: 'inv-1',
+        invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
+      })
+
+      const res = await refundModule.POST(makeRequest('POST', { refundAmount: 500 }), ctx)
+      const body = await res.json()
+
+      expect(res.status).toBe(202)
+      expect(body.refundStatus).toBe('PENDING')
+      expect(prisma.invoice.update).not.toHaveBeenCalled()
+      expect(prisma.payment.updateMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            gatewayRefundStatus: 'PENDING',
+          }),
+        })
+      )
+    })
+
+    it('does not call the gateway when the refund reservation loses a race', async () => {
+      const initiateRefund = vi.fn()
+      mockGetGateway.mockResolvedValue({
+        gateway: { initiateRefund },
+        credentials: { provider: 'RAZORPAY' },
+      })
+      ;(prisma.payment.findUnique as any).mockResolvedValue({
+        id: 'pay-1',
+        status: 'COMPLETED',
+        paymentMethod: 'ONLINE',
+        gateway: 'razorpay',
+        gatewayPaymentId: 'provider-payment-1',
+        amount: 1000,
+        refundAmount: null,
+        invoiceId: 'inv-1',
+        invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
+      })
+      ;(prisma.payment.updateMany as any).mockResolvedValueOnce({ count: 0 })
+
+      const res = await refundModule.POST(makeRequest('POST', { refundAmount: 500 }), ctx)
+
+      expect(res.status).toBe(409)
+      expect(initiateRefund).not.toHaveBeenCalled()
+      expect(prisma.invoice.update).not.toHaveBeenCalled()
     })
   })
 })

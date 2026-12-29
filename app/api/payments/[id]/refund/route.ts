@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { getGateway } from '@/lib/payment-gateways'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -25,10 +26,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params
     const body = await request.json()
 
-    const { refundAmount, refundReason } = body
+    const { refundReason } = body
+    const refundAmount = Number(body.refundAmount)
 
     // Validate refund amount
-    if (!refundAmount || refundAmount <= 0) {
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
       return NextResponse.json(
         { error: await translateError('Valid refund amount is required') },
         { status: 400 }
@@ -47,6 +49,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json(
         { error: await translateError('Payment not found') },
         { status: 404 }
+      )
+    }
+
+    if (existingPayment.status === 'REFUND_PENDING') {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'A gateway refund is already pending; verify its status with the provider before retrying'
+          ),
+        },
+        { status: 409 }
       )
     }
 
@@ -79,36 +92,168 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       )
     }
 
-    // Process refund
-    await prisma.payment.update({
-      where: { id, hospitalId },
-      data: {
-        status: 'REFUNDED',
-        refundAmount,
-        refundDate: new Date(),
-        refundReason,
-      },
-    })
-
-    // Update invoice amounts
-    const newPaidAmount = Number(existingPayment.invoice.paidAmount) - refundAmount
-    const newBalanceAmount = Number(existingPayment.invoice.totalAmount) - newPaidAmount
-
-    // Determine new invoice status
-    let newStatus = existingPayment.invoice.status
-    if (newPaidAmount <= 0) {
-      newStatus = 'REFUNDED'
-    } else if (newBalanceAmount > 0) {
-      newStatus = 'PARTIALLY_PAID'
+    if (refundAmount > Number(existingPayment.invoice.paidAmount)) {
+      return NextResponse.json(
+        { error: await translateError('Refund exceeds the amount paid on this invoice') },
+        { status: 400 }
+      )
     }
 
-    await prisma.invoice.update({
-      where: { id: existingPayment.invoiceId },
+    if (existingPayment.paymentMethod === 'ONLINE' && !existingPayment.gateway) {
+      return NextResponse.json(
+        { error: await translateError('Online payment is missing its gateway record') },
+        { status: 409 }
+      )
+    }
+
+    const gatewayResult = existingPayment.gateway ? await getGateway(hospitalId) : null
+    if (
+      existingPayment.gateway &&
+      (!gatewayResult ||
+        gatewayResult.credentials.provider.toLowerCase() !== existingPayment.gateway.toLowerCase())
+    ) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'The payment gateway is unavailable or differs from the gateway used for this payment'
+          ),
+        },
+        { status: 409 }
+      )
+    }
+
+    const gatewayPaymentId = existingPayment.gatewayPaymentId || existingPayment.transactionId || ''
+    if (existingPayment.gateway && !gatewayPaymentId) {
+      return NextResponse.json(
+        { error: await translateError('Payment is missing its gateway transaction id') },
+        { status: 409 }
+      )
+    }
+
+    // Reserve the refund before calling an external provider. A concurrent
+    // request then cannot submit a duplicate refund for the same payment.
+    const reservation = await prisma.payment.updateMany({
+      where: { id, hospitalId, status: 'COMPLETED', refundAmount: null },
       data: {
-        paidAmount: newPaidAmount,
-        balanceAmount: newBalanceAmount,
-        status: newStatus,
+        status: 'REFUND_PENDING',
+        refundAmount,
+        refundReason: refundReason || null,
+        gatewayRefundStatus: existingPayment.gateway ? 'REQUESTING' : null,
       },
+    })
+    if (reservation.count !== 1) {
+      return NextResponse.json(
+        { error: await translateError('A refund is already in progress or has been processed') },
+        { status: 409 }
+      )
+    }
+
+    let gatewayRefund: { refundId: string; status: string } | undefined
+    if (gatewayResult && existingPayment.gateway) {
+      try {
+        const result = await gatewayResult.gateway.initiateRefund({
+          paymentId: gatewayPaymentId,
+          amount: refundAmount,
+          reason: refundReason,
+        })
+        const providerStatus = result.status.toUpperCase().replace(/[\s-]+/g, '_')
+        const failedStatuses = ['FAILED', 'REFUND_FAILED', 'TXN_FAILURE', 'REJECTED']
+        if (!result.success || failedStatuses.includes(providerStatus)) {
+          await prisma.payment.updateMany({
+            where: { id, hospitalId, status: 'REFUND_PENDING', gatewayRefundStatus: 'REQUESTING' },
+            data: {
+              status: 'COMPLETED',
+              refundAmount: null,
+              refundReason: null,
+              gatewayRefundStatus: null,
+            },
+          })
+          return NextResponse.json(
+            { error: await translateError('The payment gateway rejected the refund') },
+            { status: 502 }
+          )
+        }
+
+        const completedStatuses = [
+          'COMPLETED',
+          'PROCESSED',
+          'REFUND_SUCCESS',
+          'TXN_SUCCESS',
+          'SUCCESS',
+        ]
+        gatewayRefund = { refundId: result.refundId, status: providerStatus }
+        if (!completedStatuses.includes(providerStatus)) {
+          await prisma.payment.updateMany({
+            where: { id, hospitalId, status: 'REFUND_PENDING' },
+            data: {
+              gatewayRefundId: result.refundId,
+              gatewayRefundStatus: providerStatus,
+            },
+          })
+          return NextResponse.json(
+            {
+              message: 'Refund request accepted by the gateway and is pending settlement',
+              refundStatus: providerStatus,
+              refundId: result.refundId,
+            },
+            { status: 202 }
+          )
+        }
+      } catch (gatewayError) {
+        logger.error(
+          { err: gatewayError, paymentId: id },
+          'Gateway refund outcome is unknown; refund remains reserved for reconciliation'
+        )
+        await prisma.payment.updateMany({
+          where: { id, hospitalId, status: 'REFUND_PENDING', gatewayRefundStatus: 'REQUESTING' },
+          data: { gatewayRefundStatus: 'UNKNOWN' },
+        })
+        return NextResponse.json(
+          {
+            error: await translateError(
+              'Gateway refund outcome is unknown; verify it with the provider before retrying'
+            ),
+          },
+          { status: 502 }
+        )
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const finalized = await tx.payment.updateMany({
+        where: {
+          id,
+          hospitalId,
+          status: 'REFUND_PENDING',
+          refundAmount,
+        },
+        data: {
+          status: 'REFUNDED',
+          refundDate: new Date(),
+          gatewayRefundId: gatewayRefund?.refundId,
+          gatewayRefundStatus: gatewayRefund?.status,
+        },
+      })
+      if (finalized.count !== 1) {
+        throw new Error('Refund reservation could not be finalized')
+      }
+
+      const newPaidAmount = Math.max(0, Number(existingPayment.invoice.paidAmount) - refundAmount)
+      const newBalanceAmount = Math.max(
+        0,
+        Number(existingPayment.invoice.totalAmount) - newPaidAmount
+      )
+      const newStatus =
+        newPaidAmount <= 0 ? 'REFUNDED' : newBalanceAmount > 0 ? 'PARTIALLY_PAID' : 'PAID'
+
+      await tx.invoice.update({
+        where: { id: existingPayment.invoiceId, hospitalId },
+        data: {
+          paidAmount: newPaidAmount,
+          balanceAmount: newBalanceAmount,
+          status: newStatus,
+        },
+      })
     })
 
     // Return updated payment with invoice
@@ -137,7 +282,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     })
 
     return NextResponse.json({
-      message: 'Refund processed successfully',
+      message: gatewayResult
+        ? 'Refund processed successfully through the payment gateway'
+        : 'Refund recorded locally; process the offline refund separately',
+      refundProcessedByGateway: !!gatewayResult,
       payment: updatedPayment,
     })
   } catch (error) {

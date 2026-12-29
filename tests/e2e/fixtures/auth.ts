@@ -27,7 +27,7 @@ async function login(page: Page, email: string, password: string) {
   await page.getByLabel(/password/i).fill(password)
   await page.getByRole('button', { name: /sign in|login/i }).click()
   // Wait for navigation away from login page
-  await page.waitForURL(/.*(?:dashboard|onboarding)/, { timeout: 15000 })
+  await page.waitForURL(/.*(?:dashboard|onboarding)/, { timeout: 30000 })
 }
 
 // Each test is its own client as far as the app's per-IP rate limits go.

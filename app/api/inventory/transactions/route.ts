@@ -60,9 +60,12 @@ export async function GET(request: NextRequest) {
     if (transactionType) where.type = transactionType
 
     if (startDate || endDate) {
-      where.transactionDate = {
-        ...(startDate ? { gte: new Date(startDate) } : {}),
-        ...(endDate ? { lte: new Date(endDate) } : {}),
+      where.transactionDate = {}
+      if (startDate) where.transactionDate.gte = new Date(startDate)
+      if (endDate) {
+        const endExclusive = new Date(`${endDate}T00:00:00.000Z`)
+        endExclusive.setUTCDate(endExclusive.getUTCDate() + 1)
+        where.transactionDate.lt = endExclusive
       }
     }
 

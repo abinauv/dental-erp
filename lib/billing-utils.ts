@@ -144,6 +144,11 @@ export const paymentStatusConfig: Record<
     color: 'text-red-700',
     bgColor: 'bg-red-100',
   },
+  REFUND_PENDING: {
+    label: 'Refund Pending',
+    color: 'text-yellow-700',
+    bgColor: 'bg-yellow-100',
+  },
   REFUNDED: {
     label: 'Refunded',
     color: 'text-purple-700',

@@ -10,7 +10,7 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Doctors get owner tokens; others get participant tokens.
  */
 export async function GET(req: Request) {
-  const { error, user, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId, session } = await requireAuthAndRole()
   if (error) return error
 
   const { searchParams } = new URL(req.url)
@@ -39,6 +39,14 @@ export async function GET(req: Request) {
   }
 
   const isDoctor = consultation.doctor.userId === user!.id
+  const role = session?.user.role
+  if (role !== 'ADMIN' && (role !== 'DOCTOR' || !isDoctor)) {
+    return NextResponse.json(
+      { error: await translateError('Only the assigned doctor or an administrator can join') },
+      { status: 403 }
+    )
+  }
+
   const participantName = isDoctor
     ? `Dr. ${consultation.doctor.firstName} ${consultation.doctor.lastName}`
     : `${user!.name || 'Participant'}`

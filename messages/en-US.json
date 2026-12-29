@@ -220,6 +220,7 @@
       "PENDING": "Pending",
       "COMPLETED": "Completed",
       "FAILED": "Failed",
+      "REFUND_PENDING": "Refund pending",
       "REFUNDED": "Refunded",
       "CANCELLED": "Cancelled"
     },
@@ -5485,6 +5486,10 @@
     "nameTypeRequired": "Name and type are required",
     "successTitle": "Success",
     "registered": "Device registered successfully",
+    "apiKeyTitle": "Device API key",
+    "apiKeyNotice": "Copy and store this key now. It will not be shown again. Use it as a Bearer token when the device sends readings.",
+    "apiKeyLabel": "API key",
+    "apiKeyUnavailable": "The device was registered, but the API key was not returned. Rotate the key before connecting the device.",
     "registerFailed": "Failed to register device",
     "removed": "Device removed",
     "removeFailed": "Failed to remove device",
@@ -6205,7 +6210,7 @@
         "selectReferrer": "Please select a referrer patient",
         "nameRequired": "Referred person name is required",
         "phoneRequired": "Referred person phone is required",
-        "rewardValueInvalid": "Reward value must be greater than 0",
+        "rewardValueInvalid": "Reward value must be greater than 0; points rewards must be whole numbers",
         "createError": "Failed to create referral",
         "created": "Referral created successfully",
         "markedConverted": "Referral marked as converted",
@@ -6339,7 +6344,40 @@
         "availableTitle": "Available Templates",
         "availableDescription": "Create and manage reusable message templates",
         "create": "Create Template",
-        "listPlaceholder": "Template list will be displayed here"
+        "listPlaceholder": "Template list will be displayed here",
+        "formTitle": "Create a message template",
+        "loading": "Loading templates...",
+        "empty": "No templates yet. Create one to reuse messages.",
+        "cancel": "Cancel",
+        "saving": "Saving...",
+        "fields": {
+          "name": "Template name",
+          "category": "Category",
+          "channel": "Channel",
+          "subject": "Email subject (optional)",
+          "content": "Message content"
+        },
+        "categories": {
+          "APPOINTMENT": "Appointment",
+          "PAYMENT": "Payment",
+          "BIRTHDAY": "Birthday",
+          "PROMOTIONAL": "Promotional",
+          "FOLLOW_UP": "Follow-up",
+          "LAB_WORK": "Lab work",
+          "PRESCRIPTION": "Prescription",
+          "GENERAL": "General"
+        },
+        "channels": {
+          "SMS": "SMS",
+          "EMAIL": "Email",
+          "WHATSAPP": "WhatsApp",
+          "IN_APP": "In-app"
+        },
+        "toast": {
+          "loadError": "Failed to load templates",
+          "created": "Template created successfully",
+          "createError": "Failed to create template"
+        }
       },
       "surveys": {
         "title": "Patient Surveys & Feedback",
@@ -6347,7 +6385,43 @@
         "activeTitle": "Active Surveys",
         "activeDescription": "Collect feedback from patients",
         "create": "Create Survey",
-        "listPlaceholder": "Survey list will be displayed here"
+        "listPlaceholder": "Survey list will be displayed here",
+        "formTitle": "Create a patient survey",
+        "loading": "Loading surveys...",
+        "empty": "No surveys yet. Create one to collect patient feedback.",
+        "cancel": "Cancel",
+        "saving": "Saving...",
+        "questionCount": "{count} questions",
+        "responseCount": "{count} responses",
+        "fields": {
+          "title": "Survey title",
+          "description": "Description (optional)",
+          "surveyType": "Survey type",
+          "question": "First question",
+          "questionType": "Answer type",
+          "options": "Answer choices",
+          "optionsPlaceholder": "Separate choices with commas",
+          "anonymous": "Collect responses anonymously"
+        },
+        "types": {
+          "SATISFACTION": "Satisfaction",
+          "NPS": "Net Promoter Score",
+          "FEEDBACK": "Feedback",
+          "TESTIMONIAL": "Testimonial",
+          "SERVICE_QUALITY": "Service quality"
+        },
+        "questionTypes": {
+          "text": "Free text",
+          "rating": "Rating",
+          "multiple_choice": "Multiple choice",
+          "yes_no": "Yes / No"
+        },
+        "toast": {
+          "loadError": "Failed to load surveys",
+          "created": "Survey created successfully",
+          "createError": "Failed to create survey",
+          "optionsRequired": "Enter at least two answer choices separated by commas."
+        }
       },
       "toast": {
         "fillAll": "Please fill in all fields",

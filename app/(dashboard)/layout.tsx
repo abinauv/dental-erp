@@ -32,6 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           plan: true,
           logo: true,
           currency: true,
+          timezone: true,
           onboardingCompleted: true,
         },
       })
@@ -60,7 +61,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     : undefined
 
   return (
-    <ClinicLocaleProvider currency={hospital?.currency || 'INR'}>
+    <ClinicLocaleProvider
+      currency={hospital?.currency || 'INR'}
+      timeZone={hospital?.timezone || 'Asia/Kolkata'}
+    >
       <DashboardShell user={user} hospital={hospitalInfo}>
         {children}
       </DashboardShell>

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { createDeviceApiKey } from '@/lib/device-auth'
 
 /**
  * POST /api/devices/register — Register a new IoT device
@@ -56,9 +57,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const { apiKey, apiKeyHash } = createDeviceApiKey()
     const device = await prisma.device.create({
       data: {
         hospitalId: hospitalId!,
+        apiKeyHash,
         name,
         type,
         serialNumber: serialNumber || null,
@@ -70,7 +73,8 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json(device, { status: 201 })
+    const { apiKeyHash: _storedHash, ...safeDevice } = device
+    return NextResponse.json({ ...safeDevice, apiKey }, { status: 201 })
   } catch (err) {
     logger.error({ err }, 'Device registration error:')
     return NextResponse.json(

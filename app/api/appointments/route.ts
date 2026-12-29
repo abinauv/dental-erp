@@ -4,6 +4,11 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom } from '@/lib/services/video.service'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import {
+  dateTimeInTimezone,
+  formatDateInTimezone,
+  formatTimeInTimezone,
+} from '@/lib/appointment-utils'
 
 // Generate unique appointment number for the hospital
 async function generateAppointmentNo(hospitalId: string): Promise<string> {
@@ -221,11 +226,36 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Validate scheduled date is not in the past
-    const scheduledDateObj = new Date(scheduledDate)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    if (scheduledDateObj < today) {
+    const scheduledDateString = typeof scheduledDate === 'string' ? scheduledDate.slice(0, 10) : ''
+    const scheduledDateObj = new Date(`${scheduledDateString}T00:00:00.000Z`)
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDateString) ||
+      Number.isNaN(scheduledDateObj.getTime()) ||
+      scheduledDateObj.toISOString().slice(0, 10) !== scheduledDateString
+    ) {
+      return NextResponse.json(
+        { error: await translateError('Invalid scheduled date') },
+        { status: 400 }
+      )
+    }
+
+    const hospital = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { timezone: true },
+    })
+    const now = new Date()
+    const timezone = hospital?.timezone || 'Asia/Kolkata'
+    const clinicToday = formatDateInTimezone(now, timezone)
+    if (scheduledDateString < clinicToday) {
+      return NextResponse.json(
+        { error: await translateError('Cannot schedule appointments in the past') },
+        { status: 400 }
+      )
+    }
+    if (
+      scheduledDateString === clinicToday &&
+      scheduledTime <= formatTimeInTimezone(now, timezone)
+    ) {
       return NextResponse.json(
         { error: await translateError('Cannot schedule appointments in the past') },
         { status: 400 }
@@ -252,7 +282,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check for conflicting appointments (same doctor, same time, same hospital)
-    const appointmentDate = new Date(scheduledDate)
+    const appointmentDate = scheduledDateObj
     const existingAppointment = await prisma.appointment.findFirst({
       where: {
         hospitalId,
@@ -320,9 +350,7 @@ export async function POST(request: NextRequest) {
         const room = await createRoom(tempId)
 
         // Combine date + time into a scheduledAt DateTime
-        const [hours, minutes] = scheduledTime.split(':').map(Number)
-        const scheduledAt = new Date(scheduledDate)
-        scheduledAt.setHours(hours, minutes, 0, 0)
+        const scheduledAt = dateTimeInTimezone(scheduledDateString, scheduledTime, timezone)
 
         const consultation = await prisma.videoConsultation.create({
           data: {

@@ -4,6 +4,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { clinicHoursOn, DEFAULT_CLINIC_HOURS, weekdayOf } from '@/lib/working-hours'
+import { formatDateInTimezone, formatTimeInTimezone } from '@/lib/appointment-utils'
 
 // GET - Get available time slots for a doctor on a specific date
 export async function GET(request: NextRequest) {
@@ -31,8 +32,9 @@ export async function GET(request: NextRequest) {
     // Get hospital working hours (default 9 AM to 9 PM)
     const hospital = await prisma.hospital.findUnique({
       where: { id: hospitalId },
-      select: { workingHours: true },
+      select: { workingHours: true, timezone: true },
     })
+    const timezone = hospital?.timezone || 'Asia/Kolkata'
 
     // Check if it's a holiday for this hospital
     const dateObj = new Date(date)
@@ -143,11 +145,8 @@ export async function GET(request: NextRequest) {
 
       // Check if slot is in the past (for today)
       const now = new Date()
-      const isToday = dateObj.toDateString() === now.toDateString()
-      const isPast =
-        isToday &&
-        (currentHour < now.getHours() ||
-          (currentHour === now.getHours() && currentMin <= now.getMinutes()))
+      const isToday = date === formatDateInTimezone(now, timezone)
+      const isPast = isToday && timeStr <= formatTimeInTimezone(now, timezone)
 
       slots.push({
         time: timeStr,

@@ -535,7 +535,7 @@ export default function DashboardPage() {
             </div>
           </Link>
           <Link
-            href="/billing"
+            href="/billing/invoices/new"
             className="flex items-center gap-4 rounded-lg border p-4 transition-colors hover:bg-accent"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">

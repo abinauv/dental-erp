@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 
 interface Transaction {
-  id: number
+  id: string
   type: string
   itemName: string
   sku: string
@@ -21,6 +21,20 @@ interface Transaction {
   notes: string
 }
 
+interface InventoryItem {
+  id: string
+  name: string
+  sku: string
+  purchasePrice: number | string
+}
+
+function todayDateInputValue() {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
 export default function TransactionsPage() {
   const t = useTranslations('inventory.transactions')
   const tType = useTranslations('inventory.txnType')
@@ -30,7 +44,7 @@ export default function TransactionsPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
   const [showAddModal, setShowAddModal] = useState(false)
-  const [items, setItems] = useState<any[]>([])
+  const [items, setItems] = useState<InventoryItem[]>([])
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [transactionType, setTransactionType] = useState('')
   const [startDate, setStartDate] = useState('')
@@ -43,11 +57,11 @@ export default function TransactionsPage() {
   })
 
   const [formData, setFormData] = useState({
-    type: 'purchase',
+    type: 'PURCHASE',
     itemId: '',
     quantity: 0,
     unitPrice: 0,
-    transactionDate: new Date().toISOString().split('T')[0],
+    transactionDate: todayDateInputValue(),
     supplierId: '',
     notes: '',
   })
@@ -120,9 +134,9 @@ export default function TransactionsPage() {
 
     // Auto-fill unit price when item is selected
     if (name === 'itemId' && value) {
-      const selectedItem = items.find((item) => item.id === parseInt(value))
+      const selectedItem = items.find((item) => item.id === value)
       if (selectedItem) {
-        setFormData((prev) => ({ ...prev, unitPrice: selectedItem.unitPrice }))
+        setFormData((prev) => ({ ...prev, unitPrice: Number(selectedItem.purchasePrice) }))
       }
     }
   }
@@ -147,11 +161,11 @@ export default function TransactionsPage() {
         fetchTransactions()
         // Reset form
         setFormData({
-          type: 'purchase',
+          type: 'PURCHASE',
           itemId: '',
           quantity: 0,
           unitPrice: 0,
-          transactionDate: new Date().toISOString().split('T')[0],
+          transactionDate: todayDateInputValue(),
           supplierId: '',
           notes: '',
         })
@@ -165,17 +179,28 @@ export default function TransactionsPage() {
   }
 
   const getTransactionTypeBadge = (type: string) => {
-    const badges: any = {
-      purchase: 'bg-green-100 text-green-800',
-      sale: 'bg-blue-100 text-blue-800',
-      adjustment: 'bg-yellow-100 text-yellow-800',
-      return: 'bg-orange-100 text-orange-800',
-      usage: 'bg-purple-100 text-purple-800',
-      wastage: 'bg-red-100 text-red-800',
-      previousStock: 'bg-muted text-foreground',
+    const badges: Record<string, string> = {
+      PURCHASE: 'bg-green-100 text-green-800',
+      SALE: 'bg-blue-100 text-blue-800',
+      ADJUSTMENT_IN: 'bg-yellow-100 text-yellow-800',
+      ADJUSTMENT_OUT: 'bg-yellow-100 text-yellow-800',
+      RETURNED: 'bg-orange-100 text-orange-800',
+      CONSUMPTION: 'bg-purple-100 text-purple-800',
+      DAMAGED: 'bg-red-100 text-red-800',
+      EXPIRED: 'bg-red-100 text-red-800',
     }
 
-    const label = (tType.has(type) ? tType(type) : type.replace('_', ' ')).toUpperCase()
+    const translationKeys: Record<string, string> = {
+      PURCHASE: 'purchase',
+      SALE: 'sale',
+      ADJUSTMENT_IN: 'adjustment',
+      ADJUSTMENT_OUT: 'adjustment',
+      RETURNED: 'return',
+      CONSUMPTION: 'usage',
+      DAMAGED: 'wastage',
+    }
+    const translationKey = translationKeys[type]
+    const label = (translationKey ? tType(translationKey) : type.replace(/_/g, ' ')).toUpperCase()
     return (
       <span
         className={`px-2 py-1 text-xs font-semibold rounded-full ${badges[type] || 'bg-muted text-foreground'}`}
@@ -217,12 +242,13 @@ export default function TransactionsPage() {
             className="px-4 py-2 border border-border rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
           >
             <option value="">{t('allTypes')}</option>
-            <option value="purchase">{tType('purchase')}</option>
-            <option value="sale">{tType('sale')}</option>
-            <option value="adjustment">{tType('adjustment')}</option>
-            <option value="return">{tType('return')}</option>
-            <option value="usage">{tType('usage')}</option>
-            <option value="wastage">{tType('wastage')}</option>
+            <option value="PURCHASE">{tType('purchase')}</option>
+            <option value="SALE">{tType('sale')}</option>
+            <option value="ADJUSTMENT_IN">{tType('adjustment')} (+)</option>
+            <option value="ADJUSTMENT_OUT">{tType('adjustment')} (-)</option>
+            <option value="RETURNED">{tType('return')}</option>
+            <option value="CONSUMPTION">{tType('usage')}</option>
+            <option value="DAMAGED">{tType('wastage')}</option>
           </select>
 
           <input
@@ -370,11 +396,13 @@ export default function TransactionsPage() {
                     required
                     className="w-full px-4 py-2 border border-border rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="purchase">{tType('purchase')}</option>
-                    <option value="adjustment">{tType('adjustment')}</option>
-                    <option value="usage">{tType('usage')}</option>
-                    <option value="wastage">{tType('wastage')}</option>
-                    <option value="return">{tType('return')}</option>
+                    <option value="PURCHASE">{tType('purchase')}</option>
+                    <option value="SALE">{tType('sale')}</option>
+                    <option value="ADJUSTMENT_IN">{tType('adjustment')} (+)</option>
+                    <option value="ADJUSTMENT_OUT">{tType('adjustment')} (-)</option>
+                    <option value="CONSUMPTION">{tType('usage')}</option>
+                    <option value="DAMAGED">{tType('wastage')}</option>
+                    <option value="RETURNED">{tType('return')}</option>
                   </select>
                 </div>
 
@@ -408,7 +436,8 @@ export default function TransactionsPage() {
                     value={formData.quantity}
                     onChange={handleChange}
                     required
-                    step="0.01"
+                    min="1"
+                    step="1"
                     className="w-full px-4 py-2 border border-border rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -441,7 +470,7 @@ export default function TransactionsPage() {
                   />
                 </div>
 
-                {formData.type === 'purchase' && (
+                {formData.type === 'PURCHASE' && (
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-2">
                       {t('supplier')}

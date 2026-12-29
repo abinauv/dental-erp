@@ -14,7 +14,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -460,12 +462,12 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(groupedProcedures).map(([category, procs]) => (
-                      <div key={category}>
-                        <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">
+                      <SelectGroup key={category}>
+                        <SelectLabel>
                           {tCategory.has(category)
                             ? tCategory(category)
                             : procedureCategoryConfig[category]?.label || category}
-                        </div>
+                        </SelectLabel>
                         {procs.map((proc) => (
                           <SelectItem key={proc.id} value={proc.id}>
                             {t('procedureOption', {
@@ -475,7 +477,7 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
                             })}
                           </SelectItem>
                         ))}
-                      </div>
+                      </SelectGroup>
                     ))}
                   </SelectContent>
                 </Select>

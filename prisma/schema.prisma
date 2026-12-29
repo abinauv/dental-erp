@@ -1140,10 +1140,12 @@ model Payment {
   refundDate   DateTime?
   refundReason String?
 
-  gateway          String? // razorpay / phonepe / paytm
-  gatewayOrderId   String? // Provider's order/transaction ID
-  gatewayPaymentId String? // Provider's payment ID
-  gatewayStatus    String? // Provider-reported status
+  gateway             String? // razorpay / phonepe / paytm
+  gatewayOrderId      String? // Provider's order/transaction ID
+  gatewayPaymentId    String? // Provider's payment ID
+  gatewayStatus       String? // Provider-reported status
+  gatewayRefundId     String?
+  gatewayRefundStatus String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1234,6 +1236,7 @@ enum PaymentStatus {
   PENDING
   COMPLETED
   FAILED
+  REFUND_PENDING
   REFUNDED
   CANCELLED
 }
@@ -2022,9 +2025,9 @@ model AuditLog {
   hospitalId String
   userId     String?
 
-  action     String
-  entityType String
-  entityId   String
+  action      String
+  entityType  String
+  entityId    String
   // What the record is called (a patient's name, an invoice number), so the
   // entry still reads after the record is gone.
   entityLabel String? @db.VarChar(191)
@@ -2901,6 +2904,7 @@ enum SterilizationResult {
 model Device {
   id              String       @id @default(cuid())
   hospitalId      String
+  apiKeyHash      String?      @unique @db.Char(64)
   name            String
   type            String // DENTAL_CHAIR, PULSE_OXIMETER, BP_MONITOR, AUTOCLAVE, XRAY, COMPRESSOR
   serialNumber    String?

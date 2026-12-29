@@ -153,7 +153,7 @@ describe('Video Room & Token API', () => {
         id: 'consult-1',
         roomName: 'room-jitsi',
         roomUrl: 'https://meet.jit.si/room-jitsi',
-        doctor: { userId: 'other-user', firstName: 'Doc', lastName: 'Jones' },
+        doctor: { userId: 'user-1', firstName: 'Doc', lastName: 'Jones' },
         patient: { firstName: 'Jane', lastName: 'Doe' },
       })
       mockVideoService.getVideoProvider.mockReturnValue('jitsi')
@@ -163,7 +163,22 @@ describe('Video Room & Token API', () => {
       const body = await res.json()
       expect(body.token).toBeNull()
       expect(body.provider).toBe('jitsi')
-      expect(body.isDoctor).toBe(false)
+      expect(body.isDoctor).toBe(true)
+    })
+
+    it('does not issue a token to another doctor in the same hospital', async () => {
+      ;(prisma.videoConsultation.findFirst as any).mockResolvedValue({
+        id: 'consult-1',
+        roomName: 'room-xyz',
+        roomUrl: 'https://meet.jit.si/room-xyz',
+        doctor: { userId: 'assigned-doctor', firstName: 'Jane', lastName: 'Doe' },
+      })
+      mockVideoService.getVideoProvider.mockReturnValue('jitsi')
+
+      const res = await tokenModule.GET(makeTokenRequest({ consultationId: 'consult-1' }))
+
+      expect(res.status).toBe(403)
+      expect(mockVideoService.getRoomToken).not.toHaveBeenCalled()
     })
 
     it('returns 400 when consultationId missing', async () => {

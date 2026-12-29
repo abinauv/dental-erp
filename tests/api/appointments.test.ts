@@ -11,6 +11,9 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
       count: vi.fn(),
     },
+    hospital: {
+      findUnique: vi.fn(),
+    },
     patient: {
       findFirst: vi.fn(),
     },
@@ -135,6 +138,7 @@ describe('Appointments API - GET /api/appointments', () => {
 describe('Appointments API - POST /api/appointments', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ timezone: 'Asia/Kolkata' } as any)
 
     vi.mocked(requireAuthAndRole).mockResolvedValue({
       error: null,
@@ -208,6 +212,69 @@ describe('Appointments API - POST /api/appointments', () => {
     const response = await POST(request)
 
     expect(response.status).toBe(201)
+    expect(vi.mocked(prisma.appointment.create).mock.calls[0][0].data.scheduledDate).toEqual(
+      new Date('2030-06-15T00:00:00.000Z')
+    )
+  })
+
+  it('compares appointment dates using the clinic timezone', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-27T01:15:00.000Z'))
+    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
+      timezone: 'America/Los_Angeles',
+    } as any)
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue({
+      id: 'patient-1',
+      hospitalId: 'hospital-1',
+    } as any)
+    vi.mocked(prisma.staff.findFirst).mockResolvedValue({
+      id: 'doctor-1',
+      hospitalId: 'hospital-1',
+    } as any)
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.appointment.create).mockResolvedValue({ id: 'new-apt-id' } as any)
+
+    try {
+      const request = new NextRequest('http://localhost:3000/api/appointments', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: 'patient-1',
+          doctorId: 'doctor-1',
+          scheduledDate: '2026-12-26',
+          scheduledTime: '18:00',
+        }),
+      })
+      const response = await POST(request)
+
+      expect(response.status).toBe(201)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects an appointment time that has already passed in the clinic timezone', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-27T01:15:00.000Z'))
+    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
+      timezone: 'America/Los_Angeles',
+    } as any)
+
+    try {
+      const request = new NextRequest('http://localhost:3000/api/appointments', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: 'patient-1',
+          doctorId: 'doctor-1',
+          scheduledDate: '2026-12-26',
+          scheduledTime: '17:00',
+        }),
+      })
+      const response = await POST(request)
+
+      expect(response.status).toBe(400)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('should return 400 for missing required fields', async () => {

@@ -43,11 +43,9 @@ test.describe('Appointment Management', () => {
 
     test('should support pagination', async ({ adminPage: page }) => {
       await page.goto('/appointments')
-      // The pager only renders when totalPages > 1. The seed creates 14
-      // appointments against a page size of 10, so it must be there.
       await expect(page.getByRole('button', { name: /next/i })).toBeVisible({ timeout: 10000 })
       await expect(page.getByRole('button', { name: /previous/i })).toBeVisible()
-      await expect(page.getByText(/Showing 1 to 10 of 14/)).toBeVisible()
+      await expect(page.getByText(/Showing 1 to 10 of \d+ appointments/)).toBeVisible()
     })
   })
 

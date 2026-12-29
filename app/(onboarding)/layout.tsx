@@ -29,7 +29,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
   const hospital = hospitalId
     ? await prisma.hospital.findUnique({
         where: { id: hospitalId },
-        select: { currency: true, onboardingCompleted: true },
+        select: { currency: true, timezone: true, onboardingCompleted: true },
       })
     : null
 
@@ -39,6 +39,11 @@ export default async function OnboardingLayout({ children }: { children: React.R
   }
 
   return (
-    <ClinicLocaleProvider currency={hospital?.currency || 'INR'}>{children}</ClinicLocaleProvider>
+    <ClinicLocaleProvider
+      currency={hospital?.currency || 'INR'}
+      timeZone={hospital?.timezone || 'Asia/Kolkata'}
+    >
+      {children}
+    </ClinicLocaleProvider>
   )
 }
