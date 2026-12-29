@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { generateInvoiceNo, calculateInvoiceTotals, gstConfig } from '@/lib/billing-utils'
-import { DiscountType, InvoiceStatus, Prisma } from '@/lib/generated/prisma/client'
+import { Prisma } from '@/lib/generated/prisma/client'
+import {
+  validateDiscount,
+  validateInitialInvoiceStatus,
+  validateInvoiceItems,
+} from '@/lib/invoice-validation'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -182,19 +187,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const {
-      patientId,
-      items,
-      discountType = 'FIXED',
-      discountValue = 0,
-      cgstRate = gstConfig.cgstRate,
-      sgstRate = gstConfig.sgstRate,
-      dueDate,
-      notes,
-      termsAndConditions,
-      paymentTermDays = 0,
-      status = 'DRAFT',
-    } = body
+    const { patientId, items, dueDate, notes, termsAndConditions, paymentTermDays = 0 } = body
 
     // Validate required fields
     if (!patientId) {
@@ -204,7 +197,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (!items || items.length === 0) {
+    if (!items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { error: await translateError('At least one item is required') },
         { status: 400 }
@@ -229,28 +222,36 @@ export async function POST(request: NextRequest) {
       select: { country: true, state: true },
     })
 
-    // Validate items
-    for (const item of items) {
-      if (!item.description || item.quantity <= 0 || item.unitPrice < 0) {
-        return NextResponse.json(
-          {
-            error:
-              'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
-          },
-          { status: 400 }
-        )
-      }
+    // Validate items and discount (discount is bounded by the item subtotal).
+    const validatedItems = validateInvoiceItems(items)
+    if (!validatedItems.ok) {
+      return NextResponse.json({ error: validatedItems.error }, { status: 400 })
     }
+
+    const discount = validateDiscount(body.discountType, body.discountValue, validatedItems.subtotal)
+    if (!discount.ok) {
+      return NextResponse.json({ error: discount.error }, { status: 400 })
+    }
+
+    const initialStatus = validateInitialInvoiceStatus(body.status)
+    if (!initialStatus.ok) {
+      return NextResponse.json({ error: initialStatus.error }, { status: 400 })
+    }
+
+    // Tax rates are always server-derived. Any client-supplied cgstRate/sgstRate
+    // is ignored so a caller cannot zero out or forge tax.
+    const cgstRate = gstConfig.cgstRate
+    const sgstRate = gstConfig.sgstRate
 
     // Calculate totals
     const calculatedTotals = calculateInvoiceTotals(
-      items.map((item: any) => ({
+      validatedItems.items.map((item) => ({
         quantity: item.quantity,
         unitPrice: item.unitPrice,
-        taxable: item.taxable !== false,
+        taxable: item.taxable,
       })),
-      discountType as DiscountType,
-      discountValue,
+      discount.discountType,
+      discount.discountValue,
       cgstRate,
       sgstRate,
       {
@@ -281,8 +282,8 @@ export async function POST(request: NextRequest) {
         patientId,
         dueDate: calculatedDueDate,
         subtotal: calculatedTotals.subtotal,
-        discountType: discountType as DiscountType,
-        discountValue,
+        discountType: discount.discountType,
+        discountValue: discount.discountValue,
         discountAmount: calculatedTotals.discountAmount,
         taxableAmount: calculatedTotals.taxableAmount,
         cgstRate,
@@ -294,17 +295,17 @@ export async function POST(request: NextRequest) {
         totalAmount: calculatedTotals.totalAmount,
         paidAmount: 0,
         balanceAmount: calculatedTotals.totalAmount,
-        status: status as InvoiceStatus,
+        status: initialStatus.status,
         notes,
         termsAndConditions,
         items: {
-          create: items.map((item: any) => ({
-            treatmentId: item.treatmentId || null,
+          create: validatedItems.items.map((item) => ({
+            treatmentId: item.treatmentId,
             description: item.description,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             amount: item.quantity * item.unitPrice,
-            taxable: item.taxable !== false,
+            taxable: item.taxable,
           })),
         },
       },

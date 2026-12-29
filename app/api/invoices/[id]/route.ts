@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import { calculateInvoiceTotals } from '@/lib/billing-utils'
-import { DiscountType, InvoiceStatus } from '@/lib/generated/prisma/enums'
+import { calculateInvoiceTotals, gstConfig } from '@/lib/billing-utils'
+import type { InvoiceStatus } from '@/lib/generated/prisma/enums'
+import {
+  isInvoiceStatus,
+  validateDiscount,
+  validateInvoiceItems,
+} from '@/lib/invoice-validation'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -147,17 +152,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       )
     }
 
-    const {
-      items,
-      discountType,
-      discountValue,
-      cgstRate = existingInvoice.cgstRate,
-      sgstRate = existingInvoice.sgstRate,
-      dueDate,
-      notes,
-      termsAndConditions,
-      status,
-    } = body
+    const { items, discountType, discountValue, dueDate, notes, termsAndConditions, status } =
+      body
 
     let updateData: any = {
       notes,
@@ -169,16 +165,47 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData.dueDate = dueDate ? new Date(dueDate) : null
     }
 
+    // Tax rates are always server-derived; ignore any client-supplied rates.
+    const cgstRate = gstConfig.cgstRate
+    const sgstRate = gstConfig.sgstRate
+
+    if (items !== undefined && !Array.isArray(items)) {
+      return NextResponse.json(
+        {
+          error:
+            'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
+        },
+        { status: 400 }
+      )
+    }
+
     // Recalculate totals if items are being updated
     if (items && items.length > 0) {
+      const validatedItems = validateInvoiceItems(items)
+      if (!validatedItems.ok) {
+        return NextResponse.json({ error: validatedItems.error }, { status: 400 })
+      }
+
+      const nextDiscountType = discountType ?? existingInvoice.discountType ?? 'FIXED'
+      const nextDiscountValue =
+        discountValue !== undefined ? discountValue : Number(existingInvoice.discountValue ?? 0)
+      const discount = validateDiscount(
+        nextDiscountType,
+        nextDiscountValue,
+        validatedItems.subtotal
+      )
+      if (!discount.ok) {
+        return NextResponse.json({ error: discount.error }, { status: 400 })
+      }
+
       const calculatedTotals = calculateInvoiceTotals(
-        items.map((item: any) => ({
+        validatedItems.items.map((item) => ({
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          taxable: item.taxable !== false,
+          taxable: item.taxable,
         })),
-        (discountType || existingInvoice.discountType) as DiscountType,
-        discountValue !== undefined ? discountValue : Number(existingInvoice.discountValue),
+        discount.discountType,
+        discount.discountValue,
         cgstRate,
         sgstRate,
         {
@@ -191,8 +218,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData = {
         ...updateData,
         subtotal: calculatedTotals.subtotal,
-        discountType: discountType || existingInvoice.discountType,
-        discountValue: discountValue !== undefined ? discountValue : existingInvoice.discountValue,
+        discountType: discount.discountType,
+        discountValue: discount.discountValue,
         discountAmount: calculatedTotals.discountAmount,
         taxableAmount: calculatedTotals.taxableAmount,
         cgstRate,
@@ -211,44 +238,47 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       })
 
       await prisma.invoiceItem.createMany({
-        data: items.map((item: any) => ({
+        data: validatedItems.items.map((item) => ({
           invoiceId: id,
-          treatmentId: item.treatmentId || null,
+          treatmentId: item.treatmentId,
           description: item.description,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           amount: item.quantity * item.unitPrice,
-          taxable: item.taxable !== false,
+          taxable: item.taxable,
         })),
       })
     }
 
-    // Update status if provided and valid
-    if (status) {
-      // Validate status transition
-      const validTransitions: Record<InvoiceStatus, InvoiceStatus[]> = {
-        DRAFT: ['PENDING', 'CANCELLED'],
-        PENDING: ['PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'],
-        PARTIALLY_PAID: ['PAID', 'OVERDUE', 'CANCELLED'],
-        PAID: ['REFUNDED'],
-        OVERDUE: ['PARTIALLY_PAID', 'PAID', 'CANCELLED'],
-        CANCELLED: [],
-        REFUNDED: [],
-      }
-
-      const allowedStatuses = validTransitions[existingInvoice.status]
-      if (allowedStatuses && allowedStatuses.includes(status)) {
-        updateData.status = status
-      } else if (status !== existingInvoice.status) {
+    // Update status if provided and valid. Paid/partially-paid/overdue/refunded
+    // statuses are derived from verified payments or refunds, never set here.
+    if (status !== undefined) {
+      if (!isInvoiceStatus(status)) {
         return NextResponse.json(
-          {
-            error: await translateError('Cannot transition from {from} to {to}', {
-              from: existingInvoice.status,
-              to: status,
-            }),
-          },
+          { error: await translateError('Invalid invoice status') },
           { status: 400 }
         )
+      }
+      if (status !== existingInvoice.status) {
+        const clientTransitions: Partial<Record<InvoiceStatus, InvoiceStatus[]>> = {
+          DRAFT: ['PENDING', 'CANCELLED'],
+          PENDING: ['CANCELLED'],
+          PARTIALLY_PAID: ['CANCELLED'],
+          OVERDUE: ['CANCELLED'],
+        }
+        const allowedStatuses = clientTransitions[existingInvoice.status] ?? []
+        if (!allowedStatuses.includes(status)) {
+          return NextResponse.json(
+            {
+              error: await translateError('Cannot transition from {from} to {to}', {
+                from: existingInvoice.status,
+                to: status,
+              }),
+            },
+            { status: 400 }
+          )
+        }
+        updateData.status = status
       }
     }
 

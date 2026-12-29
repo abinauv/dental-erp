@@ -712,7 +712,7 @@ describe('Invoices API - Comprehensive Tests', () => {
       )
     })
 
-    it('should allow custom GST rates', async () => {
+    it('ignores client-supplied GST rates and stores server config rates', async () => {
       mockPrisma.invoice.create.mockResolvedValue({ id: 'inv-1' })
 
       const request = new NextRequest('http://localhost/api/invoices', {
@@ -720,8 +720,8 @@ describe('Invoices API - Comprehensive Tests', () => {
         body: JSON.stringify({
           patientId: mockPatientId,
           items: [{ description: 'Service', quantity: 1, unitPrice: 1000 }],
-          cgstRate: 6,
-          sgstRate: 6,
+          cgstRate: 0,
+          sgstRate: 0,
         }),
       })
       await POST(request)
@@ -729,8 +729,8 @@ describe('Invoices API - Comprehensive Tests', () => {
       expect(mockPrisma.invoice.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            cgstRate: 6,
-            sgstRate: 6,
+            cgstRate: 9,
+            sgstRate: 9,
           }),
         })
       )
