@@ -132,6 +132,19 @@ model Hospital {
   devices              Device[]
   pushDevices          PushDevice[]
   dataImportJobs       DataImportJob[]
+  medicalHistories     MedicalHistory[]
+  appointmentReminders AppointmentReminder[]
+  treatmentPlanItems   TreatmentPlanItem[]
+  prescriptionMedications PrescriptionMedication[]
+  invoiceItems         InvoiceItem[]
+  supplierItems        SupplierItem[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  labOrderHistories    LabOrderHistory[]
+  labOrderDocuments    LabOrderDocument[]
+  paymentPlanSchedules PaymentPlanSchedule[]
+  deviceDataLogs       DeviceDataLog[]
+  surveyResponses      SurveyResponse[]
+  patientCommunicationPreferences PatientCommunicationPreference[]
 
   @@index([slug])
   @@index([plan])
@@ -567,8 +580,9 @@ model Patient {
 }
 
 model MedicalHistory {
-  id        String @id @default(cuid())
-  patientId String @unique
+  id         String @id @default(cuid())
+  hospitalId String
+  patientId  String @unique
 
   hasAllergies      Boolean @default(false)
   drugAllergies     String? @db.Text
@@ -609,7 +623,10 @@ model MedicalHistory {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  patient  Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, patientId])
 }
 
 enum Gender {
@@ -694,6 +711,7 @@ model Appointment {
 
 model AppointmentReminder {
   id            String         @id @default(cuid())
+  hospitalId    String
   appointmentId String
   reminderType  ReminderType
   scheduledFor  DateTime
@@ -701,8 +719,10 @@ model AppointmentReminder {
   status        ReminderStatus @default(PENDING)
   createdAt     DateTime       @default(now())
 
+  hospital    Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
 
+  @@index([hospitalId, appointmentId])
   @@index([scheduledFor])
   @@index([status])
 }
@@ -882,6 +902,7 @@ model TreatmentPlan {
 
 model TreatmentPlanItem {
   id              String @id @default(cuid())
+  hospitalId      String
   treatmentPlanId String
   procedureId     String
 
@@ -895,9 +916,11 @@ model TreatmentPlanItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  hospital      Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   treatmentPlan TreatmentPlan @relation(fields: [treatmentPlanId], references: [id], onDelete: Cascade)
   procedure     Procedure     @relation(fields: [procedureId], references: [id])
 
+  @@index([hospitalId, treatmentPlanId])
   @@index([treatmentPlanId])
 }
 
@@ -1000,6 +1023,7 @@ model Prescription {
 
 model PrescriptionMedication {
   id             String  @id @default(cuid())
+  hospitalId     String
   prescriptionId String
   medicationId   String?
 
@@ -1014,8 +1038,11 @@ model PrescriptionMedication {
 
   createdAt DateTime @default(now())
 
+  hospital     Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
   medication   Medication?  @relation(fields: [medicationId], references: [id])
+
+  @@index([hospitalId, prescriptionId])
 }
 
 model Medication {
@@ -1102,6 +1129,7 @@ model Invoice {
 
 model InvoiceItem {
   id          String  @id @default(cuid())
+  hospitalId  String
   invoiceId   String
   treatmentId String?
 
@@ -1113,8 +1141,11 @@ model InvoiceItem {
 
   createdAt DateTime @default(now())
 
+  hospital  Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   invoice   Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   treatment Treatment? @relation(fields: [treatmentId], references: [id])
+
+  @@index([hospitalId, invoiceId])
 }
 
 model Payment {
@@ -1615,6 +1646,7 @@ enum SupplierStatus {
 
 model SupplierItem {
   id              String  @id @default(cuid())
+  hospitalId      String
   supplierId      String
   itemId          String
   supplierSku     String?
@@ -1625,10 +1657,12 @@ model SupplierItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  hospital Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   supplier Supplier      @relation(fields: [supplierId], references: [id])
   item     InventoryItem @relation(fields: [itemId], references: [id])
 
   @@unique([supplierId, itemId])
+  @@index([hospitalId, supplierId])
 }
 
 model PurchaseOrder {
@@ -1666,6 +1700,7 @@ model PurchaseOrder {
 
 model PurchaseOrderItem {
   id              String @id @default(cuid())
+  hospitalId      String
   purchaseOrderId String
   itemId          String
 
@@ -1676,7 +1711,10 @@ model PurchaseOrderItem {
 
   createdAt DateTime @default(now())
 
+  hospital      Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, purchaseOrderId])
 }
 
 enum PurchaseOrderStatus {
@@ -1825,6 +1863,7 @@ model LabOrder {
 /// `lab_order_history` table written by app/api/lab-orders/[id]/status.
 model LabOrderHistory {
   id         String @id @default(cuid())
+  hospitalId String
   labOrderId String
 
   statusFrom LabOrderStatus?
@@ -1834,9 +1873,11 @@ model LabOrderHistory {
 
   createdAt DateTime @default(now())
 
+  hospital      Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   labOrder      LabOrder @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
   changedByUser User?    @relation(fields: [changedBy], references: [id])
 
+  @@index([hospitalId, labOrderId])
   @@index([labOrderId])
   @@index([createdAt])
 }
@@ -1845,6 +1886,7 @@ model LabOrderHistory {
 /// Replaces the legacy `lab_order_documents` table.
 model LabOrderDocument {
   id         String @id @default(cuid())
+  hospitalId String
   labOrderId String
 
   fileName     String
@@ -1856,9 +1898,11 @@ model LabOrderDocument {
 
   createdAt DateTime @default(now())
 
+  hospital       Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   labOrder       LabOrder @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
   uploadedByUser User?    @relation(fields: [uploadedBy], references: [id])
 
+  @@index([hospitalId, labOrderId])
   @@index([labOrderId])
   @@index([createdAt])
 }
@@ -2195,8 +2239,9 @@ model EmailLog {
 }
 
 model PatientCommunicationPreference {
-  id        String @id @default(cuid())
-  patientId String @unique
+  id         String @id @default(cuid())
+  hospitalId String
+  patientId  String @unique
 
   smsEnabled      Boolean @default(true)
   emailEnabled    Boolean @default(true)
@@ -2216,6 +2261,9 @@ model PatientCommunicationPreference {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, patientId])
   @@index([patientId])
 }
 
@@ -2248,8 +2296,9 @@ model Survey {
 }
 
 model SurveyResponse {
-  id        String  @id @default(cuid())
-  surveyId  String
+  id         String  @id @default(cuid())
+  hospitalId String
+  surveyId   String
   patientId String?
 
   answers   String  @db.Text
@@ -2264,8 +2313,10 @@ model SurveyResponse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  survey   Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
 
+  @@index([hospitalId, surveyId])
   @@index([surveyId])
   @@index([patientId])
   @@index([createdAt])
@@ -2730,6 +2781,7 @@ model PaymentPlan {
 
 model PaymentPlanSchedule {
   id            String            @id @default(cuid())
+  hospitalId    String
   planId        String
   installmentNo Int
   amount        Decimal           @db.Decimal(10, 2)
@@ -2739,8 +2791,10 @@ model PaymentPlanSchedule {
   paymentId     String?
   status        InstallmentStatus @default(PENDING)
 
-  plan PaymentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  hospital Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  plan     PaymentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
 
+  @@index([hospitalId, planId])
   @@index([planId])
   @@index([dueDate])
   @@index([status])
@@ -2922,14 +2976,17 @@ model Device {
 }
 
 model DeviceDataLog {
-  id        String   @id @default(cuid())
-  deviceId  String
+  id         String   @id @default(cuid())
+  hospitalId String
+  deviceId   String
   data      Json // { heartRate: 72, bp: "120/80", spo2: 98, temperature: 36.5, ... }
   eventType String? // READING, ALERT, STATUS_CHANGE, ERROR
   timestamp DateTime @default(now())
 
-  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  device   Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
+  @@index([hospitalId, deviceId])
   @@index([deviceId])
   @@index([timestamp])
   @@index([eventType])

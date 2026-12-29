@@ -275,6 +275,7 @@ async function main() {
         hospitalId: hospital.id,
         medicalHistory: {
           create: {
+            hospitalId: hospital.id,
             hasAllergies: i % 3 === 0,
             hasDiabetes: i % 4 === 0,
             hasHypertension: i % 5 === 0,
