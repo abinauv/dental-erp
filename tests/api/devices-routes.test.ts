@@ -234,7 +234,12 @@ describe('POST /api/devices/data', () => {
     expect(body.recorded).toBe(true)
     expect(prisma.deviceDataLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { deviceId: 'd1', data: { temperature: 36.5 }, eventType: 'READING' },
+        data: {
+          hospitalId: 'h1',
+          deviceId: 'd1',
+          data: { temperature: 36.5 },
+          eventType: 'READING',
+        },
       })
     )
     // Status transitions are owned by /api/devices/status, never by ingestion.

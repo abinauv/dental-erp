@@ -229,6 +229,7 @@ export async function POST(req: NextRequest) {
           createdBy: session.user.id,
           schedules: {
             create: schedules.map((s) => ({
+              hospitalId,
               installmentNo: s.installmentNo,
               amount: s.amount,
               dueDate: s.dueDate,

@@ -73,6 +73,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       prisma.labOrder.update({ where: { id }, data }),
       prisma.labOrderHistory.create({
         data: {
+          hospitalId,
           labOrderId: id,
           statusFrom: currentStatus,
           statusTo: status,

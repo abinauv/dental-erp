@@ -192,6 +192,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (status && status !== currentStatus) {
         await tx.labOrderHistory.create({
           data: {
+            hospitalId,
             labOrderId: id,
             statusFrom: currentStatus,
             statusTo: status,

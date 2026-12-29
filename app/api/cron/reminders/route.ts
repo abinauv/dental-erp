@@ -71,6 +71,7 @@ export async function GET(req: Request) {
 
     await prisma.appointmentReminder.create({
       data: {
+        hospitalId: appt.hospitalId,
         appointmentId: appt.id,
         reminderType: channel as any,
         scheduledFor: new Date(appt.scheduledDate.getTime() - 60 * 60 * 1000), // 1 hour before
@@ -83,6 +84,7 @@ export async function GET(req: Request) {
     if (isHighRisk) {
       await prisma.appointmentReminder.create({
         data: {
+          hospitalId: appt.hospitalId,
           appointmentId: appt.id,
           reminderType: channel as any,
           scheduledFor: new Date(appt.scheduledDate.getTime() - 3 * 60 * 60 * 1000),

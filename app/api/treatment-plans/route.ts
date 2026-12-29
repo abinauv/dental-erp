@@ -237,6 +237,7 @@ export async function POST(request: NextRequest) {
         consentGiven: false,
         items: {
           create: items.map((item: any, index: number) => ({
+            hospitalId,
             procedureId: item.procedureId,
             toothNumbers: item.toothNumbers || null,
             priority: item.priority || index + 1,

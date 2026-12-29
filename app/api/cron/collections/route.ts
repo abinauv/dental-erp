@@ -217,7 +217,7 @@ export async function GET(req: Request) {
 
       // Check if plan has too many overdue installments (3+) → mark as DEFAULTED
       const overdueCount = await prisma.paymentPlanSchedule.count({
-        where: { planId: plan.id, status: 'OVERDUE' },
+        where: { hospitalId: plan.hospitalId, planId: plan.id, status: 'OVERDUE' },
       })
       if (overdueCount >= 3 && plan.status === 'ACTIVE') {
         await prisma.paymentPlan.update({

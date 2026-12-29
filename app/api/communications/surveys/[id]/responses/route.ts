@@ -129,6 +129,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Create response
     const response = await prisma.surveyResponse.create({
       data: {
+        hospitalId,
         surveyId: id,
         patientId,
         answers: JSON.stringify(data.answers),
@@ -195,6 +196,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const responses = await prisma.surveyResponse.findMany({
       where: {
+        hospitalId,
         surveyId: survey.id,
       },
       orderBy: {

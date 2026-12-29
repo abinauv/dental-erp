@@ -300,6 +300,7 @@ export async function POST(request: NextRequest) {
         termsAndConditions,
         items: {
           create: validatedItems.items.map((item) => ({
+            hospitalId,
             treatmentId: item.treatmentId,
             description: item.description,
             quantity: item.quantity,

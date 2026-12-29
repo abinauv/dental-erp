@@ -171,6 +171,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       // Create new items
       await prisma.treatmentPlanItem.createMany({
         data: body.items.map((item: any, index: number) => ({
+          hospitalId,
           treatmentPlanId: id,
           procedureId: item.procedureId,
           toothNumbers: item.toothNumbers || null,

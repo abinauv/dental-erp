@@ -384,6 +384,7 @@ describe('Patients API - Comprehensive Tests', () => {
               create: {
                 allergies: 'Penicillin',
                 conditions: 'Diabetes',
+                hospitalId: 'hospital-123',
               },
             },
           }),

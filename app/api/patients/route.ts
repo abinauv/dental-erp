@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
         hospitalId,
         medicalHistory: medicalHistory
           ? {
-              create: medicalHistory,
+              create: { ...medicalHistory, hospitalId },
             }
           : undefined,
       },

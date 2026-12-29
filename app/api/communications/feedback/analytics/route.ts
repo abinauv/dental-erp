@@ -48,6 +48,7 @@ export async function GET(req: Request) {
   // Fetch all responses in the period
   const responses = await prisma.surveyResponse.findMany({
     where: {
+      hospitalId,
       surveyId: { in: surveyIds },
       createdAt: dateFilter,
       isComplete: true,
@@ -346,7 +347,7 @@ export async function GET(req: Request) {
 
   // Response rate: total complete responses / total surveys sent (approximation)
   const totalSurveySent = await prisma.surveyResponse.count({
-    where: { surveyId: { in: surveyIds }, createdAt: dateFilter },
+    where: { hospitalId, surveyId: { in: surveyIds }, createdAt: dateFilter },
   })
   const responseRate =
     totalSurveySent > 0 ? Math.round((totalResponses / totalSurveySent) * 1000) / 10 : 0

@@ -90,7 +90,7 @@ async function drainEmail(now: Date, cutoff: Date): Promise<ChannelResult> {
     }
     if (row.patientId) {
       const preference = await prisma.patientCommunicationPreference.findUnique({
-        where: { patientId: row.patientId },
+        where: { hospitalId: row.hospitalId, patientId: row.patientId },
       })
       if (preference && !preference.emailEnabled) {
         await cancel('email', row.id, NOTE_EMAIL_OPTED_OUT)
@@ -142,7 +142,7 @@ async function drainSms(now: Date, cutoff: Date): Promise<OutboxResult['sms']> {
 
     if (row.patientId) {
       const preference = await prisma.patientCommunicationPreference.findUnique({
-        where: { patientId: row.patientId },
+        where: { hospitalId: row.hospitalId, patientId: row.patientId },
       })
       if (preference && (preference.dndRegistered || !preference.smsEnabled)) {
         await cancel('sms', row.id, NOTE_SMS_OPTED_OUT)

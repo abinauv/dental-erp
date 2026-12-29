@@ -144,6 +144,7 @@ export async function POST(request: NextRequest) {
         validUntil: validUntil ? new Date(validUntil) : null,
         medications: {
           create: medications.map((m: any) => ({
+            hospitalId,
             medicationId: m.medicationId || null,
             medicationName: m.medicationName,
             dosage: m.dosage,

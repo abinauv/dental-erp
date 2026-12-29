@@ -181,7 +181,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
 
       const schedule = await prisma.paymentPlanSchedule.findFirst({
-        where: { id: scheduleId, planId: id },
+        where: { id: scheduleId, planId: id, hospitalId: plan.hospitalId },
       })
       if (!schedule) {
         return NextResponse.json(

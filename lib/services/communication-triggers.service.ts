@@ -42,7 +42,7 @@ class CommunicationTriggersService {
       try {
         // Check if patient has communication preferences
         const preferences = await prisma.patientCommunicationPreference.findUnique({
-          where: { patientId: appointment.patientId },
+          where: { hospitalId: appointment.hospitalId, patientId: appointment.patientId },
         })
 
         if (preferences && !preferences.appointmentReminders) {
@@ -127,6 +127,7 @@ class CommunicationTriggersService {
         // Update appointment reminder record
         await prisma.appointmentReminder.create({
           data: {
+            hospitalId: appointment.hospitalId,
             appointmentId: appointment.id,
             reminderType: 'SMS',
             scheduledFor: new Date(),
@@ -171,7 +172,7 @@ class CommunicationTriggersService {
     for (const patient of birthdayPatients) {
       try {
         const preferences = await prisma.patientCommunicationPreference.findUnique({
-          where: { patientId: patient.id },
+          where: { hospitalId: patient.hospitalId, patientId: patient.id },
         })
 
         if (preferences && !preferences.birthdayWishes) {
@@ -242,7 +243,7 @@ class CommunicationTriggersService {
     for (const invoice of overdueInvoices) {
       try {
         const preferences = await prisma.patientCommunicationPreference.findUnique({
-          where: { patientId: invoice.patientId },
+          where: { hospitalId: invoice.hospitalId, patientId: invoice.patientId },
         })
 
         if (preferences && !preferences.paymentReminders) {
@@ -424,7 +425,7 @@ class CommunicationTriggersService {
 
             // Check preferences
             const preferences = await prisma.patientCommunicationPreference.findUnique({
-              where: { patientId: appt.patientId },
+              where: { hospitalId: appt.hospitalId, patientId: appt.patientId },
             })
             if (preferences && !preferences.promotionalMessages) continue
 

@@ -234,11 +234,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
       // Delete existing items and create new ones
       await prisma.invoiceItem.deleteMany({
-        where: { invoiceId: id },
+        where: { invoiceId: id, hospitalId },
       })
 
       await prisma.invoiceItem.createMany({
         data: validatedItems.items.map((item) => ({
+          hospitalId,
           invoiceId: id,
           treatmentId: item.treatmentId,
           description: item.description,
@@ -386,7 +387,7 @@ export async function DELETE(
     // If no payments, we can delete the invoice
     // First delete related records
     await prisma.invoiceItem.deleteMany({
-      where: { invoiceId: id },
+      where: { invoiceId: id, hospitalId },
     })
 
     await prisma.payment.deleteMany({

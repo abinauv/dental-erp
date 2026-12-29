@@ -112,6 +112,7 @@ export async function POST(request: NextRequest) {
 
     const log = await prisma.deviceDataLog.create({
       data: {
+        hospitalId,
         deviceId: device.id,
         data: data as any,
         eventType: typeof eventType === 'string' ? eventType : 'READING',
@@ -173,7 +174,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const where: Record<string, unknown> = { deviceId }
+    const where: Record<string, unknown> = { deviceId, hospitalId }
     if (eventType) where.eventType = eventType
 
     const take = Number.isNaN(limit) ? 50 : Math.min(Math.max(limit, 1), 200)

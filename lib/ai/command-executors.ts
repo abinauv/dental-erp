@@ -1060,7 +1060,7 @@ export async function execCreatePrescription(params: Record<string, string>, hos
       doctorId: doctor.id,
       diagnosis: params.diagnosis || undefined,
       notes: params.notes || undefined,
-      medications: medications.length > 0 ? { create: medications } : undefined,
+      medications: medications.length > 0 ? { create: medications.map((m) => ({ ...m, hospitalId })) } : undefined,
     },
   })
 

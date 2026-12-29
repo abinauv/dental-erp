@@ -156,7 +156,7 @@ class EmailService {
     // preferences record has the default: email on.
     if (payload.patientId) {
       const preference = await prisma.patientCommunicationPreference.findUnique({
-        where: { patientId: payload.patientId },
+        where: { hospitalId: payload.hospitalId, patientId: payload.patientId },
       })
 
       if (preference && !preference.emailEnabled) {
