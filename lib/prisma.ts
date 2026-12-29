@@ -2,6 +2,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb'
 import { PrismaClient } from './generated/prisma/client'
 import { mariadbPoolConfig } from './database-url'
 import { withAuditLog } from './audit-log'
+import { tenantScopeExtension } from './tenant-scope'
 
 type Adapter = NonNullable<ConstructorParameters<typeof PrismaClient>[0]['adapter']>
 
@@ -27,14 +28,17 @@ const globalForPrisma = globalThis as unknown as {
 }
 
 // Every write to a clinic table goes into the audit log (lib/audit-log.ts).
+// The tenant-scope extension is applied first so it sees the request's actor
+// and adds `hospitalId` filters before the audit log reads a record.
+const baseClient = new PrismaClient({
+  adapter: createAdapter(),
+  log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+})
+const tenantScopedClient = baseClient.$extends(tenantScopeExtension()) as typeof baseClient
+
 export const prisma =
   globalForPrisma.prisma ??
-  withAuditLog(
-    new PrismaClient({
-      adapter: createAdapter(),
-      log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-    })
-  )
+  withAuditLog(tenantScopedClient)
 
 // One client per process, in production too: Next.js bundles this module into
 // several server chunks (route handlers, pages, proxy.ts), and each copy would
