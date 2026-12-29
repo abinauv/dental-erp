@@ -300,9 +300,8 @@ describe('9.3 Configuration Testing', () => {
         { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, PATCH, DELETE, OPTIONS' },
         {
           key: 'Access-Control-Allow-Headers',
-          value: 'Content-Type, Authorization, Cookie, X-CSRF-Token',
+          value: 'Content-Type, Authorization, X-CSRF-Token',
         },
-        { key: 'Access-Control-Allow-Credentials', value: 'true' },
       ]
 
       const methods = corsHeaders.find((h) => h.key === 'Access-Control-Allow-Methods')?.value

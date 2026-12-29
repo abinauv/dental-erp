@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionCookie } from 'better-auth/cookies'
 import { auth } from '@/lib/auth'
+import { buildContentSecurityPolicy } from '@/lib/content-security-policy'
 
 // Routes that require specific roles
 const roleRoutes: Record<string, string[]> = {
@@ -53,8 +54,32 @@ export default async function proxy(req: NextRequest) {
 
   // Let all API routes through — they handle their own auth via
   // getAuthenticatedHospital() (which also supports mobile Bearer tokens).
+  // API responses keep the baseline CSP from next.config.js (no HTML nonce).
   if (pathname.startsWith('/api/')) {
     return NextResponse.next()
+  }
+
+  // Per-request nonce for page documents. Next.js reads the request CSP header
+  // and attaches this nonce to the framework's inline scripts. The response
+  // CSP is intersected by the browser with the baseline policy in next.config.
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
+  const pageCsp = buildContentSecurityPolicy({ nonce })
+  const requestHeaders = new Headers()
+  if (typeof (req.headers as { forEach?: unknown }).forEach === 'function') {
+    req.headers.forEach((value, key) => requestHeaders.set(key, value))
+  }
+  requestHeaders.set('x-nonce', nonce)
+  requestHeaders.set('Content-Security-Policy', pageCsp)
+
+  const passThrough = () => {
+    const response = NextResponse.next({ request: { headers: requestHeaders } })
+    response.headers?.set('Content-Security-Policy', pageCsp)
+    return response
+  }
+  const redirect = (url: URL) => {
+    const response = NextResponse.redirect(url)
+    response.headers?.set('Content-Security-Policy', pageCsp)
+    return response
   }
 
   // Optimistic cookie-only check (no DB hit). Protected pages/actions still
@@ -66,21 +91,21 @@ export default async function proxy(req: NextRequest) {
 
   if (isPublicRoute || isLandingPage) {
     if (isLoggedIn && (pathname === '/login' || pathname === '/signup' || pathname === '/')) {
-      return NextResponse.redirect(new URL('/dashboard', nextUrl))
+      return redirect(new URL('/dashboard', nextUrl))
     }
-    return NextResponse.next()
+    return passThrough()
   }
 
   // Protected routes - require authentication
   if (!isLoggedIn) {
     const loginUrl = new URL('/login', nextUrl)
     loginUrl.searchParams.set('callbackUrl', pathname)
-    return NextResponse.redirect(loginUrl)
+    return redirect(loginUrl)
   }
 
   // Onboarding page is allowed for any logged-in user.
   if (pathname.startsWith('/onboarding')) {
-    return NextResponse.next()
+    return passThrough()
   }
 
   // Role-based access for the gated prefixes.
@@ -89,11 +114,11 @@ export default async function proxy(req: NextRequest) {
     // Fail closed: a role we can't read is not a role that's allowed in.
     const role = await getSessionRole(req)
     if (!role || !roleRoutes[gatedPrefix].includes(role)) {
-      return NextResponse.redirect(new URL('/dashboard', nextUrl))
+      return redirect(new URL('/dashboard', nextUrl))
     }
   }
 
-  return NextResponse.next()
+  return passThrough()
 }
 
 export const config = {
