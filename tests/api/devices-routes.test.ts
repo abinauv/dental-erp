@@ -10,6 +10,10 @@ vi.mock('@/lib/api-helpers', () => ({
   requireAuthAndRole: vi.fn(),
 }))
 
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: vi.fn(async () => ({ allowed: true, remaining: 119, retryAfterMs: 0 })),
+}))
+
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { POST as registerPOST } from '@/app/api/devices/register/route'
@@ -20,6 +24,7 @@ import {
   DELETE as statusDELETE,
 } from '@/app/api/devices/status/route'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { checkRateLimit } from '@/lib/rate-limit'
 import { prisma } from '@/lib/prisma'
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
@@ -143,7 +148,26 @@ describe('POST /api/devices/register', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/devices/data', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(checkRateLimit).mockResolvedValue({ allowed: true, remaining: 119, retryAfterMs: 0 })
+    mockAuth()
+  })
+
+  it('returns 401 for anonymous requests and records nothing', async () => {
+    mockAuthError()
+
+    const res = await dataPOST(
+      makeReq('/api/devices/data', 'POST', {
+        deviceId: 'd1',
+        data: { temperature: 36.5 },
+      })
+    )
+
+    expect(res.status).toBe(401)
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
+    expect(prisma.device.update).not.toHaveBeenCalled()
+  })
 
   it('returns 400 when deviceId or data missing', async () => {
     const res = await dataPOST(makeReq('/api/devices/data', 'POST', { deviceId: 'd1' }))
@@ -153,21 +177,47 @@ describe('POST /api/devices/data', () => {
     expect(body.error).toContain('data')
   })
 
-  it('returns 404 when device not found', async () => {
-    vi.mocked(prisma.device.findUnique).mockResolvedValue(null)
+  it('returns 400 when data is not a JSON object', async () => {
+    const res = await dataPOST(
+      makeReq('/api/devices/data', 'POST', { deviceId: 'd1', data: 'not-an-object' })
+    )
+
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 400 for an invalid eventType', async () => {
+    const res = await dataPOST(
+      makeReq('/api/devices/data', 'POST', {
+        deviceId: 'd1',
+        data: { temperature: 36.5 },
+        eventType: 'ARBITRARY_STATUS',
+      })
+    )
+
+    expect(res.status).toBe(400)
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 when the device is not in the caller hospital', async () => {
+    vi.mocked(prisma.device.findFirst).mockResolvedValue(null)
 
     const res = await dataPOST(
       makeReq('/api/devices/data', 'POST', {
-        deviceId: 'd-nonexistent',
+        deviceId: 'd-other-tenant',
         data: { temperature: 36.5 },
       })
     )
 
     expect(res.status).toBe(404)
+    expect(prisma.device.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'd-other-tenant', hospitalId: 'h1' } })
+    )
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
+    expect(prisma.device.update).not.toHaveBeenCalled()
   })
 
-  it('records data and updates device status to ONLINE', async () => {
-    vi.mocked(prisma.device.findUnique).mockResolvedValue({ id: 'd1' } as any)
+  it('records data for an authenticated request and only refreshes lastPingAt', async () => {
+    vi.mocked(prisma.device.findFirst).mockResolvedValue({ id: 'd1' } as any)
     vi.mocked(prisma.deviceDataLog.create).mockResolvedValue({ id: 'log1' } as any)
     vi.mocked(prisma.device.update).mockResolvedValue({} as any)
 
@@ -182,19 +232,24 @@ describe('POST /api/devices/data', () => {
 
     expect(res.status).toBe(201)
     expect(body.recorded).toBe(true)
-    expect(prisma.device.update).toHaveBeenCalledWith(
+    expect(prisma.deviceDataLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'ONLINE' }),
+        data: { deviceId: 'd1', data: { temperature: 36.5 }, eventType: 'READING' },
       })
     )
+    // Status transitions are owned by /api/devices/status, never by ingestion.
+    const updateArgs = vi.mocked(prisma.device.update).mock.calls[0][0] as any
+    expect(updateArgs.where).toEqual({ id: 'd1' })
+    expect(updateArgs.data).toHaveProperty('lastPingAt')
+    expect(updateArgs.data).not.toHaveProperty('status')
   })
 
-  it('sets device status to ERROR on error event', async () => {
-    vi.mocked(prisma.device.findUnique).mockResolvedValue({ id: 'd1' } as any)
+  it('does not set device status to ERROR on error events', async () => {
+    vi.mocked(prisma.device.findFirst).mockResolvedValue({ id: 'd1' } as any)
     vi.mocked(prisma.deviceDataLog.create).mockResolvedValue({ id: 'log2' } as any)
     vi.mocked(prisma.device.update).mockResolvedValue({} as any)
 
-    await dataPOST(
+    const res = await dataPOST(
       makeReq('/api/devices/data', 'POST', {
         deviceId: 'd1',
         data: { error: 'sensor fault' },
@@ -202,11 +257,35 @@ describe('POST /api/devices/data', () => {
       })
     )
 
-    expect(prisma.device.update).toHaveBeenCalledWith(
+    expect(res.status).toBe(201)
+    expect(prisma.deviceDataLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'ERROR' }),
+        data: expect.objectContaining({ eventType: 'ERROR' }),
       })
     )
+    const updateArgs = vi.mocked(prisma.device.update).mock.calls[0][0] as any
+    expect(updateArgs.data).not.toHaveProperty('status')
+  })
+
+  it('returns 429 when the rate limit is exceeded', async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue({
+      allowed: false,
+      remaining: 0,
+      retryAfterMs: 30_000,
+    })
+    vi.mocked(prisma.device.findFirst).mockResolvedValue({ id: 'd1' } as any)
+
+    const res = await dataPOST(
+      makeReq('/api/devices/data', 'POST', {
+        deviceId: 'd1',
+        data: { temperature: 36.5 },
+      })
+    )
+
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('30')
+    expect(prisma.deviceDataLog.create).not.toHaveBeenCalled()
+    expect(prisma.device.update).not.toHaveBeenCalled()
   })
 })
 
