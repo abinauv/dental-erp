@@ -256,6 +256,71 @@ Back up, change `DENTAL_ERP_VERSION` in `.env`, then `docker compose pull` and
 `docker compose up -d`. Database migrations run automatically. The
 [changelog](CHANGELOG.md) lists anything to check before each upgrade.
 
+## SOLID review: what was found and fixed
+
+A review of this codebase against the SOLID principles turned up four violations that were worth fixing. All four are now fixed. The changes are behaviour-preserving: the same AI intents, the same import flow, the same invoice maths, and the same public import paths for every caller.
+
+Most of the codebase did not need this. The payment gateways (`lib/payment-gateways`), storage drivers (`lib/storage`) and tax providers (`lib/tax`) are already proper strategy/adapter implementations with one interface and one factory, and they are the model the rest of this work follows. The four problems below were the places where that discipline had not been applied.
+
+### How they were found
+
+1. **Size and responsibility scan.** Counted lines per file across `app/` and `lib/`, then read every non-test module over 500 lines end to end. That produced `lib/ai/command-executors.ts` (1,433 lines), `lib/billing-utils.ts` (809) and `app/api/data-import/commit/route.ts` (878).
+2. **Dispatch scan.** Searched for `switch` statements and long `if`/`else` chains over a string or type key. Two of the three switches over a provider key were already correct, which is what made the two over command and entity names stand out as exceptions rather than house style.
+3. **Dependency scan.** Searched for functions that accept a database client typed `any`, and for utility modules that both compute and fetch (a `prisma.` call inside a `-utils` module). That found `generateInvoiceNo(prisma: any, ...)` and its two siblings.
+4. **Import-graph check.** For each suspicious module, listed its importers and whether they were client components. `lib/billing-utils.ts` has 13 importers, 8 of them client components, which confirmed it held more than one concern rather than being a large but cohesive module.
+5. **Duplicate-body check.** Compared function bodies inside each large module. The three document-number generators were identical apart from the model, the column and the prefix.
+
+### What was found
+
+**1. Single Responsibility: `lib/ai/command-executors.ts`**
+
+One module held all 31 AI commands: patients, appointments, treatments, billing, inventory, lab, prescriptions, staff and analytics, 1,433 lines. Each command did its own input validation (lines 55-62), its own queries (`findPatient`, line 16), its own business rules (invoice tax and numbering, lines 573-601) and its own user-facing message formatting (line 618, see `execCreateInvoice`, lines 555-620).
+
+Why it matters: a change to how invoices are calculated was a change to the same file that books appointments, and no command could be tested or reviewed on its own.
+
+**2. Open/Closed: the `executeIntent` switch, same file, lines 1342-1430**
+
+35 `case` labels for 31 handlers, including an alias (`generate_invoice` reusing `execCreateInvoice`, line 1382). Adding one command meant editing this function, and nothing tied the intent names the model is prompted with to the names this function accepted.
+
+**3. Single Responsibility + Dependency Inversion + duplication: `lib/billing-utils.ts`**
+
+809 lines holding five unrelated things: UI status and colour configs (line 19, line 554), money maths (`calculateInvoiceTotals`, line 303), display formatting (line 380), amount-in-words for printed invoices (line 603), report date-range presets (line 713), and database-reading document-number generators (lines 402-489).
+
+The generators were the clearest defect. `generateInvoiceNo`, `generatePaymentNo` and `generateClaimNo` had identical bodies that differed only in the model, the column and the prefix, and each took `prisma: any`, so they depended on a whole concrete client they never used, with no type checking and no way to test a month boundary without a database.
+
+**4. Open/Closed: `app/api/data-import/commit/route.ts`**
+
+The `POST` handler (lines 13-224) did authentication, job loading, reading the uploaded file from storage, parsing, column mapping, row transformation, a seven-case `switch` on `entityType` (lines 91-141), error aggregation and the response, and the seven importers sat below it in the same 878-line file. Adding an importable entity type meant editing the route handler.
+
+### What changed
+
+| Before                                                        | After                                                                                                                                                                                                            |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/ai/command-executors.ts`, 1,433 lines, 31 commands       | `lib/ai/commands/`: one module per domain (patients, appointments, treatments, billing, inventory, lab, prescriptions, staff, analytics) plus `shared.ts` for the lookups they all use; largest module 255 lines |
+| 35-branch `switch` in `executeIntent`                         | `INTENT_HANDLERS`, a single intent-to-handler table in `lib/ai/commands/index.ts`, with `hasIntent()` for callers that need to ask first                                                                         |
+| `lib/billing-utils.ts`, 809 lines                             | `lib/billing/`: `status-config.ts`, `totals.ts`, `format.ts`, `date-ranges.ts`, `id-generators.ts`                                                                                                               |
+| Three copy-pasted number generators taking `prisma: any`      | One `nextDocumentNumber({ delegate, field, prefix, now })` that depends on the single capability it needs, with the three old functions kept as thin typed wrappers                                              |
+| `POST` doing orchestration and importing in one 878-line file | `route.ts` at 184 lines doing orchestration only; importers in `commit/importers.ts` behind an `IMPORT_RUNNERS` table                                                                                            |
+
+The two public entry points, `lib/ai/command-executors.ts` and `lib/billing-utils.ts`, are now barrels that re-export the new modules, so no caller anywhere in the app had to change.
+
+Two behaviour changes were made on purpose, both to turn a silent success into an honest failure:
+
+- `/api/data-import/commit` now refuses a job whose `entityType` has no importer, marks the job failed and returns 400. The old switch had no `default`, so an unknown type imported nothing and reported success.
+- `executeIntent` still returns `null` for an unknown intent, because `/api/ai/command` uses that null to fall back to a normal chat answer. The difference is that the table now makes the accepted names explicit and `hasIntent()` lets a caller ask instead of inferring from `null`.
+
+### Verification
+
+- `npx tsc --noEmit` over the touched areas: clean.
+- `npx vitest run tests/unit/command-executors.test.ts tests/unit/billing-utils.test.ts tests/api/ai-routes.test.ts tests/api/data-import-commit.test.ts`: 151 tests passing, including the existing assertions for the `generate_invoice` alias, the `null` return for unknown intents, and the invoice totals.
+- `npx eslint` and `npx prettier --check` on the changed paths: clean.
+
+### Left alone, on purpose
+
+- **Database access is still concrete.** Services and route handlers import the `prisma` singleton directly. Inverting that properly means threading a repository interface through most of the app, which is a much larger change than this review and not one to make without tests around every caller.
+- **`nextNumber` in `lib/ai/commands/shared.ts`** still reaches for a model by name (`(prisma as any)[model]`). It is one line and fixing it properly needs a per-model counter, not a type change.
+- **Page components.** Several `app/(dashboard)` pages are over 800 lines and mix data loading, state and layout. They are the next candidates, but they are UI work rather than a SOLID fix and were out of scope here.
+
 ## Contributing
 
 Contributions are welcome: bug reports, fixes, translations and features. Read
