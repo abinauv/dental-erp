@@ -32,7 +32,7 @@ export async function getGateway(hospitalId: string): Promise<{
   const credentials: GatewayCredentials = {
     provider: config.provider,
     isLiveMode: config.isLiveMode,
-    webhookSecret: config.webhookSecret || undefined,
+    webhookSecret: config.webhookSecret ? decrypt(config.webhookSecret) : undefined,
   }
 
   // Decrypt secrets based on provider

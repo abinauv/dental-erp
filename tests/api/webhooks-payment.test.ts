@@ -66,6 +66,10 @@ describe('POST /api/webhooks/payment/[provider]', () => {
       status: 'COMPLETED',
       gatewayOrderId: 'order_123',
     } as any)
+    mockGetGateway.mockResolvedValue({
+      gateway: { verifyWebhook: vi.fn().mockReturnValue(true) },
+      credentials: { provider: 'RAZORPAY', webhookSecret: 'whsec_123' },
+    })
 
     const res = await webhookPOST(
       makeReq(
@@ -176,6 +180,7 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     )
     const body = await res.json()
 
+    expect(res.status).toBe(401)
     expect(body.status).toBe('invalid_signature')
     expect(prisma.invoice.update).not.toHaveBeenCalled()
   })
@@ -237,6 +242,10 @@ describe('POST /api/webhooks/payment/[provider]', () => {
       hospitalId: 'h1',
       status: 'COMPLETED',
     } as any)
+    mockGetGateway.mockResolvedValue({
+      gateway: { verifyWebhook: vi.fn().mockReturnValue(true) },
+      credentials: { provider: 'PHONEPE', webhookSecret: 'whsec_123' },
+    })
 
     const res = await webhookPOST(
       makeReq('phonepe', { response: base64 }, { 'x-verify': 'verify123' }),
@@ -253,6 +262,10 @@ describe('POST /api/webhooks/payment/[provider]', () => {
       hospitalId: 'h1',
       status: 'COMPLETED',
     } as any)
+    mockGetGateway.mockResolvedValue({
+      gateway: { verifyWebhook: vi.fn().mockReturnValue(true) },
+      credentials: { provider: 'PAYTM', webhookSecret: 'whsec_123' },
+    })
 
     const res = await webhookPOST(
       makeReq('paytm', {
@@ -265,30 +278,34 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     expect(body.status).toBe('already_processed')
   })
 
-  it('acknowledges webhook when order_id cannot be extracted', async () => {
+  it('acknowledges a signed webhook when order_id cannot be extracted', async () => {
     const res = await webhookPOST(
-      makeReq('razorpay', { payload: {} }),
+      makeReq('razorpay', { payload: {} }, { 'x-razorpay-signature': 'sig' }),
       makeParams('razorpay') as any
     )
     const body = await res.json()
 
     // Should acknowledge but not process
+    expect(res.status).toBe(200)
     expect(body.status).toBe('ok')
   })
 
-  it('handles errors gracefully and returns 200', async () => {
+  it('returns 500 on unexpected errors so the gateway retries', async () => {
     vi.mocked(prisma.payment.findFirst).mockRejectedValue(new Error('DB down'))
 
     const res = await webhookPOST(
-      makeReq('razorpay', {
-        payload: { payment: { entity: { order_id: 'order_err' } } },
-      }),
+      makeReq(
+        'razorpay',
+        {
+          payload: { payment: { entity: { order_id: 'order_err' } } },
+        },
+        { 'x-razorpay-signature': 'sig' }
+      ),
       makeParams('razorpay') as any
     )
     const body = await res.json()
 
-    // Always return 200 to avoid gateway retries
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(500)
     expect(body.status).toBe('error_logged')
   })
 })

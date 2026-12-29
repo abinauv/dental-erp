@@ -158,11 +158,13 @@ export class PaytmGateway implements PaymentGateway {
     }
   }
 
-  verifyWebhook(body: string, _signature: string, _secret: string): boolean {
+  verifyWebhook(body: string, _signature: string, secret: string): boolean {
     try {
+      const key = secret || this.merchantKey
+      if (!key) return false
       const data = JSON.parse(body)
       const checksumReceived = data.head?.signature
-      if (!checksumReceived) return false
+      if (typeof checksumReceived !== 'string' || !checksumReceived) return false
 
       // Re-compute checksum from body params
       const txnParams: Record<string, string> = {}
@@ -171,7 +173,7 @@ export class PaytmGateway implements PaymentGateway {
           txnParams[key] = value
         }
       }
-      return verifyPaytmChecksum(txnParams, checksumReceived, this.merchantKey)
+      return verifyPaytmChecksum(txnParams, checksumReceived, key)
     } catch {
       return false
     }

@@ -117,12 +117,16 @@ export class PhonePeGateway implements PaymentGateway {
     }
   }
 
-  verifyWebhook(body: string, signature: string, _secret: string): boolean {
-    // PhonePe uses X-VERIFY header with SHA256 checksum
+  verifyWebhook(body: string, signature: string, secret: string): boolean {
+    // PhonePe uses X-VERIFY header with SHA256 checksum. Prefer a dedicated
+    // webhook secret when configured, falling back to the merchant salt key.
     try {
+      const key = secret || this.saltKey
+      if (!key || typeof signature !== 'string' || !signature) return false
       const data = JSON.parse(body)
       const base64Response = data.response
-      const string = base64Response + '/pg/v1/status' + this.saltKey
+      if (typeof base64Response !== 'string' || !base64Response) return false
+      const string = base64Response + '/pg/v1/status' + key
       const expectedChecksum =
         createHash('sha256').update(string).digest('hex') + '###' + this.saltIndex
       return signaturesMatch(expectedChecksum, signature)

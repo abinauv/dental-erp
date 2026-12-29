@@ -40,6 +40,7 @@ export async function GET() {
       paytmMid: config.paytmMid,
       paytmMerchantKey: config.paytmMerchantKey ? mask(decrypt(config.paytmMerchantKey)) : null,
       paytmWebsite: config.paytmWebsite,
+      webhookSecret: config.webhookSecret ? mask(decrypt(config.webhookSecret)) : null,
       webhookUrl: `${process.env.NEXTAUTH_URL}/api/webhooks/payment/${config.provider.toLowerCase()}`,
     },
   })
@@ -69,11 +70,19 @@ export async function PUT(req: NextRequest) {
     paytmMid,
     paytmMerchantKey,
     paytmWebsite,
+    webhookSecret,
   } = body
 
   if (!provider || !['RAZORPAY', 'PHONEPE', 'PAYTM'].includes(provider)) {
     return NextResponse.json(
       { error: await translateError('Valid provider is required (RAZORPAY, PHONEPE, PAYTM)') },
+      { status: 400 }
+    )
+  }
+
+  if (webhookSecret !== undefined && webhookSecret !== null && typeof webhookSecret !== 'string') {
+    return NextResponse.json(
+      { error: await translateError('Invalid webhook secret') },
       { status: 400 }
     )
   }
@@ -139,6 +148,17 @@ export async function PUT(req: NextRequest) {
     data.phonepeMerchantId = null
     data.phonepeSaltKey = null
     data.phonepeSaltIndex = null
+  }
+
+  // Webhook signing secret is encrypted at rest just like provider API secrets.
+  // A masked value (or omitted field) keeps the existing secret for the same
+  // provider; switching providers clears it so a stale secret can't be reused.
+  if (typeof webhookSecret === 'string' && webhookSecret && !webhookSecret.startsWith('****')) {
+    data.webhookSecret = encrypt(webhookSecret)
+  } else if (existing?.provider === provider && existing?.webhookSecret) {
+    data.webhookSecret = existing.webhookSecret
+  } else {
+    data.webhookSecret = null
   }
 
   const config = await prisma.paymentGatewayConfig.upsert({

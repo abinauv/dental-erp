@@ -1,9 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getGateway } from '@/lib/payment-gateways'
+import type { GatewayCredentials } from '@/lib/payment-gateways'
 import { settlePayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+
+const SUPPORTED_PROVIDERS = new Set(['razorpay', 'phonepe', 'paytm'])
+
+/**
+ * Per-provider signing secret: a dedicated webhook secret if configured, or the
+ * provider's own API/salt/merchant secret (the historical default).
+ */
+function resolveWebhookSecret(provider: string, credentials: GatewayCredentials): string {
+  if (credentials.webhookSecret) return credentials.webhookSecret
+  switch (provider) {
+    case 'razorpay':
+      return credentials.razorpayKeySecret || ''
+    case 'phonepe':
+      return credentials.phonepeSaltKey || ''
+    case 'paytm':
+      return credentials.paytmMerchantKey || ''
+    default:
+      return ''
+  }
+}
 
 /**
  * Webhook handler for payment gateway callbacks.
@@ -15,6 +36,10 @@ export async function POST(
 ) {
   try {
     const { provider } = await params
+    if (!SUPPORTED_PROVIDERS.has(provider)) {
+      return NextResponse.json({ error: `Unknown provider: ${provider}` }, { status: 400 })
+    }
+
     const rawBody = await req.text()
     const signature = req.headers.get('x-razorpay-signature') || req.headers.get('x-verify') || ''
 
@@ -24,6 +49,12 @@ export async function POST(
       payload = JSON.parse(rawBody)
     } catch {
       return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+    }
+
+    // Reject unsigned header-based webhooks before touching the database.
+    if ((provider === 'razorpay' || provider === 'phonepe') && !signature) {
+      logger.warn({ provider }, 'Webhook: missing signature header')
+      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
     }
 
     // Determine the gateway order ID from the webhook payload based on provider,
@@ -64,8 +95,6 @@ export async function POST(
         succeeded = paytmBody?.STATUS === 'TXN_SUCCESS'
         break
       }
-      default:
-        return NextResponse.json({ error: `Unknown provider: ${provider}` }, { status: 400 })
     }
 
     if (!gatewayOrderId) {
@@ -82,28 +111,45 @@ export async function POST(
     })
 
     if (!existingPayment) {
-      // No reserved payment (e.g. an order created before reservation existed).
-      // We cannot settle it safely, so acknowledge without processing.
+      // Return the same response as a bad signature so callers cannot probe
+      // whether an order id exists. Nothing is settled.
       logger.error({ err: gatewayOrderId }, 'Webhook: no payment record for order')
-      return NextResponse.json({ status: 'ok' })
+      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
+    }
+
+    // The tenant's signing secret is per-hospital, so the order lookup above is
+    // required to locate it. Signature verification happens next, before any
+    // status short-circuit or settlement.
+    const gatewayResult = await getGateway(existingPayment.hospitalId)
+    if (!gatewayResult) {
+      logger.error({ err: gatewayOrderId }, 'Webhook: gateway config missing or disabled')
+      return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
+    }
+
+    const { gateway, credentials } = gatewayResult
+
+    if (credentials.provider && credentials.provider.toLowerCase() !== provider) {
+      logger.error(
+        { provider, configuredProvider: credentials.provider, gatewayOrderId },
+        'Webhook: provider does not match configured gateway'
+      )
+      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
+    }
+
+    const secret = resolveWebhookSecret(provider, credentials)
+    if (!secret) {
+      logger.error({ gatewayOrderId, provider }, 'Webhook: no signing secret configured')
+      return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
+    }
+
+    const verified = gateway.verifyWebhook(rawBody, signature, secret)
+    if (!verified) {
+      logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')
+      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
     }
 
     if (existingPayment.status === 'COMPLETED') {
       return NextResponse.json({ status: 'already_processed' })
-    }
-
-    // Verify the signature before trusting the webhook.
-    const gatewayResult = await getGateway(existingPayment.hospitalId)
-    if (!gatewayResult) {
-      return NextResponse.json({ status: 'ok' })
-    }
-
-    const { gateway, credentials } = gatewayResult
-    const verified = gateway.verifyWebhook(rawBody, signature, credentials.webhookSecret || '')
-    if (!verified) {
-      logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')
-      // Return 200 so the gateway does not retry a payload we have rejected.
-      return NextResponse.json({ status: 'invalid_signature' })
     }
 
     if (!succeeded) {
@@ -126,7 +172,7 @@ export async function POST(
     return NextResponse.json({ status: 'ok' })
   } catch (err) {
     logger.error({ err }, 'Webhook processing error:')
-    // Always return 200 to avoid gateway retries
-    return NextResponse.json({ status: 'error_logged' })
+    // Transient server errors get a 5xx so the gateway retries delivery.
+    return NextResponse.json({ status: 'error_logged' }, { status: 500 })
   }
 }

@@ -96,7 +96,11 @@ export class RazorpayGateway implements PaymentGateway {
   }
 
   verifyWebhook(body: string, signature: string, secret: string): boolean {
-    const expectedSignature = createHmac('sha256', secret).update(body).digest('hex')
+    // Prefer a dedicated webhook secret, falling back to the API key secret
+    // (the historical Razorpay setup) when none is configured.
+    const key = secret || this.keySecret
+    if (!key || typeof signature !== 'string' || !signature) return false
+    const expectedSignature = createHmac('sha256', key).update(body).digest('hex')
     return signaturesMatch(expectedSignature, signature)
   }
 
