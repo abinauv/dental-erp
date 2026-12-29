@@ -112,7 +112,7 @@ describe('Payments Detail & Refund API', () => {
       expect(body.notes).toBe('Updated note')
     })
 
-    it('completes a pending payment and updates invoice', async () => {
+    it('rejects client-driven completion of a pending payment and leaves invoice untouched', async () => {
       ;(prisma.payment.findUnique as any).mockResolvedValue({
         id: 'pay-1',
         status: 'PENDING',
@@ -120,16 +120,38 @@ describe('Payments Detail & Refund API', () => {
         invoiceId: 'inv-1',
         invoice: { paidAmount: 0, totalAmount: 2000, status: 'PENDING' },
       })
-      ;(prisma.invoice.update as any).mockResolvedValue({})
-      ;(prisma.payment.update as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'COMPLETED',
-        invoice: { id: 'inv-1', status: 'PAID' },
-      })
 
       const res = await detailModule.PUT(makeRequest('PUT', { status: 'COMPLETED' }), ctx)
-      expect(res.status).toBe(200)
-      expect(prisma.invoice.update).toHaveBeenCalled()
+      expect(res.status).toBe(400)
+      const body = await res.json()
+      expect(body.error).toContain('verified')
+      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.invoice.update).not.toHaveBeenCalled()
+    })
+
+    it('rejects client-driven cancellation of a pending payment', async () => {
+      ;(prisma.payment.findUnique as any).mockResolvedValue({
+        id: 'pay-1',
+        status: 'PENDING',
+        amount: 2000,
+        invoiceId: 'inv-1',
+        invoice: { paidAmount: 0, totalAmount: 2000, status: 'PENDING' },
+      })
+
+      const res = await detailModule.PUT(makeRequest('PUT', { status: 'CANCELLED' }), ctx)
+      expect(res.status).toBe(400)
+      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.invoice.update).not.toHaveBeenCalled()
+    })
+
+    it('rejects malformed JSON', async () => {
+      const req = new Request('http://localhost/api/payments/pay-1', {
+        method: 'PUT',
+        body: 'not-json',
+        headers: { 'Content-Type': 'application/json' },
+      }) as any
+      const res = await detailModule.PUT(req, ctx)
+      expect(res.status).toBe(400)
     })
 
     it('rejects changing status of completed payment', async () => {

@@ -78,7 +78,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const { id } = await params
-    const body = await request.json()
+    let body: { notes?: unknown; status?: unknown }
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
+    }
 
     // Check if payment exists
     const existingPayment = await prisma.payment.findUnique({
@@ -97,54 +105,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const { notes, status } = body
 
-    let updateData: any = {}
-
-    // Allow updating notes
-    if (notes !== undefined) {
-      updateData.notes = notes
-    }
-
-    // Handle status changes (mainly for pending payments)
-    if (status && status !== existingPayment.status) {
-      // Only allow certain status changes
-      if (existingPayment.status === 'PENDING') {
-        if (status === 'COMPLETED' || status === 'CANCELLED' || status === 'FAILED') {
-          updateData.status = status
-
-          // If completing a pending payment, update invoice
-          if (status === 'COMPLETED') {
-            const newPaidAmount =
-              Number(existingPayment.invoice.paidAmount) + Number(existingPayment.amount)
-            const newBalanceAmount = Number(existingPayment.invoice.totalAmount) - newPaidAmount
-
-            let newInvoiceStatus = existingPayment.invoice.status
-            if (newBalanceAmount <= 0) {
-              newInvoiceStatus = 'PAID'
-            } else if (newPaidAmount > 0) {
-              newInvoiceStatus = 'PARTIALLY_PAID'
-            }
-
-            await prisma.invoice.update({
-              where: { id: existingPayment.invoiceId },
-              data: {
-                paidAmount: newPaidAmount,
-                balanceAmount: newBalanceAmount,
-                status: newInvoiceStatus,
-              },
-            })
-          }
-        } else {
-          return NextResponse.json(
-            {
-              error: await translateError('Cannot change payment status from {from} to {to}', {
-                from: existingPayment.status,
-                to: status,
-              }),
-            },
-            { status: 400 }
-          )
-        }
-      } else if (existingPayment.status === 'COMPLETED' && status !== 'COMPLETED') {
+    // Payment status is managed exclusively by gateway-verified settlement
+    // (lib/payment-gateways/settle.ts) and the refund flow. Never let a client
+    // mark a pending payment completed and mutate invoice balances directly.
+    if (status !== undefined) {
+      if (existingPayment.status === 'COMPLETED' && status !== 'COMPLETED') {
         return NextResponse.json(
           {
             error: await translateError(
@@ -154,18 +119,29 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           { status: 400 }
         )
       }
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'Payment status can only be changed through verified payment settlement'
+          ),
+        },
+        { status: 400 }
+      )
     }
 
-    if (Object.keys(updateData).length === 0) {
+    if (notes === undefined) {
       return NextResponse.json(
         { error: await translateError('No valid fields to update') },
         { status: 400 }
       )
     }
+    if (notes !== null && typeof notes !== 'string') {
+      return NextResponse.json({ error: await translateError('Invalid notes') }, { status: 400 })
+    }
 
     const payment = await prisma.payment.update({
       where: { id, hospitalId },
-      data: updateData,
+      data: { notes },
       include: {
         invoice: {
           select: {
