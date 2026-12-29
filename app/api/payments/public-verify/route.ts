@@ -55,6 +55,19 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (link.usedAt) {
+      return NextResponse.json(
+        { error: await translateError('This payment link has already been used') },
+        { status: 400 }
+      )
+    }
+    if (new Date() > new Date(link.expiresAt)) {
+      return NextResponse.json(
+        { error: await translateError('This payment link has expired') },
+        { status: 400 }
+      )
+    }
+
     const hospitalId = link.hospitalId
 
     // Get gateway
