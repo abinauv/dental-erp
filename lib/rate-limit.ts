@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { getRedisConnection } from '@/lib/queue/connection'
+import { logger } from '@/lib/logger'
 import { clientAddress, ipFamily, trustedProxies } from '@/lib/trusted-proxies'
 
 // Shared rate limiter.
@@ -55,15 +56,21 @@ return {c, redis.call('PTTL', KEYS[1])}
 
 /**
  * Count one hit against `key`, using Redis when configured and the in-memory
- * window otherwise. A Redis error fails open to the in-memory limiter rather
- * than locking everyone out.
+ * window otherwise. A Redis failure denies the request (fail closed) so a
+ * Redis outage cannot be used to bypass rate limits across instances.
  */
 export async function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number
 ): Promise<RateLimitResult> {
-  const redis = await getRedisConnection()
+  let redis
+  try {
+    redis = await getRedisConnection()
+  } catch (err) {
+    logger.error({ err }, 'Rate limiter Redis connection failed; denying request')
+    return { allowed: false, remaining: 0, retryAfterMs: windowMs }
+  }
   if (!redis) return rateLimit(key, limit, windowMs)
 
   try {
@@ -77,8 +84,9 @@ export async function checkRateLimit(
       remaining: Math.max(0, limit - count),
       retryAfterMs: allowed ? 0 : pttl > 0 ? pttl : windowMs,
     }
-  } catch {
-    return rateLimit(key, limit, windowMs)
+  } catch (err) {
+    logger.error({ err }, 'Rate limiter Redis error; denying request')
+    return { allowed: false, remaining: 0, retryAfterMs: windowMs }
   }
 }
 
