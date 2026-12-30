@@ -127,61 +127,129 @@ interface ToothProps {
   isUpper: boolean
 }
 
+const TOOTH_FILL: Record<string, string> = {
+  HEALTHY: '#22c55e',
+  CARIES: '#ef4444',
+  FILLED: '#3b82f6',
+  CROWN: '#eab308',
+  BRIDGE: '#f97316',
+  IMPLANT: '#a855f7',
+  ROOT_CANAL: '#ec4899',
+  EXTRACTION: '#374151',
+  MISSING: '#9ca3af',
+  FRACTURED: '#d97706',
+  SENSITIVE: '#06b6d4',
+  MOBILITY: '#6366f1',
+}
+
+
 function Tooth({ number, entries, onClick, isUpper }: ToothProps) {
   const t = useTranslations('clinical.chart')
   const activeEntry = entries.find((e) => !e.resolvedDate)
   const condition = activeEntry?.condition || 'HEALTHY'
   const isMissing = condition === 'MISSING' || condition === 'EXTRACTION'
+  const toothType = TOOTH_NAME_KEYS[number]
+
+  // Each tooth family has its own anatomical crown and root silhouette.
+  const shapes: Record<string, string> = {
+    thirdMolar:
+      'M12 37 Q7 32 10 23 Q12 15 19 17 Q24 11 29 17 Q37 13 39 23 Q43 32 36 38 L34 48 Q31 54 27 46 L24 42 L21 47 Q16 54 14 47 Z',
+    secondMolar:
+      'M13 37 Q7 31 11 22 Q14 15 21 18 Q25 13 30 18 Q38 15 39 24 Q42 32 35 38 L34 49 Q30 55 26 45 L24 41 L21 47 Q16 54 14 47 Z',
+    firstMolar:
+      'M12 36 Q7 30 11 21 Q14 14 21 18 Q25 11 30 18 Q38 14 40 24 Q43 32 35 38 L34 49 Q30 56 26 45 L24 40 L21 48 Q16 55 14 47 Z',
+    secondPremolar:
+      'M15 37 Q9 31 13 22 Q16 16 23 19 Q29 15 35 22 Q39 31 33 38 L32 50 Q28 55 25 44 L23 40 L20 49 Q16 54 15 45 Z',
+    firstPremolar:
+      'M16 37 Q10 31 14 22 Q18 15 24 20 Q30 14 35 23 Q39 32 32 38 L31 49 Q27 55 24 43 L22 40 L19 49 Q15 54 15 45 Z',
+    canine:
+      'M17 37 Q10 29 15 20 Q19 13 24 19 Q29 13 34 20 Q39 29 31 38 L29 49 Q26 59 23 48 L20 54 Z',
+    lateralIncisor:
+      'M17 36 Q11 29 15 21 Q18 16 24 19 Q30 16 33 22 Q37 30 30 37 L29 49 Q26 56 23 47 L20 52 Z',
+    centralIncisor:
+      'M15 35 Q10 28 14 20 Q18 15 24 18 Q31 15 34 21 Q38 29 32 36 L30 49 Q27 56 24 47 L20 53 Z',
+  }
+
+  const toothShape = shapes[toothType] || shapes.centralIncisor
+  const fill = TOOTH_FILL[condition] || '#9ca3af'
 
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
+            type="button"
             onClick={() => onClick(number)}
-            className={`relative w-10 h-14 rounded-lg border-2 transition-all hover:scale-110 hover:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-primary ${
-              isMissing ? 'opacity-40 border-dashed' : 'border-border'
+            aria-label={`${number} - ${t(`toothName.${toothType}`)}`}
+            className={`group relative flex h-[76px] w-11 shrink-0 flex-col items-center justify-start rounded-lg transition-all hover:z-10 hover:scale-110 focus:outline-hidden focus:ring-2 focus:ring-primary ${
+              isMissing ? 'opacity-40' : ''
             }`}
           >
-            {/* Tooth body */}
-            <div
-              className={`absolute inset-1 rounded ${getConditionColor(condition)} transition-colors`}
+            <svg
+              viewBox="0 0 48 64"
+              className="h-[56px] w-10 drop-shadow-sm transition-transform group-hover:drop-shadow-md"
+              role="img"
+              aria-hidden="true"
             >
-              {/* Crown area indicator */}
-              {!isMissing && (
-                <div
-                  className={`absolute ${isUpper ? 'bottom-1' : 'top-1'} left-1 right-1 h-2 rounded bg-white/30`}
+              <g transform={isUpper ? undefined : 'rotate(180 24 32)'}>
+                <path
+                  d={toothShape}
+                  fill={isMissing ? '#d1d5db' : fill}
+                  stroke={isMissing ? '#6b7280' : '#806b5c'}
+                  strokeWidth="1.7"
+                  strokeLinejoin="round"
+                  strokeDasharray={isMissing ? '3 2' : undefined}
                 />
-              )}
-            </div>
-            {/* Tooth number */}
-            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white drop-shadow-xs">
+                {!isMissing && (
+                  <>
+                    <path
+                      d="M16 27 Q24 33 32 27"
+                      fill="none"
+                      stroke="white"
+                      strokeOpacity=".48"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M24 29 L24 36"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity=".22"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </>
+                )}
+              </g>
+            </svg>
+
+            <span className="mt-0.5 text-[10px] font-bold leading-none text-foreground">
               {number}
             </span>
-            {/* Surface indicators */}
+
             {activeEntry &&
               (activeEntry.mesial ||
                 activeEntry.distal ||
                 activeEntry.occlusal ||
                 activeEntry.buccal ||
                 activeEntry.lingual) && (
-                <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full border border-white" />
+                <span className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-background bg-yellow-400" />
               )}
           </button>
         </TooltipTrigger>
         <TooltipContent>
           <div className="text-sm">
             <p className="font-semibold">
-              {number} - {t(`toothName.${TOOTH_NAME_KEYS[number]}`)}
+              {number} - {t(`toothName.${toothType}`)}
             </p>
-            <p className={`${isMissing ? 'text-muted-foreground' : ''}`}>
+            <p className={isMissing ? 'text-muted-foreground' : ''}>
               {t.has(`condition.${condition}`) ? t(`condition.${condition}`) : condition}
               {activeEntry?.severity &&
                 activeEntry.severity !== 'MILD' &&
                 ` (${t.has(`severity.${activeEntry.severity}`) ? t(`severity.${activeEntry.severity}`) : activeEntry.severity})`}
             </p>
             {activeEntry?.notes && (
-              <p className="text-muted-foreground text-xs mt-1">{activeEntry.notes}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{activeEntry.notes}</p>
             )}
           </div>
         </TooltipContent>
@@ -343,82 +411,71 @@ export function DentalChart({ patientId }: DentalChartProps) {
           ))}
         </div>
 
-        {/* Dental Chart Grid */}
-        <div className="relative bg-linear-to-b from-pink-50 to-pink-100 dark:from-pink-950/20 dark:to-pink-900/20 rounded-xl p-6">
-          {/* Upper jaw label */}
-          <div className="text-center mb-2 text-sm font-medium text-muted-foreground">
+        {/* Anatomical Dental Arch */}
+        <div className="relative overflow-hidden rounded-xl bg-linear-to-b from-pink-50 to-pink-100 px-2 py-6 dark:from-pink-950/20 dark:to-pink-900/20 sm:px-6">
+          <div className="text-center text-sm font-semibold text-muted-foreground">
             {t('upperJaw')}
           </div>
 
-          {/* Upper teeth row */}
-          <div className="flex justify-center gap-1 mb-4">
-            <div className="flex gap-1">
-              {UPPER_RIGHT.map((num) => (
-                <Tooth
-                  key={num}
-                  number={num}
-                  entries={chartData[num] || []}
-                  onClick={handleToothClick}
-                  isUpper={true}
-                />
+          {/* Upper arch */}
+          <div className="relative mx-auto mt-3 flex max-w-[680px] justify-center">
+            <div className="flex items-end justify-center gap-0">
+              {UPPER_RIGHT.map((num, index) => (
+                <div key={num} style={{
+                  transform: `translateY(${Math.sin(((7 - index) / 7) * Math.PI / 2) * 25}px) rotate(${(7 - index) * 5}deg)`,
+                }}>
+                  <Tooth number={num} entries={chartData[num] || []} onClick={handleToothClick} isUpper={true} />
+                </div>
               ))}
             </div>
-            <div className="w-4" /> {/* Center gap */}
-            <div className="flex gap-1">
-              {UPPER_LEFT.map((num) => (
-                <Tooth
-                  key={num}
-                  number={num}
-                  entries={chartData[num] || []}
-                  onClick={handleToothClick}
-                  isUpper={true}
-                />
+            <div className="w-2 sm:w-5" />
+            <div className="flex items-end justify-center gap-0">
+              {UPPER_LEFT.map((num, index) => (
+                <div key={num} style={{
+                  transform: `translateY(${Math.sin((index / 7) * Math.PI / 2) * 25}px) rotate(-${index * 5}deg)`,
+                }}>
+                  <Tooth number={num} entries={chartData[num] || []} onClick={handleToothClick} isUpper={true} />
+                </div>
               ))}
             </div>
           </div>
 
-          {/* Divider */}
-          <div className="border-t-2 border-dashed border-border my-4 relative">
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-pink-100 dark:bg-pink-900/20 px-2 text-xs text-muted-foreground">
+          {/* Center line */}
+          <div className="relative mx-auto my-8 max-w-[90%] border-t-2 border-dashed border-pink-300/80 dark:border-pink-700/60">
+            <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 bg-pink-100 px-3 text-xs text-muted-foreground dark:bg-pink-950">
               {t('midline')}
             </span>
           </div>
 
-          {/* Lower teeth row */}
-          <div className="flex justify-center gap-1 mt-4">
-            <div className="flex gap-1">
-              {LOWER_RIGHT.map((num) => (
-                <Tooth
-                  key={num}
-                  number={num}
-                  entries={chartData[num] || []}
-                  onClick={handleToothClick}
-                  isUpper={false}
-                />
+          {/* Lower arch */}
+          <div className="relative mx-auto flex max-w-[680px] justify-center">
+            <div className="flex items-start justify-center gap-0">
+              {LOWER_RIGHT.map((num, index) => (
+                <div key={num} style={{
+                  transform: `translateY(${Math.sin(((7 - index) / 7) * Math.PI / 2) * 25}px) rotate(-${(7 - index) * 5}deg)`,
+                }}>
+                  <Tooth number={num} entries={chartData[num] || []} onClick={handleToothClick} isUpper={false} />
+                </div>
               ))}
             </div>
-            <div className="w-4" /> {/* Center gap */}
-            <div className="flex gap-1">
-              {LOWER_LEFT.map((num) => (
-                <Tooth
-                  key={num}
-                  number={num}
-                  entries={chartData[num] || []}
-                  onClick={handleToothClick}
-                  isUpper={false}
-                />
+            <div className="w-2 sm:w-5" />
+            <div className="flex items-start justify-center gap-0">
+              {LOWER_LEFT.map((num, index) => (
+                <div key={num} style={{
+                  transform: `translateY(${Math.sin((index / 7) * Math.PI / 2) * 25}px) rotate(${index * 5}deg)`,
+                }}>
+                  <Tooth number={num} entries={chartData[num] || []} onClick={handleToothClick} isUpper={false} />
+                </div>
               ))}
             </div>
           </div>
 
-          {/* Lower jaw label */}
-          <div className="text-center mt-2 text-sm font-medium text-muted-foreground">
+          <div className="mt-3 text-center text-sm font-semibold text-muted-foreground">
             {t('lowerJaw')}
           </div>
 
-          {/* Quadrant labels */}
-          <div className="absolute top-2 left-2 text-xs text-muted-foreground">{t('q1')}</div>
-          <div className="absolute top-2 right-2 text-xs text-muted-foreground">{t('q2')}</div>
+          <div className="absolute left-2 top-2 text-xs text-muted-foreground">{t('q1')}</div>
+          <div className="absolute right-2 top-2 text-xs text-muted-foreground">{t('q2')}</div>
           <div className="absolute bottom-2 left-2 text-xs text-muted-foreground">{t('q4')}</div>
           <div className="absolute bottom-2 right-2 text-xs text-muted-foreground">{t('q3')}</div>
         </div>
