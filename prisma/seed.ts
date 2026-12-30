@@ -19,6 +19,7 @@ import bcrypt from 'bcryptjs'
 import { getSeedData } from './seed-data'
 import { syncCredentialAccount } from '../lib/auth-credentials'
 import { prisma } from '../lib/prisma'
+import { runWithSystemContext } from '../lib/audit-context'
 
 // Kept in sync with tests/e2e/public-payment.spec.ts.
 const E2E_PAYMENT_TOKEN = 'e2e-payment-link-token'
@@ -63,6 +64,10 @@ async function main() {
   })
 
   console.log('Created hospital:', hospital.name)
+
+  await runWithSystemContext(
+    { reason: 'signup', hospitalId: hospital.id },
+    async () => {
 
   // Create admin user
   const hashedPassword = await bcrypt.hash('Admin@123', 10)
@@ -826,6 +831,8 @@ async function main() {
   }
 
   console.log('Database seed completed successfully!')
+    }
+  )
 }
 
 main()
