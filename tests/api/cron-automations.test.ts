@@ -26,7 +26,10 @@ function makeReq(headers: Record<string, string> = {}): Request {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/cron/automations', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.hospital.findMany).mockResolvedValue([{ id: 'h1' }] as any)
+  })
 
   it('returns 401 without valid cron secret', async () => {
     const res = await automationsPOST(makeReq({ Authorization: 'Bearer wrong-secret' }))

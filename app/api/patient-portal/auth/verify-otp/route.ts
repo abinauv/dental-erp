@@ -6,6 +6,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
 import { recordSignIn } from '@/lib/audit-log'
 import { clientAddress } from '@/lib/trusted-proxies'
+import { runWithCapabilityContext } from '@/lib/audit-context'
 
 /**
  * POST: Verify OTP and return JWT in httpOnly cookie.
@@ -50,101 +51,110 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: await translateError('Clinic not found') }, { status: 404 })
     }
 
-    // Find the most recent unverified OTP for this phone
-    const otpRecord = await prisma.patientOTP.findFirst({
-      where: {
-        hospitalId: hospital.id,
-        phone,
-        verified: false,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    })
+    return await runWithCapabilityContext(
+      { capability: 'patient-otp', hospitalId: hospital.id },
+      async () => {
+        // Find the most recent unverified OTP for this phone
+        const otpRecord = await prisma.patientOTP.findFirst({
+          where: {
+            hospitalId: hospital.id,
+            phone,
+            verified: false,
+            expiresAt: { gt: new Date() },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
 
-    if (!otpRecord) {
-      return NextResponse.json(
-        { error: await translateError('OTP expired or not found. Please request a new one.') },
-        { status: 400 }
-      )
-    }
+        if (!otpRecord) {
+          return NextResponse.json(
+            {
+              error: await translateError('OTP expired or not found. Please request a new one.'),
+            },
+            { status: 400 }
+          )
+        }
 
-    // Check attempts (max 3)
-    if (otpRecord.attempts >= 3) {
-      return NextResponse.json(
-        { error: await translateError('Too many failed attempts. Please request a new OTP.') },
-        { status: 429 }
-      )
-    }
+        // Check attempts (max 3)
+        if (otpRecord.attempts >= 3) {
+          return NextResponse.json(
+            {
+              error: await translateError('Too many failed attempts. Please request a new OTP.'),
+            },
+            { status: 429 }
+          )
+        }
 
-    // Verify OTP
-    if (!otpMatches(String(otp), otpRecord.otp, hospital.id, phone)) {
-      await prisma.patientOTP.update({
-        where: { id: otpRecord.id },
-        data: { attempts: { increment: 1 } },
-      })
-      return NextResponse.json(
-        { error: await translateError('Invalid OTP. Please try again.') },
-        { status: 400 }
-      )
-    }
+        // Verify OTP
+        if (!otpMatches(String(otp), otpRecord.otp, hospital.id, phone)) {
+          await prisma.patientOTP.update({
+            where: { id: otpRecord.id },
+            data: { attempts: { increment: 1 } },
+          })
+          return NextResponse.json(
+            { error: await translateError('Invalid OTP. Please try again.') },
+            { status: 400 }
+          )
+        }
 
-    // Mark OTP as verified
-    await prisma.patientOTP.update({
-      where: { id: otpRecord.id },
-      data: { verified: true },
-    })
+        // Mark OTP as verified
+        await prisma.patientOTP.update({
+          where: { id: otpRecord.id },
+          data: { verified: true },
+        })
 
-    // Find the patient
-    const patient = await prisma.patient.findFirst({
-      where: { hospitalId: hospital.id, phone, isActive: true },
-      select: {
-        id: true,
-        hospitalId: true,
-        patientId: true,
-        firstName: true,
-        lastName: true,
-        phone: true,
-        email: true,
-      },
-    })
+        // Find the patient
+        const patient = await prisma.patient.findFirst({
+          where: { hospitalId: hospital.id, phone, isActive: true },
+          select: {
+            id: true,
+            hospitalId: true,
+            patientId: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            email: true,
+          },
+        })
 
-    if (!patient) {
-      return NextResponse.json(
-        { error: await translateError('Patient not found') },
-        { status: 404 }
-      )
-    }
+        if (!patient) {
+          return NextResponse.json(
+            { error: await translateError('Patient not found') },
+            { status: 404 }
+          )
+        }
 
-    // Generate JWT
-    const token = await createPatientToken({
-      patientId: patient.id,
-      hospitalId: patient.hospitalId,
-      phone: patient.phone,
-    })
+        // Generate JWT
+        const token = await createPatientToken({
+          patientId: patient.id,
+          hospitalId: patient.hospitalId,
+          phone: patient.phone,
+        })
 
-    await recordSignIn(prisma, {
-      hospitalId: patient.hospitalId,
-      userId: null,
-      entityType: 'Patient',
-      entityId: patient.id,
-      label: `${patient.firstName} ${patient.lastName} (${patient.patientId})`,
-      source: 'patient-portal',
-      ipAddress: clientAddress(req.headers),
-      userAgent: req.headers.get('user-agent'),
-    })
+        await recordSignIn(prisma, {
+          hospitalId: patient.hospitalId,
+          userId: null,
+          entityType: 'Patient',
+          entityId: patient.id,
+          label: `${patient.firstName} ${patient.lastName} (${patient.patientId})`,
+          source: 'patient-portal',
+          ipAddress: clientAddress(req.headers),
+          userAgent: req.headers.get('user-agent'),
+        })
 
-    const response = NextResponse.json({
-      success: true,
-      patient: {
-        id: patient.id,
-        patientId: patient.patientId,
-        name: `${patient.firstName} ${patient.lastName}`,
-        phone: patient.phone,
-        email: patient.email,
-      },
-    })
+        const response = NextResponse.json({
+          success: true,
+          patient: {
+            id: patient.id,
+            patientId: patient.patientId,
+            name: `${patient.firstName} ${patient.lastName}`,
+            phone: patient.phone,
+            email: patient.email,
+          },
+        })
 
-    return setPatientCookie(response, token)
+        return setPatientCookie(response, token)
+      }
+    )
   } catch (err: unknown) {
     logger.error({ err }, 'Verify OTP error:')
     return NextResponse.json(

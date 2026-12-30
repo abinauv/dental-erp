@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma'
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { enqueue } from '@/lib/queue'
+import { assertHospitalContextMatches } from '@/lib/audit-context'
 
 export interface EmailConfig {
   host: string
@@ -58,6 +59,7 @@ class EmailService {
   // The clinic's own SMTP settings (Settings → Communications) when they're
   // complete; otherwise the server's SMTP_* environment variables, if set.
   private async loadConfig(hospitalId: string): Promise<EmailConfig> {
+    assertHospitalContextMatches(hospitalId)
     const settings = await prisma.setting.findMany({
       where: { hospitalId, category: 'email' },
     })
@@ -147,6 +149,7 @@ class EmailService {
   }
 
   async sendEmail(payload: EmailPayload): Promise<string> {
+    assertHospitalContextMatches(payload.hospitalId)
     // Validate email address
     if (!this.isValidEmail(payload.to)) {
       throw new Error('Invalid email address')
@@ -220,6 +223,7 @@ class EmailService {
   // the outcome. This is the unit the queue runs (inline or in the worker); it
   // throws on failure so BullMQ retries and the inline path surfaces the error.
   async dispatchLog(emailLogId: string, payload: EmailPayload): Promise<void> {
+    assertHospitalContextMatches(payload.hospitalId)
     try {
       const { transporter, config } = await this.getTransport(payload.hospitalId)
 
@@ -372,10 +376,11 @@ class EmailService {
     })
   }
 
-  async generateEmailHTML(content: string): Promise<string> {
-    // Load email signature from settings
+  async generateEmailHTML(hospitalId: string, content: string): Promise<string> {
+    assertHospitalContextMatches(hospitalId)
+    // Load this clinic's email signature from settings.
     const signatureSetting = await prisma.setting.findFirst({
-      where: { key: 'email.signature' },
+      where: { hospitalId, key: 'email.signature' },
     })
 
     const signature = signatureSetting?.value || ''

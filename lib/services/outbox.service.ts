@@ -15,6 +15,7 @@ import prisma from '@/lib/prisma'
 import { enqueue } from '@/lib/queue'
 import { logger } from '@/lib/logger'
 import { isWithinSmsHours } from '@/lib/services/sms.service'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 // A message more than this late is not sent: a reminder or greeting that
 // arrives a day or more after its time does more harm than good.
@@ -57,25 +58,38 @@ const emptyResult = (): ChannelResult => ({
   expired: 0,
 })
 
-/** Send every scheduled email and SMS that is due. */
+/** Send every scheduled email and SMS that is due, one clinic at a time. */
 export async function drainOutbox(now: Date = new Date()): Promise<OutboxResult> {
   const cutoff = new Date(now.getTime() - MAX_LATENESS_MS)
-  const email = await drainEmail(now, cutoff)
-  const sms = await drainSms(now, cutoff)
+  const email = emptyResult()
+  const sms = { ...emptyResult(), heldUntilSmsHours: false }
+
+  const hospitals = await prisma.hospital.findMany({ select: { id: true } })
+
+  for (const hospital of hospitals) {
+    await runWithSystemContext({ reason: 'outbox', hospitalId: hospital.id }, async () => {
+      await drainEmail(now, cutoff, hospital.id, email)
+      await drainSms(now, cutoff, hospital.id, sms)
+    })
+  }
+
   return { email, sms }
 }
 
-async function drainEmail(now: Date, cutoff: Date): Promise<ChannelResult> {
-  const result = emptyResult()
-
+async function drainEmail(
+  now: Date,
+  cutoff: Date,
+  hospitalId: string,
+  result: ChannelResult
+): Promise<void> {
   const expired = await prisma.emailLog.updateMany({
-    where: { status: 'PENDING', scheduledFor: { lt: cutoff } },
+    where: { hospitalId, status: 'PENDING', scheduledFor: { lt: cutoff } },
     data: { status: 'CANCELLED', errorMessage: NOTE_EXPIRED },
   })
-  result.expired = expired.count
+  result.expired += expired.count
 
   const due = await prisma.emailLog.findMany({
-    where: { status: 'PENDING', scheduledFor: { gte: cutoff, lte: now } },
+    where: { hospitalId, status: 'PENDING', scheduledFor: { gte: cutoff, lte: now } },
     orderBy: { scheduledFor: 'asc' },
     take: BATCH_SIZE,
   })
@@ -111,28 +125,29 @@ async function drainEmail(now: Date, cutoff: Date): Promise<ChannelResult> {
       enqueue('send-email', { emailLogId: row.id, payload }, { jobId: `email:${row.id}` })
     )
   }
-
-  return result
 }
 
-async function drainSms(now: Date, cutoff: Date): Promise<OutboxResult['sms']> {
-  const result = { ...emptyResult(), heldUntilSmsHours: false }
-
+async function drainSms(
+  now: Date,
+  cutoff: Date,
+  hospitalId: string,
+  result: ChannelResult & { heldUntilSmsHours: boolean }
+): Promise<void> {
   const expired = await prisma.sMSLog.updateMany({
-    where: { status: 'PENDING', scheduledFor: { lt: cutoff } },
+    where: { hospitalId, status: 'PENDING', scheduledFor: { lt: cutoff } },
     data: { status: 'CANCELLED', errorMessage: NOTE_EXPIRED },
   })
-  result.expired = expired.count
+  result.expired += expired.count
 
   // Scheduled SMS are promotional as far as the rules go: outside 9 AM–9 PM
   // IST they wait (still PENDING) for the next run inside the window.
   if (!isWithinSmsHours(now)) {
     result.heldUntilSmsHours = true
-    return result
+    return
   }
 
   const due = await prisma.sMSLog.findMany({
-    where: { status: 'PENDING', scheduledFor: { gte: cutoff, lte: now } },
+    where: { hospitalId, status: 'PENDING', scheduledFor: { gte: cutoff, lte: now } },
     orderBy: { scheduledFor: 'asc' },
     take: BATCH_SIZE,
   })
@@ -162,8 +177,6 @@ async function drainSms(now: Date, cutoff: Date): Promise<OutboxResult['sms']> {
       enqueue('send-sms', { smsLogId: row.id, payload }, { jobId: `sms:${row.id}` })
     )
   }
-
-  return result
 }
 
 // Take the row for this run: PENDING → QUEUED, only if it's still PENDING.

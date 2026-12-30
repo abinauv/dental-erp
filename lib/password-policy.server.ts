@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { currentContextHospitalId, runWithTenantContext } from '@/lib/audit-context'
 import {
   describeProblems,
   passwordProblems,
@@ -17,10 +18,17 @@ const POLICY_KEYS = [
 
 /** The clinic's password rules from Settings → Security, or the defaults. */
 export async function getPasswordPolicy(hospitalId: string): Promise<PasswordPolicy> {
-  const rows = await prisma.setting.findMany({
-    where: { hospitalId, category: 'security', key: { in: POLICY_KEYS } },
-    select: { key: true, value: true },
-  })
+  const load = () =>
+    prisma.setting.findMany({
+      where: { hospitalId, category: 'security', key: { in: POLICY_KEYS } },
+      select: { key: true, value: true },
+    })
+  // Stay inside a verifier's pinned context (for example a public invite's
+  // restricted capability context) instead of widening it to tenant context.
+  const rows =
+    currentContextHospitalId() === hospitalId
+      ? await load()
+      : await runWithTenantContext(hospitalId, load)
   return policyFromSettings(rows)
 }
 

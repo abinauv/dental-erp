@@ -16,7 +16,13 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './password-policy'
 import { trustedProxies } from './trusted-proxies'
 import { extraTrustedOrigins } from './trusted-origins'
 import { ACCOUNT_INACTIVE } from './sign-in-error'
-import { currentAuditActor } from './audit-context'
+import {
+  beginAuditActor,
+  currentAuditActor,
+  establishExecutionContext,
+  runWithSystemContext,
+  runWithTenantContext,
+} from './audit-context'
 import { recordSignIn } from './audit-log'
 
 // Better Auth replaces next-auth as the staff/web session layer. The two
@@ -182,10 +188,12 @@ export const auth = betterAuth({
         // Enforce the same gate the old Credentials.authorize had: a disabled
         // user or a disabled/missing hospital cannot get a session.
         before: async (session) => {
-          const user = await prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { isActive: true, hospital: { select: { isActive: true } } },
-          })
+          const user = await runWithSystemContext({ reason: 'auth' }, () =>
+            prisma.user.findUnique({
+              where: { id: session.userId },
+              select: { isActive: true, hospital: { select: { isActive: true } } },
+            })
+          )
           if (!user || !user.isActive || !user.hospital || !user.hospital.isActive) {
             // Only reached after the password checked out, so saying so
             // reveals nothing a wrong guess could learn.
@@ -197,10 +205,12 @@ export const auth = betterAuth({
           return { data: session }
         },
         after: async (session) => {
-          const user = await prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { hospitalId: true, name: true },
-          })
+          const user = await runWithSystemContext({ reason: 'auth' }, () =>
+            prisma.user.findUnique({
+              where: { id: session.userId },
+              select: { hospitalId: true, name: true },
+            })
+          )
           if (!user?.hospitalId) return
           await recordSignIn(prisma, {
             hospitalId: user.hospitalId,
@@ -229,10 +239,16 @@ export const auth = betterAuth({
     // Add staffId (a Staff relation, not a User column) to the session user so
     // callers that read session.user.staffId keep working.
     customSession(async ({ user, session }) => {
-      const staff = await prisma.staff.findFirst({
-        where: { userId: user.id },
-        select: { id: true },
-      })
+      const hospitalId = (user as { hospitalId?: unknown }).hospitalId
+      if (typeof hospitalId !== 'string' || !hospitalId) {
+        return { ...session, user: { ...user, staffId: undefined } }
+      }
+      const staff = await runWithTenantContext(hospitalId, () =>
+        prisma.staff.findFirst({
+          where: { userId: user.id },
+          select: { id: true },
+        })
+      )
       return { ...session, user: { ...user, staffId: staff?.id } }
     }),
     // Must be last: lets Server Actions / route handlers persist Set-Cookie.
@@ -245,8 +261,24 @@ export type AppSession = typeof auth.$Infer.Session
 // Read the staff/web session in a Server Component, route handler, or server
 // action. Replaces next-auth's `auth()`; returns { user, session } | null.
 export async function getServerSession() {
+  const actor = beginAuditActor()
   const { headers } = await import('next/headers')
-  return auth.api.getSession({ headers: await headers() })
+  const requestHeaders = await headers()
+  const session = await runWithSystemContext({ reason: 'auth' }, () =>
+    auth.api.getSession({ headers: requestHeaders })
+  )
+  if (session?.user) {
+    const user = session.user as typeof session.user & { hospitalId?: string }
+    if (typeof user.hospitalId === 'string' && user.hospitalId) {
+      Object.assign(actor, {
+        userId: user.id,
+        hospitalId: user.hospitalId,
+        source: 'web',
+      })
+      establishExecutionContext({ kind: 'tenant', hospitalId: user.hospitalId })
+    }
+  }
+  return session
 }
 
 // Helper: current staff user (web session) or null.

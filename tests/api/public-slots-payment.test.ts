@@ -207,6 +207,7 @@ describe('POST /api/payments/public-order', () => {
   it('returns 400 when link already used', async () => {
     vi.mocked(prisma.paymentLink.findUnique).mockResolvedValue({
       id: 'pl1',
+      hospitalId: 'h1',
       usedAt: new Date(),
       expiresAt: new Date(Date.now() + 86400000),
       invoice: { balanceAmount: 5000 },
@@ -223,6 +224,7 @@ describe('POST /api/payments/public-order', () => {
   it('returns 400 when link expired', async () => {
     vi.mocked(prisma.paymentLink.findUnique).mockResolvedValue({
       id: 'pl1',
+      hospitalId: 'h1',
       usedAt: null,
       expiresAt: new Date(Date.now() - 86400000), // expired yesterday
       invoice: { balanceAmount: 5000 },
@@ -239,6 +241,7 @@ describe('POST /api/payments/public-order', () => {
   it('returns 400 when invoice already paid', async () => {
     vi.mocked(prisma.paymentLink.findUnique).mockResolvedValue({
       id: 'pl1',
+      hospitalId: 'h1',
       usedAt: null,
       expiresAt: new Date(Date.now() + 86400000),
       invoice: { balanceAmount: 0 },

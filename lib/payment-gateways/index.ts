@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { assertHospitalContextMatches } from '@/lib/audit-context'
 import { decrypt } from '@/lib/encryption'
 import { RazorpayGateway } from './razorpay'
 import { PhonePeGateway } from './phonepe'
@@ -21,6 +22,7 @@ export async function getGateway(hospitalId: string): Promise<{
   gateway: PaymentGateway
   credentials: GatewayCredentials
 } | null> {
+  assertHospitalContextMatches(hospitalId)
   const config = await prisma.paymentGatewayConfig.findUnique({
     where: { hospitalId },
   })

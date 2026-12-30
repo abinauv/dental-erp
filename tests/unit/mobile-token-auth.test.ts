@@ -29,7 +29,11 @@ describe('getAuthenticatedHospital with a mobile Bearer token', () => {
 
   it('accepts a valid token for an active user in an active clinic', async () => {
     bearer()
-    mockFindUnique.mockResolvedValue({ isActive: true, hospital: { isActive: true } })
+    mockFindUnique.mockResolvedValue({
+      isActive: true,
+      hospitalId: 'h1',
+      hospital: { isActive: true },
+    })
 
     const result = await getAuthenticatedHospital()
 
@@ -42,7 +46,11 @@ describe('getAuthenticatedHospital with a mobile Bearer token', () => {
 
   it('rejects a still-valid token once the user is deactivated', async () => {
     bearer()
-    mockFindUnique.mockResolvedValue({ isActive: false, hospital: { isActive: true } })
+    mockFindUnique.mockResolvedValue({
+      isActive: false,
+      hospitalId: 'h1',
+      hospital: { isActive: true },
+    })
 
     const result = await getAuthenticatedHospital()
 
@@ -52,7 +60,11 @@ describe('getAuthenticatedHospital with a mobile Bearer token', () => {
 
   it('rejects a still-valid token once the clinic is deactivated', async () => {
     bearer()
-    mockFindUnique.mockResolvedValue({ isActive: true, hospital: { isActive: false } })
+    mockFindUnique.mockResolvedValue({
+      isActive: true,
+      hospitalId: 'h1',
+      hospital: { isActive: false },
+    })
 
     expect((await getAuthenticatedHospital()).error?.status).toBe(401)
   })
@@ -60,6 +72,17 @@ describe('getAuthenticatedHospital with a mobile Bearer token', () => {
   it('rejects a token for a user that no longer exists', async () => {
     bearer('gone')
     mockFindUnique.mockResolvedValue(null)
+
+    expect((await getAuthenticatedHospital()).error?.status).toBe(401)
+  })
+
+  it('rejects a token whose clinic claim does not match the database row', async () => {
+    bearer()
+    mockFindUnique.mockResolvedValue({
+      isActive: true,
+      hospitalId: 'h2',
+      hospital: { isActive: true },
+    })
 
     expect((await getAuthenticatedHospital()).error?.status).toBe(401)
   })

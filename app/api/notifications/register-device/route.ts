@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithSystemContext, runWithTenantContext } from '@/lib/audit-context'
 
 const registerSchema = z.object({
   token: z.string().min(1, 'Push token is required'),
@@ -33,28 +34,50 @@ export async function POST(req: NextRequest) {
     // hospitalId is a Better Auth additionalField not reflected in the inferred
     // session type, so narrow through unknown.
     const su = session.user as unknown as { id: string; hospitalId: string }
+    if (typeof su.hospitalId !== 'string' || !su.hospitalId) {
+      return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    }
 
-    // Upsert device token - update if same token exists, create if new
-    await prisma.pushDevice.upsert({
-      where: {
-        token: token,
-      },
-      update: {
-        platform,
-        deviceName: deviceName || null,
-        userId: su.id,
-        hospitalId: su.hospitalId,
-        isActive: true,
-        updatedAt: new Date(),
-      },
-      create: {
-        token,
-        platform,
-        deviceName: deviceName || null,
-        userId: su.id,
-        hospitalId: su.hospitalId,
-        isActive: true,
-      },
+    // Push tokens are globally unique, so check whether this token already
+    // exists before writing. A token registered by another clinic must never
+    // be reassigned (cross-tenant device takeover).
+    const existing = await runWithSystemContext({ reason: 'capability-lookup' }, () =>
+      prisma.pushDevice.findUnique({
+        where: { token },
+        select: { id: true, hospitalId: true },
+      })
+    )
+    if (existing && existing.hospitalId !== su.hospitalId) {
+      return NextResponse.json(
+        { error: await translateError('This device token is already registered') },
+        { status: 409 }
+      )
+    }
+
+    await runWithTenantContext(su.hospitalId, async () => {
+      if (existing) {
+        await prisma.pushDevice.update({
+          where: { id: existing.id },
+          data: {
+            platform,
+            deviceName: deviceName || null,
+            userId: su.id,
+            isActive: true,
+            updatedAt: new Date(),
+          },
+        })
+      } else {
+        await prisma.pushDevice.create({
+          data: {
+            token,
+            platform,
+            deviceName: deviceName || null,
+            userId: su.id,
+            hospitalId: su.hospitalId,
+            isActive: true,
+          },
+        })
+      }
     })
 
     return NextResponse.json({ success: true })
@@ -85,15 +108,22 @@ export async function DELETE(req: NextRequest) {
       )
     }
 
-    await prisma.pushDevice.updateMany({
-      where: {
-        token,
-        userId: session.user.id as string,
-      },
-      data: {
-        isActive: false,
-      },
-    })
+    const su = session.user as unknown as { id: string; hospitalId?: string }
+    if (typeof su.hospitalId !== 'string' || !su.hospitalId) {
+      return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    }
+
+    await runWithTenantContext(su.hospitalId, () =>
+      prisma.pushDevice.updateMany({
+        where: {
+          token,
+          userId: su.id,
+        },
+        data: {
+          isActive: false,
+        },
+      })
+    )
 
     return NextResponse.json({ success: true })
   } catch (error) {

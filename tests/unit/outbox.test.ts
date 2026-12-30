@@ -8,6 +8,7 @@ vi.mock('@/lib/queue', () => ({ enqueue: h.enqueue }))
 vi.mock('@/lib/prisma', () => {
   const log = () => ({ updateMany: vi.fn(), findMany: vi.fn(), update: vi.fn() })
   const mock = {
+    hospital: { findMany: vi.fn() },
     emailLog: log(),
     sMSLog: log(),
     patientCommunicationPreference: { findUnique: vi.fn() },
@@ -63,6 +64,7 @@ beforeEach(() => {
     model.findMany.mockResolvedValue([])
     model.update.mockResolvedValue({})
   }
+  db.hospital.findMany.mockResolvedValue([{ id: 'h1' }])
   db.patientCommunicationPreference.findUnique.mockResolvedValue(null)
   h.enqueue.mockResolvedValue({ queued: false })
 })
@@ -77,12 +79,16 @@ describe('drainOutbox', () => {
     const cutoff = new Date(NOON_IST.getTime() - 24 * 3600_000)
     for (const model of [db.emailLog, db.sMSLog]) {
       expect(model.updateMany).toHaveBeenCalledWith({
-        where: { status: 'PENDING', scheduledFor: { lt: cutoff } },
+        where: { hospitalId: 'h1', status: 'PENDING', scheduledFor: { lt: cutoff } },
         data: { status: 'CANCELLED', errorMessage: NOTE_EXPIRED },
       })
       expect(model.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: 'PENDING', scheduledFor: { gte: cutoff, lte: NOON_IST } },
+          where: {
+            hospitalId: 'h1',
+            status: 'PENDING',
+            scheduledFor: { gte: cutoff, lte: NOON_IST },
+          },
         })
       )
     }

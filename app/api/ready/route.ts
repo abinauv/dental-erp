@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 // Readiness probe. Answers a different question from /api/health: can this
 // instance actually serve useful traffic right now?
@@ -15,7 +16,8 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   try {
     // Cheapest possible round trip that proves the connection pool works.
-    await prisma.$queryRaw`SELECT 1`
+    // Raw SQL is only allowed in an explicit system context.
+    await runWithSystemContext({ reason: 'healthcheck' }, () => prisma.$queryRaw`SELECT 1`)
 
     return NextResponse.json(
       { status: 'ready', checks: { database: 'ok' } },

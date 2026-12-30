@@ -5,7 +5,13 @@ import { jwtVerify } from 'jose'
 import { auth } from './auth'
 import { prisma } from './prisma'
 import { translateError } from './i18n/api-messages'
-import { auditUserAgent, beginAuditActor } from './audit-context'
+import {
+  auditUserAgent,
+  beginAuditActor,
+  establishExecutionContext,
+  runWithSystemContext,
+  runWithTenantContext,
+} from './audit-context'
 import { clientAddress } from './trusted-proxies'
 
 // Someone whose password was set by an admin or an import must choose their
@@ -39,15 +45,28 @@ async function verifyMobileToken(): Promise<any | null> {
     // A JWT can't be revoked, so check on every request that the user and the
     // clinic are still active. Deactivating staff then cuts off mobile access
     // straight away instead of when the token expires.
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        isActive: true,
-        mustChangePassword: true,
-        hospital: { select: { isActive: true } },
-      },
-    })
-    if (!user?.isActive || !user.hospital?.isActive) return null
+    const user = await runWithSystemContext({ reason: 'mobile-token' }, () =>
+      prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          isActive: true,
+          mustChangePassword: true,
+          hospitalId: true,
+          hospital: { select: { isActive: true } },
+        },
+      })
+    )
+    if (
+      !user?.isActive ||
+      !user.hospital?.isActive ||
+      typeof user.hospitalId !== 'string' ||
+      !user.hospitalId
+    ) {
+      return null
+    }
+    // The clinic comes from the database row, never from the (possibly stale)
+    // JWT claim; a token issued before a clinic change must not reach another.
+    if (payload.hospitalId !== user.hospitalId) return null
     if (user.mustChangePassword) return PASSWORD_CHANGE_REQUIRED
 
     return {
@@ -56,7 +75,7 @@ async function verifyMobileToken(): Promise<any | null> {
       name: payload.name,
       role: payload.role,
       staffId: payload.staffId,
-      hospitalId: payload.hospitalId,
+      hospitalId: user.hospitalId,
       isHospitalAdmin: payload.isHospitalAdmin,
     }
   } catch {
@@ -76,8 +95,11 @@ export async function getAuthenticatedHospital() {
   actor.ipAddress = clientAddress(requestHeaders) ?? undefined
   actor.userAgent = auditUserAgent(requestHeaders.get('user-agent'))
 
-  // Try the Better Auth web session first (cookie).
-  const session = await auth.api.getSession({ headers: requestHeaders })
+  // Try the Better Auth web session first (cookie). Better Auth reads the
+  // global User/auth tables, so it runs in the explicit auth context.
+  const session = await runWithSystemContext({ reason: 'auth' }, () =>
+    auth.api.getSession({ headers: requestHeaders })
+  )
 
   if (session?.user) {
     const u = session.user as typeof session.user & {
@@ -86,6 +108,15 @@ export async function getAuthenticatedHospital() {
       hospitalId: string
       isHospitalAdmin: boolean
     }
+    if (typeof u.hospitalId !== 'string' || !u.hospitalId) {
+      return {
+        error: NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 }),
+        user: null,
+        hospitalId: null,
+      }
+    }
+    Object.assign(actor, { userId: u.id, hospitalId: u.hospitalId, source: 'web' })
+    establishExecutionContext({ kind: 'tenant', hospitalId: u.hospitalId })
     // Read from the database, not the session: the session cookie caches the
     // user for minutes, and this changes when they set their password.
     const flags = await prisma.user.findUnique({
@@ -95,7 +126,6 @@ export async function getAuthenticatedHospital() {
     if (flags?.mustChangePassword) {
       return { error: await passwordChangeRequired(), user: null, hospitalId: null }
     }
-    Object.assign(actor, { userId: u.id, hospitalId: u.hospitalId, source: 'web' })
     return {
       error: null,
       // Keep the exact shape the rest of the app and the mobile path produce.
@@ -123,6 +153,7 @@ export async function getAuthenticatedHospital() {
       hospitalId: mobileUser.hospitalId,
       source: 'mobile',
     })
+    establishExecutionContext({ kind: 'tenant', hospitalId: mobileUser.hospitalId })
     return {
       error: null,
       user: mobileUser,
@@ -244,9 +275,11 @@ export async function checkPatientLimit(
     return { allowed: true, current: 0, max: -1 }
   }
 
-  const currentPatients = await prisma.patient.count({
-    where: { hospitalId },
-  })
+  const currentPatients = await runWithTenantContext(hospitalId, () =>
+    prisma.patient.count({
+      where: { hospitalId },
+    })
+  )
 
   return {
     allowed: currentPatients < hospital.patientLimit,
@@ -272,9 +305,11 @@ export async function checkStaffLimit(
     return { allowed: true, current: 0, max: -1 }
   }
 
-  const currentStaff = await prisma.user.count({
-    where: { hospitalId, isActive: true },
-  })
+  const currentStaff = await runWithTenantContext(hospitalId, () =>
+    prisma.user.count({
+      where: { hospitalId, isActive: true },
+    })
+  )
 
   return {
     allowed: currentStaff < hospital.staffLimit,

@@ -100,6 +100,7 @@ describe('the API', () => {
     h.userFindUnique.mockResolvedValue({
       isActive: true,
       mustChangePassword: true,
+      hospitalId: 'h1',
       hospital: { isActive: true },
     })
     const res = await getAuthenticatedHospital()
@@ -115,6 +116,7 @@ describe('POST /api/auth/mobile-token', () => {
       password: '$2b$10$hash',
       isActive: true,
       mustChangePassword: true,
+      hospitalId: 'h1',
       hospital: { isActive: true, name: 'Clinic' },
       staff: null,
     })

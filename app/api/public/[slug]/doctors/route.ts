@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithCapabilityContext } from '@/lib/audit-context'
 
 /**
  * GET: Public endpoint — list active doctors for a hospital by slug.
@@ -26,20 +27,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       )
     }
 
-    const doctors = await prisma.staff.findMany({
-      where: {
-        hospitalId: hospital.id,
-        isActive: true,
-        user: { role: 'DOCTOR' },
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        specialization: true,
-      },
-      orderBy: { firstName: 'asc' },
-    })
+    const doctors = await runWithCapabilityContext(
+      { capability: 'public-booking', hospitalId: hospital.id },
+      () =>
+        prisma.staff.findMany({
+          where: {
+            hospitalId: hospital.id,
+            isActive: true,
+            user: { role: 'DOCTOR' },
+          },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            specialization: true,
+          },
+          orderBy: { firstName: 'asc' },
+        })
+    )
 
     return NextResponse.json({ doctors, hospitalName: hospital.name })
   } catch (err: unknown) {

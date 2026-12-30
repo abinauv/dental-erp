@@ -25,6 +25,7 @@ const { communicationTriggersService } =
 describe('CommunicationTriggersService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    ;(prisma.hospital.findMany as any).mockResolvedValue([{ id: 'h1' }])
   })
 
   describe('sendAppointmentReminders24Hours', () => {
@@ -315,7 +316,7 @@ describe('CommunicationTriggersService', () => {
       ;(prisma.patient.findMany as any).mockResolvedValue([])
       ;(prisma.invoice.findMany as any).mockResolvedValue([])
       ;(prisma.labOrder.findMany as any).mockResolvedValue([])
-      ;(prisma.hospital.findMany as any).mockResolvedValue([])
+      ;(prisma.hospital.findMany as any).mockResolvedValue([{ id: 'h1' }])
 
       await communicationTriggersService.runAllTriggers()
       // Verify each sub-function's query was called

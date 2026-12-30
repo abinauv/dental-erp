@@ -1,8 +1,7 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb'
 import { PrismaClient } from './generated/prisma/client'
 import { mariadbPoolConfig } from './database-url'
-import { withAuditLog } from './audit-log'
-import { tenantScopeExtension } from './tenant-scope'
+import { composeTenantClient } from './prisma-client'
 
 type Adapter = NonNullable<ConstructorParameters<typeof PrismaClient>[0]['adapter']>
 
@@ -24,25 +23,27 @@ function createAdapter(): Adapter {
 }
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+  basePrisma?: PrismaClient
+  prisma?: PrismaClient
 }
+
+// One base client and one final client per process, in production too: Next.js
+// bundles this module into several server chunks (route handlers, pages,
+// proxy.ts), and each copy would otherwise open its own pool of connections.
+const baseClient =
+  globalForPrisma.basePrisma ??
+  new PrismaClient({
+    adapter: createAdapter(),
+    log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+  })
+globalForPrisma.basePrisma = baseClient
 
 // Every write to a clinic table goes into the audit log (lib/audit-log.ts).
 // The tenant-scope extension is applied first so it sees the request's actor
-// and adds `hospitalId` filters before the audit log reads a record.
-const baseClient = new PrismaClient({
-  adapter: createAdapter(),
-  log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-})
-const tenantScopedClient = baseClient.$extends(tenantScopeExtension()) as typeof baseClient
+// and adds `hospitalId` filters before the audit log reads a record. Relation
+// ownership checks use the unscoped base client for validation reads only.
+export const prisma: PrismaClient = globalForPrisma.prisma ?? composeTenantClient(baseClient)
 
-export const prisma =
-  globalForPrisma.prisma ??
-  withAuditLog(tenantScopedClient)
-
-// One client per process, in production too: Next.js bundles this module into
-// several server chunks (route handlers, pages, proxy.ts), and each copy would
-// otherwise open its own pool of connection_limit connections.
 globalForPrisma.prisma = prisma
 
 export default prisma

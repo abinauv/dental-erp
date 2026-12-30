@@ -1,6 +1,7 @@
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from './prisma'
 import { logger } from './logger'
+import { runWithSystemContext, runWithTenantContext } from './audit-context'
 
 // Better Auth's email/password sign-in verifies the hash stored on the user's
 // `credential` BaAccount row, while the mobile token route and the app's own
@@ -64,10 +65,25 @@ export async function mirrorCredentialPassword(account: {
   if (account.providerId !== CREDENTIAL_PROVIDER_ID) return
   if (typeof account.userId !== 'string' || typeof account.password !== 'string') return
   try {
-    await prisma.user.update({
-      where: { id: account.userId },
-      data: { password: account.password, mustChangePassword: false },
-    })
+    const row = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+      prisma.user.findUnique({
+        where: { id: account.userId },
+        select: { hospitalId: true },
+      })
+    )
+    if (!row?.hospitalId) {
+      logger.error(
+        { userId: account.userId },
+        'Cannot mirror credential password: user clinic unknown'
+      )
+      return
+    }
+    await runWithTenantContext(row.hospitalId, () =>
+      prisma.user.update({
+        where: { id: account.userId },
+        data: { password: account.password, mustChangePassword: false },
+      })
+    )
   } catch (err) {
     logger.error(
       { err, userId: account.userId },

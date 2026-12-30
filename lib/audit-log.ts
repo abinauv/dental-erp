@@ -3,6 +3,8 @@ import { Prisma, type PrismaClient } from './generated/prisma/client'
 import {
   auditUserAgent,
   currentAuditActor,
+  runWithSystemContext,
+  runWithTransactionClient,
   type AuditActor,
   type AuditSource,
 } from './audit-context'
@@ -99,6 +101,7 @@ export const COUNT_KEY = '$count'
 const WRITES = new Set([
   'create',
   'createMany',
+  'createManyAndReturn',
   'update',
   'updateMany',
   'upsert',
@@ -409,9 +412,13 @@ export function auditEntries(input: ChangeInput): AuditEntry[] {
       const row = { ...data, ...result }
       return done([entry('CREATE', row, { from: null, to: snapshot(model, row) })])
     }
-    case 'createMany': {
+    case 'createMany':
+    case 'createManyAndReturn': {
       const rows = (Array.isArray(args.data) ? args.data : [args.data]).map(dataValues)
-      const count = (input.result as { count?: number } | null)?.count ?? rows.length
+      const count =
+        operation === 'createManyAndReturn' && Array.isArray(input.result)
+          ? input.result.length
+          : ((input.result as { count?: number } | null)?.count ?? rows.length)
       if (count === 0) return []
       if (rows.length > BULK_LIMIT) return bulk('CREATE', count, {})
       return done(rows.map((row) => entry('CREATE', row, { from: null, to: snapshot(model, row) })))
@@ -525,7 +532,9 @@ async function readBefore(
 async function write(base: PrismaClient, entries: AuditEntry[]): Promise<void> {
   if (entries.length === 0) return
   try {
-    await base.auditLog.createMany({ data: entries })
+    await runWithSystemContext({ reason: 'audit-write' }, () =>
+      base.auditLog.createMany({ data: entries })
+    )
   } catch (err) {
     logger.error({ err, count: entries.length }, 'Audit log: could not save entries')
   }
@@ -595,7 +604,9 @@ export function withAuditLog(base: PrismaClient): PrismaClient {
     const scope: TransactionScope = { pending: [] }
     return transaction((tx: unknown) => {
       scope.tx = tx
-      return transactions.run(scope, () => (arg as (tx: unknown) => unknown)(tx))
+      return runWithTransactionClient(tx, () =>
+        transactions.run(scope, () => (arg as (tx: unknown) => unknown)(tx))
+      )
     }, options).then(
       async (result) => {
         scope.closed = true
@@ -641,19 +652,21 @@ export async function recordSignIn(
   signIn: SignIn
 ): Promise<void> {
   try {
-    await client.auditLog.create({
-      data: {
-        hospitalId: signIn.hospitalId,
-        userId: signIn.userId,
-        action: 'LOGIN',
-        entityType: signIn.entityType,
-        entityId: signIn.entityId,
-        entityLabel: signIn.label ? clip(signIn.label) : null,
-        source: signIn.source,
-        ipAddress: signIn.ipAddress || null,
-        userAgent: auditUserAgent(signIn.userAgent) ?? null,
-      },
-    })
+    await runWithSystemContext({ reason: 'audit-write' }, () =>
+      client.auditLog.create({
+        data: {
+          hospitalId: signIn.hospitalId,
+          userId: signIn.userId,
+          action: 'LOGIN',
+          entityType: signIn.entityType,
+          entityId: signIn.entityId,
+          entityLabel: signIn.label ? clip(signIn.label) : null,
+          source: signIn.source,
+          ipAddress: signIn.ipAddress || null,
+          userAgent: auditUserAgent(signIn.userAgent) ?? null,
+        },
+      })
+    )
   } catch (err) {
     logger.error({ err }, 'Audit log: could not record a sign-in')
   }

@@ -8,6 +8,7 @@ import { sendVerificationEmail } from '@/lib/email-helpers'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithSystemContext, runWithTenantContext } from '@/lib/audit-context'
 
 const signupSchema = z.object({
   hospitalName: z.string().min(2, 'Hospital name must be at least 2 characters'),
@@ -31,10 +32,12 @@ export async function POST(request: Request) {
 
     const { hospitalName, adminName, email, phone, password } = validated.data
 
-    // Check if email already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    })
+    // Check if email already exists (User is globally unique by email).
+    const existingUser = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+      prisma.user.findUnique({
+        where: { email },
+      })
+    )
 
     if (existingUser) {
       return NextResponse.json(
@@ -73,42 +76,48 @@ export async function POST(request: Request) {
         },
       })
 
-      // Create the admin user
-      const user = await tx.user.create({
-        data: {
-          email,
-          name: adminName,
-          password: hashedPassword,
-          phone,
-          role: Role.ADMIN,
-          isActive: true,
-          isHospitalAdmin: true,
-          hospitalId: hospital.id,
-          staff: {
-            create: {
-              employeeId: 'EMP001',
-              firstName: adminName.split(' ')[0],
-              lastName: adminName.split(' ').slice(1).join(' ') || '',
-              email,
-              phone,
-              hospitalId: hospital.id,
+      // The new clinic now exists, so its tenant rows run in an explicit
+      // tenant context pinned to that new hospital id.
+      return await runWithTenantContext(hospital.id, async () => {
+        // Create the admin user
+        const user = await tx.user.create({
+          data: {
+            email,
+            name: adminName,
+            password: hashedPassword,
+            phone,
+            role: Role.ADMIN,
+            isActive: true,
+            isHospitalAdmin: true,
+            hospitalId: hospital.id,
+            staff: {
+              create: {
+                employeeId: 'EMP001',
+                firstName: adminName.split(' ')[0],
+                lastName: adminName.split(' ').slice(1).join(' ') || '',
+                email,
+                phone,
+                hospitalId: hospital.id,
+              },
             },
           },
-        },
-      })
-      await syncCredentialAccount(tx, user.id, hashedPassword)
+        })
+        await syncCredentialAccount(tx, user.id, hashedPassword)
 
-      return { hospital, user }
+        return { hospital, user }
+      })
     })
 
     // Send verification email (non-blocking — logs error if SMTP not configured)
-    const emailSent = await sendVerificationEmail({
-      hospitalId: result.hospital.id,
-      to: email,
-      userName: adminName,
-      hospitalName,
-      token: verificationToken,
-    })
+    const emailSent = await runWithTenantContext(result.hospital.id, () =>
+      sendVerificationEmail({
+        hospitalId: result.hospital.id,
+        to: email,
+        userName: adminName,
+        hospitalName,
+        token: verificationToken,
+      })
+    )
 
     return NextResponse.json({
       success: true,

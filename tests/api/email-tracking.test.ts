@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     emailLog: {
+      findFirst: vi.fn(),
       updateMany: vi.fn(),
     },
   },
@@ -19,6 +20,10 @@ function createParams(id: string) {
 describe('Email Tracking Pixel — GET /api/track/email/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.emailLog.findFirst).mockResolvedValue({
+      id: 'email-row-1',
+      hospitalId: 'h1',
+    } as any)
     vi.mocked(prisma.emailLog.updateMany).mockResolvedValue({ count: 1 })
   })
 
@@ -57,8 +62,12 @@ describe('Email Tracking Pixel — GET /api/track/email/[id]', () => {
     // Allow microtask to run (background update)
     await new Promise((resolve) => setTimeout(resolve, 10))
 
+    expect(prisma.emailLog.findFirst).toHaveBeenCalledWith({
+      where: { trackingId: 'track-abc' },
+      select: { id: true, hospitalId: true },
+    })
     expect(prisma.emailLog.updateMany).toHaveBeenCalledWith({
-      where: { trackingId: 'track-abc', openedAt: null },
+      where: { id: 'email-row-1', openedAt: null },
       data: { openedAt: expect.any(Date) },
     })
   })
@@ -111,6 +120,10 @@ describe('Email Tracking Pixel — GET /api/track/email/[id]', () => {
 
   it('should handle different tracking IDs', async () => {
     const ids = ['id-1', 'id-2', 'id-3']
+    vi.mocked(prisma.emailLog.findFirst).mockImplementation(async ({ where }: any) => ({
+      id: `row-${where.trackingId}`,
+      hospitalId: 'h1',
+    }))
 
     for (const id of ids) {
       const req = new Request(`http://localhost/api/track/email/${id}`)
@@ -121,5 +134,16 @@ describe('Email Tracking Pixel — GET /api/track/email/[id]', () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     expect(prisma.emailLog.updateMany).toHaveBeenCalledTimes(3)
+  })
+
+  it('should not update a row when the tracking id resolves to no clinic', async () => {
+    vi.mocked(prisma.emailLog.findFirst).mockResolvedValue(null)
+
+    const req = new Request('http://localhost/api/track/email/no-such-id')
+    const res = await GET(req, createParams('no-such-id'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    expect(res.status).toBe(200)
+    expect(prisma.emailLog.updateMany).not.toHaveBeenCalled()
   })
 })

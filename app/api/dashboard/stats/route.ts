@@ -5,6 +5,7 @@ import { startOfDay, endOfDay, startOfMonth, endOfMonth, subDays, subMonths } fr
 import { logger } from '@/lib/logger'
 import { ceilToUTCDay } from '@/lib/date-column'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 // Helper function to convert BigInt to Number in query results
 function convertBigIntToNumber(obj: any): any {
@@ -44,137 +45,138 @@ export async function GET(req: NextRequest) {
     // Fetch all statistics in parallel with error handling
     let results
     try {
-      results = await Promise.all([
-        // Total patients
-        prisma.patient.count({
-          where: { isActive: true, hospitalId },
-        }),
+      results = await runWithSystemContext({ reason: 'reporting', hospitalId }, () =>
+        Promise.all([
+          // Total patients
+          prisma.patient.count({
+            where: { isActive: true, hospitalId },
+          }),
 
-        // New patients this month
-        prisma.patient.count({
-          where: {
-            isActive: true,
-            hospitalId,
-            createdAt: {
-              gte: monthStart,
-              lte: monthEnd,
+          // New patients this month
+          prisma.patient.count({
+            where: {
+              isActive: true,
+              hospitalId,
+              createdAt: {
+                gte: monthStart,
+                lte: monthEnd,
+              },
             },
-          },
-        }),
+          }),
 
-        // Today's appointments
-        prisma.appointment.count({
-          where: {
-            hospitalId,
-            scheduledDate: {
-              gte: todayStart,
-              lte: todayEnd,
+          // Today's appointments
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              scheduledDate: {
+                gte: todayStart,
+                lte: todayEnd,
+              },
             },
-          },
-        }),
+          }),
 
-        // This month's appointments
-        prisma.appointment.count({
-          where: {
-            hospitalId,
-            scheduledDate: {
-              gte: monthStart,
-              lte: monthEnd,
+          // This month's appointments
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              scheduledDate: {
+                gte: monthStart,
+                lte: monthEnd,
+              },
             },
-          },
-        }),
+          }),
 
-        // Upcoming appointments: still booked, from tomorrow on. (Kept for API
-        // callers; the dashboard's "pending" is pendingAppointmentsToday.)
-        prisma.appointment.count({
-          where: {
-            hospitalId,
-            status: { in: ['SCHEDULED', 'CONFIRMED'] },
-            scheduledDate: {
-              gte: ceilToUTCDay(now),
+          // Upcoming appointments: still booked, from tomorrow on. (Kept for API
+          // callers; the dashboard's "pending" is pendingAppointmentsToday.)
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              status: { in: ['SCHEDULED', 'CONFIRMED'] },
+              scheduledDate: {
+                gte: ceilToUTCDay(now),
+              },
             },
-          },
-        }),
+          }),
 
-        // Completed appointments today
-        prisma.appointment.count({
-          where: {
-            hospitalId,
-            status: 'COMPLETED',
-            scheduledDate: {
-              gte: todayStart,
-              lte: todayEnd,
+          // Completed appointments today
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              status: 'COMPLETED',
+              scheduledDate: {
+                gte: todayStart,
+                lte: todayEnd,
+              },
             },
-          },
-        }),
+          }),
 
-        // Today's appointments not seen yet: booked, checked in or in the chair.
-        // With the completed count, this is the subtitle under today's total.
-        prisma.appointment.count({
-          where: {
-            hospitalId,
-            status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'] },
-            scheduledDate: {
-              gte: todayStart,
-              lte: todayEnd,
+          // Today's appointments not seen yet: booked, checked in or in the chair.
+          // With the completed count, this is the subtitle under today's total.
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'] },
+              scheduledDate: {
+                gte: todayStart,
+                lte: todayEnd,
+              },
             },
-          },
-        }),
+          }),
 
-        // This month's revenue
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            createdAt: {
-              gte: monthStart,
-              lte: monthEnd,
+          // This month's revenue
+          prisma.payment.aggregate({
+            where: {
+              hospitalId,
+              createdAt: {
+                gte: monthStart,
+                lte: monthEnd,
+              },
+              status: 'COMPLETED',
             },
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
-
-        // Today's revenue
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            createdAt: {
-              gte: todayStart,
-              lte: todayEnd,
+            _sum: {
+              amount: true,
             },
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
+          }),
 
-        // Pending payments
-        prisma.invoice.aggregate({
-          where: {
-            hospitalId,
-            status: { in: ['PENDING', 'PARTIALLY_PAID'] },
-          },
-          _sum: {
-            totalAmount: true,
-          },
-        }),
+          // Today's revenue
+          prisma.payment.aggregate({
+            where: {
+              hospitalId,
+              createdAt: {
+                gte: todayStart,
+                lte: todayEnd,
+              },
+              status: 'COMPLETED',
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
 
-        // Total revenue (all time)
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
+          // Pending payments
+          prisma.invoice.aggregate({
+            where: {
+              hospitalId,
+              status: { in: ['PENDING', 'PARTIALLY_PAID'] },
+            },
+            _sum: {
+              totalAmount: true,
+            },
+          }),
 
-        // Last 7 days revenue (daily breakdown)
-        prisma.$queryRaw`
+          // Total revenue (all time)
+          prisma.payment.aggregate({
+            where: {
+              hospitalId,
+              status: 'COMPLETED',
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
+
+          // Last 7 days revenue (daily breakdown)
+          prisma.$queryRaw`
         SELECT
           DATE(createdAt) as date,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
@@ -186,8 +188,8 @@ export async function GET(req: NextRequest) {
         ORDER BY date ASC
       `,
 
-        // Last 6 months revenue (monthly breakdown)
-        prisma.$queryRaw`
+          // Last 6 months revenue (monthly breakdown)
+          prisma.$queryRaw`
         SELECT
           DATE_FORMAT(createdAt, '%Y-%m') as month,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
@@ -199,23 +201,23 @@ export async function GET(req: NextRequest) {
         ORDER BY month ASC
       `,
 
-        // Appointments by status
-        prisma.appointment.groupBy({
-          by: ['status'],
-          _count: {
-            status: true,
-          },
-          where: {
-            hospitalId,
-            scheduledDate: {
-              gte: monthStart,
-              lte: monthEnd,
+          // Appointments by status
+          prisma.appointment.groupBy({
+            by: ['status'],
+            _count: {
+              status: true,
             },
-          },
-        }),
+            where: {
+              hospitalId,
+              scheduledDate: {
+                gte: monthStart,
+                lte: monthEnd,
+              },
+            },
+          }),
 
-        // Top 5 procedures this month
-        prisma.$queryRaw`
+          // Top 5 procedures this month
+          prisma.$queryRaw`
         SELECT
           p.name,
           CAST(COUNT(*) AS UNSIGNED) as count,
@@ -230,35 +232,35 @@ export async function GET(req: NextRequest) {
         LIMIT 5
       `,
 
-        // Recent appointments (next 5)
-        prisma.appointment.findMany({
-          where: {
-            hospitalId,
-            scheduledDate: {
-              gte: ceilToUTCDay(now),
+          // Recent appointments (next 5)
+          prisma.appointment.findMany({
+            where: {
+              hospitalId,
+              scheduledDate: {
+                gte: ceilToUTCDay(now),
+              },
+              status: { in: ['SCHEDULED', 'CONFIRMED'] },
             },
-            status: { in: ['SCHEDULED', 'CONFIRMED'] },
-          },
-          include: {
-            patient: {
-              select: {
-                firstName: true,
-                lastName: true,
+            include: {
+              patient: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+              doctor: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                },
               },
             },
-            doctor: {
-              select: {
-                firstName: true,
-                lastName: true,
-              },
-            },
-          },
-          orderBy: [{ scheduledDate: 'asc' }, { scheduledTime: 'asc' }],
-          take: 5,
-        }),
+            orderBy: [{ scheduledDate: 'asc' }, { scheduledTime: 'asc' }],
+            take: 5,
+          }),
 
-        // Low stock items (using raw query to compare fields)
-        prisma.$queryRaw`
+          // Low stock items (using raw query to compare fields)
+          prisma.$queryRaw`
         SELECT
           id,
           name,
@@ -273,7 +275,8 @@ export async function GET(req: NextRequest) {
         ORDER BY (minimumStock - currentStock) DESC
         LIMIT 10
       `,
-      ])
+        ])
+      )
     } catch (queryError: any) {
       logger.error(
         { message: queryError.message, stack: queryError.stack, code: queryError.code },
@@ -313,40 +316,44 @@ export async function GET(req: NextRequest) {
     const prevMonthStart = subMonths(monthStart, 1)
     const prevMonthEnd = subDays(monthStart, 1)
 
-    const [prevMonthRevenue, prevMonthPatients, prevMonthAppointments] = await Promise.all([
-      prisma.payment.aggregate({
-        where: {
-          hospitalId,
-          createdAt: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-          status: 'COMPLETED',
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-      prisma.patient.count({
-        where: {
-          isActive: true,
-          hospitalId,
-          createdAt: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-        },
-      }),
-      prisma.appointment.count({
-        where: {
-          hospitalId,
-          scheduledDate: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-        },
-      }),
-    ])
+    const [prevMonthRevenue, prevMonthPatients, prevMonthAppointments] = await runWithSystemContext(
+      { reason: 'reporting', hospitalId },
+      () =>
+        Promise.all([
+          prisma.payment.aggregate({
+            where: {
+              hospitalId,
+              createdAt: {
+                gte: prevMonthStart,
+                lte: prevMonthEnd,
+              },
+              status: 'COMPLETED',
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
+          prisma.patient.count({
+            where: {
+              isActive: true,
+              hospitalId,
+              createdAt: {
+                gte: prevMonthStart,
+                lte: prevMonthEnd,
+              },
+            },
+          }),
+          prisma.appointment.count({
+            where: {
+              hospitalId,
+              scheduledDate: {
+                gte: prevMonthStart,
+                lte: prevMonthEnd,
+              },
+            },
+          }),
+        ])
+    )
 
     const revenueGrowth = prevMonthRevenue._sum.amount
       ? ((Number(thisMonthRevenue._sum.amount || 0) - Number(prevMonthRevenue._sum.amount)) /

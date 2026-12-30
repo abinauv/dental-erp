@@ -6,6 +6,7 @@ import enIN from '@/messages/en-IN.json'
 import enUS from '@/messages/en-US.json'
 import deDE from '@/messages/de-DE.json'
 import { PayPage } from './pay-page'
+import { runWithCapabilityContext, runWithSystemContext } from '@/lib/audit-context'
 
 // Static catalogues for the public pay page. It resolves its own locale from
 // the clinic + `?lang=` (anonymous visitor, no account to store a preference
@@ -27,43 +28,57 @@ export default async function PublicPayPage({
   const { token } = await params
   const { lang } = await searchParams
 
-  // Look up the payment link
-  const link = await prisma.paymentLink.findUnique({
-    where: { token },
-    include: {
-      invoice: {
-        select: {
-          id: true,
-          invoiceNo: true,
-          totalAmount: true,
-          paidAmount: true,
-          balanceAmount: true,
-          status: true,
-          patient: {
+  // Resolve the clinic for the secret token, then load the link pinned to it.
+  const linkRef = await runWithSystemContext({ reason: 'capability-lookup' }, () =>
+    prisma.paymentLink.findUnique({
+      where: { token },
+      select: { id: true, hospitalId: true },
+    })
+  )
+  if (!linkRef) {
+    notFound()
+  }
+
+  const link = await runWithCapabilityContext(
+    { capability: 'payment-link', hospitalId: linkRef.hospitalId },
+    () =>
+      prisma.paymentLink.findUnique({
+        where: { token },
+        include: {
+          invoice: {
             select: {
-              firstName: true,
-              lastName: true,
+              id: true,
+              invoiceNo: true,
+              totalAmount: true,
+              paidAmount: true,
+              balanceAmount: true,
+              status: true,
+              patient: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                  phone: true,
+                  email: true,
+                },
+              },
+            },
+          },
+          hospital: {
+            select: {
+              name: true,
+              logo: true,
               phone: true,
               email: true,
+              address: true,
+              city: true,
+              state: true,
+              locale: true,
+              currency: true,
             },
           },
         },
-      },
-      hospital: {
-        select: {
-          name: true,
-          logo: true,
-          phone: true,
-          email: true,
-          address: true,
-          city: true,
-          state: true,
-          locale: true,
-          currency: true,
-        },
-      },
-    },
-  })
+      })
+  )
 
   if (!link) {
     notFound()

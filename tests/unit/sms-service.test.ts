@@ -56,37 +56,37 @@ describe('SMSService - Phone Validation', () => {
     const { smsService } = smsServiceModule
 
     // Set up minimal mocks - the send should fail at validation before DB calls
-    await expect(smsService.sendSMS({ phone: '12345', message: 'test' })).rejects.toThrow(
-      'Invalid phone number'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '12345', message: 'test' })
+    ).rejects.toThrow('Invalid phone number')
   })
 
   it('rejects phone starting with 0-5', async () => {
     const { smsService } = smsServiceModule
 
-    await expect(smsService.sendSMS({ phone: '0123456789', message: 'test' })).rejects.toThrow(
-      'Invalid phone number'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '0123456789', message: 'test' })
+    ).rejects.toThrow('Invalid phone number')
 
-    await expect(smsService.sendSMS({ phone: '5123456789', message: 'test' })).rejects.toThrow(
-      'Invalid phone number'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '5123456789', message: 'test' })
+    ).rejects.toThrow('Invalid phone number')
   })
 
   it('rejects phone with fewer than 10 digits', async () => {
     const { smsService } = smsServiceModule
 
-    await expect(smsService.sendSMS({ phone: '98765', message: 'test' })).rejects.toThrow(
-      'Invalid phone number'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '98765', message: 'test' })
+    ).rejects.toThrow('Invalid phone number')
   })
 
   it('rejects phone with more than 10 digits', async () => {
     const { smsService } = smsServiceModule
 
-    await expect(smsService.sendSMS({ phone: '98765432100', message: 'test' })).rejects.toThrow(
-      'Invalid phone number'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '98765432100', message: 'test' })
+    ).rejects.toThrow('Invalid phone number')
   })
 })
 
@@ -105,6 +105,7 @@ describe('SMSService - Communication Preferences', () => {
 
     await expect(
       smsService.sendSMS({
+        hospitalId: 'hosp-1',
         phone: '9876543210',
         message: 'test',
         patientId: 'patient-1',
@@ -122,6 +123,7 @@ describe('SMSService - Communication Preferences', () => {
 
     await expect(
       smsService.sendSMS({
+        hospitalId: 'hosp-1',
         phone: '9876543210',
         message: 'test',
         patientId: 'patient-1',
@@ -168,9 +170,9 @@ describe('SMSService - Time Restrictions', () => {
     vi.setSystemTime(mockDate)
 
     // No patient preferences to check
-    await expect(smsService.sendSMS({ phone: '9876543210', message: 'test' })).rejects.toThrow(
-      'outside 9 AM - 9 PM'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '9876543210', message: 'test' })
+    ).rejects.toThrow('outside 9 AM - 9 PM')
 
     vi.useRealTimers()
   })
@@ -188,9 +190,9 @@ describe('SMSService - Time Restrictions', () => {
     vi.mocked(prisma.setting.findMany).mockResolvedValue([])
 
     // Should get past phone validation and time check, fail at initialize
-    await expect(smsService.sendSMS({ phone: '9876543210', message: 'test' })).rejects.toThrow(
-      'SMS gateway not configured'
-    )
+    await expect(
+      smsService.sendSMS({ hospitalId: 'hosp-1', phone: '9876543210', message: 'test' })
+    ).rejects.toThrow('SMS gateway not configured')
 
     vi.useRealTimers()
   })
@@ -270,6 +272,7 @@ describe('SMSService - SMS Logging', () => {
     vi.mocked(prisma.sMSLog.create).mockResolvedValue({ id: 'sms-1' } as any)
 
     const result = await smsService.sendSMS({
+      hospitalId: 'hosp-1',
       phone: '9876543210',
       message: 'Scheduled',
       scheduledFor: futureDate,

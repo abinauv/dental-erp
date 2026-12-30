@@ -63,6 +63,7 @@ describe('syncCredentialAccount', () => {
 
 describe('mirrorCredentialPassword (Better Auth account hook)', () => {
   it('copies a credential hash onto User.password and clears a required change', async () => {
+    ;(prisma.user.findUnique as any).mockResolvedValue({ hospitalId: 'h1' })
     ;(prisma.user.update as any).mockResolvedValue({})
 
     await mirrorCredentialPassword({
@@ -90,6 +91,7 @@ describe('mirrorCredentialPassword (Better Auth account hook)', () => {
   })
 
   it('logs instead of throwing when the mirror write fails', async () => {
+    ;(prisma.user.findUnique as any).mockResolvedValue({ hospitalId: 'h1' })
     ;(prisma.user.update as any).mockRejectedValue(new Error('db down'))
 
     await expect(

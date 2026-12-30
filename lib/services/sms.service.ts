@@ -3,6 +3,7 @@
 
 import prisma from '@/lib/prisma'
 import { enqueue } from '@/lib/queue'
+import { assertHospitalContextMatches } from '@/lib/audit-context'
 
 export interface SMSConfig {
   gateway: 'MSG91' | 'TEXTLOCAL' | 'FAST2SMS' | 'TWILIO'
@@ -68,6 +69,7 @@ class SMSService {
   }
 
   async sendSMS(payload: SMSPayload): Promise<string> {
+    assertHospitalContextMatches(payload.hospitalId)
     // Validate phone number (Indian format)
     if (!this.isValidIndianPhoneNumber(payload.phone)) {
       throw new Error('Invalid phone number format')
@@ -148,6 +150,7 @@ class SMSService {
   // worker); it throws on failure so BullMQ retries and the inline path
   // surfaces the error.
   async dispatchLog(smsLogId: string, payload: SMSPayload): Promise<void> {
+    assertHospitalContextMatches(payload.hospitalId)
     let gateway: string | undefined
     try {
       const config = await this.loadConfig(payload.hospitalId)

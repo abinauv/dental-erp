@@ -5,6 +5,7 @@ import type { GatewayCredentials } from '@/lib/payment-gateways'
 import { settlePayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 const SUPPORTED_PROVIDERS = new Set(['razorpay', 'phonepe', 'paytm'])
 
@@ -104,11 +105,14 @@ export async function POST(
 
     // Find the payment reserved for this order at order-creation time. It carries
     // the hospital and invoice the order maps to — without it there is no reliable
-    // way to resolve either from the gateway's order id alone.
-    const existingPayment = await prisma.payment.findFirst({
-      where: { gatewayOrderId },
-      select: { hospitalId: true, id: true, status: true, invoiceId: true, amount: true },
-    })
+    // way to resolve either from the gateway's order id alone. This read-only
+    // lookup happens before the clinic is known.
+    const existingPayment = await runWithSystemContext({ reason: 'payment-webhook-lookup' }, () =>
+      prisma.payment.findFirst({
+        where: { gatewayOrderId },
+        select: { hospitalId: true, id: true, status: true, invoiceId: true, amount: true },
+      })
+    )
 
     if (!existingPayment) {
       // Return the same response as a bad signature so callers cannot probe
@@ -118,58 +122,65 @@ export async function POST(
     }
 
     // The tenant's signing secret is per-hospital, so the order lookup above is
-    // required to locate it. Signature verification happens next, before any
-    // status short-circuit or settlement.
-    const gatewayResult = await getGateway(existingPayment.hospitalId)
-    if (!gatewayResult) {
-      logger.error({ err: gatewayOrderId }, 'Webhook: gateway config missing or disabled')
-      return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
-    }
+    // required to locate it. Everything after this is pinned to that hospital.
+    return await runWithSystemContext(
+      { reason: 'payment-webhook', hospitalId: existingPayment.hospitalId },
+      async () => {
+        const gatewayResult = await getGateway(existingPayment.hospitalId)
+        if (!gatewayResult) {
+          logger.error({ err: gatewayOrderId }, 'Webhook: gateway config missing or disabled')
+          return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
+        }
 
-    const { gateway, credentials } = gatewayResult
+        const { gateway, credentials } = gatewayResult
 
-    if (credentials.provider && credentials.provider.toLowerCase() !== provider) {
-      logger.error(
-        { provider, configuredProvider: credentials.provider, gatewayOrderId },
-        'Webhook: provider does not match configured gateway'
-      )
-      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
-    }
+        if (credentials.provider && credentials.provider.toLowerCase() !== provider) {
+          logger.error(
+            { provider, configuredProvider: credentials.provider, gatewayOrderId },
+            'Webhook: provider does not match configured gateway'
+          )
+          return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
+        }
 
-    const secret = resolveWebhookSecret(provider, credentials)
-    if (!secret) {
-      logger.error({ gatewayOrderId, provider }, 'Webhook: no signing secret configured')
-      return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
-    }
+        const secret = resolveWebhookSecret(provider, credentials)
+        if (!secret) {
+          logger.error({ gatewayOrderId, provider }, 'Webhook: no signing secret configured')
+          return NextResponse.json({ status: 'webhook_not_configured' }, { status: 503 })
+        }
 
-    const verified = gateway.verifyWebhook(rawBody, signature, secret)
-    if (!verified) {
-      logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')
-      return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
-    }
+        const verified = gateway.verifyWebhook(rawBody, signature, secret)
+        if (!verified) {
+          logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')
+          return NextResponse.json({ status: 'invalid_signature' }, { status: 401 })
+        }
 
-    if (existingPayment.status === 'COMPLETED') {
-      return NextResponse.json({ status: 'already_processed' })
-    }
+        if (existingPayment.status === 'COMPLETED') {
+          return NextResponse.json({ status: 'already_processed' })
+        }
 
-    if (!succeeded) {
-      logger.info({ gatewayOrderId, provider }, 'Webhook: not a successful payment, not settling')
-      return NextResponse.json({ status: 'ignored' })
-    }
+        if (!succeeded) {
+          logger.info(
+            { gatewayOrderId, provider },
+            'Webhook: not a successful payment, not settling'
+          )
+          return NextResponse.json({ status: 'ignored' })
+        }
 
-    // Settle the reserved payment and apply it to the invoice. Idempotent with the
-    // client-side verify flow — whichever runs first wins; the other is a no-op.
-    await settlePayment({
-      hospitalId: existingPayment.hospitalId,
-      invoiceId: existingPayment.invoiceId,
-      gatewayOrderId,
-      provider,
-      amount: Number(existingPayment.amount),
-      gatewayStatus: 'captured',
-      notes: `Online payment via ${provider} (webhook)`,
-    })
+        // Settle the reserved payment and apply it to the invoice. Idempotent with the
+        // client-side verify flow — whichever runs first wins; the other is a no-op.
+        await settlePayment({
+          hospitalId: existingPayment.hospitalId,
+          invoiceId: existingPayment.invoiceId,
+          gatewayOrderId,
+          provider,
+          amount: Number(existingPayment.amount),
+          gatewayStatus: 'captured',
+          notes: `Online payment via ${provider} (webhook)`,
+        })
 
-    return NextResponse.json({ status: 'ok' })
+        return NextResponse.json({ status: 'ok' })
+      }
+    )
   } catch (err) {
     logger.error({ err }, 'Webhook processing error:')
     // Transient server errors get a 5xx so the gateway retries delivery.

@@ -29,11 +29,12 @@ describe('Push Device Registration API', () => {
     mockAuthFn.mockResolvedValue({
       user: { id: 'user-1', hospitalId: 'hospital-1' },
     })
+    ;(prisma.pushDevice.findUnique as any).mockResolvedValue(null)
   })
 
   describe('POST /api/notifications/register-device', () => {
     it('registers a new device token', async () => {
-      ;(prisma.pushDevice.upsert as any).mockResolvedValue({})
+      ;(prisma.pushDevice.create as any).mockResolvedValue({})
 
       const res = await mod.POST(
         makePostRequest({
@@ -45,13 +46,53 @@ describe('Push Device Registration API', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expect(body.success).toBe(true)
-      expect(prisma.pushDevice.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { token: 'fcm-token-abc123' },
-          update: expect.objectContaining({ platform: 'web', isActive: true }),
-          create: expect.objectContaining({ token: 'fcm-token-abc123', platform: 'web' }),
-        })
+      expect(prisma.pushDevice.findUnique).toHaveBeenCalledWith({
+        where: { token: 'fcm-token-abc123' },
+        select: { id: true, hospitalId: true },
+      })
+      expect(prisma.pushDevice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          token: 'fcm-token-abc123',
+          platform: 'web',
+          hospitalId: 'hospital-1',
+          userId: 'user-1',
+          isActive: true,
+        }),
+      })
+    })
+
+    it('refreshes a token already owned by this clinic', async () => {
+      ;(prisma.pushDevice.findUnique as any).mockResolvedValue({
+        id: 'pd1',
+        hospitalId: 'hospital-1',
+      })
+      ;(prisma.pushDevice.update as any).mockResolvedValue({})
+
+      const res = await mod.POST(
+        makePostRequest({ token: 'fcm-token-same', platform: 'android', deviceName: 'Pixel' })
       )
+      expect(res.status).toBe(200)
+      expect(prisma.pushDevice.update).toHaveBeenCalledWith({
+        where: { id: 'pd1' },
+        data: expect.objectContaining({
+          platform: 'android',
+          userId: 'user-1',
+          isActive: true,
+        }),
+      })
+      expect(prisma.pushDevice.create).not.toHaveBeenCalled()
+    })
+
+    it('refuses to take over a token registered by another clinic', async () => {
+      ;(prisma.pushDevice.findUnique as any).mockResolvedValue({
+        id: 'pd-other',
+        hospitalId: 'hospital-2',
+      })
+
+      const res = await mod.POST(makePostRequest({ token: 'fcm-token-abc123', platform: 'web' }))
+      expect(res.status).toBe(409)
+      expect(prisma.pushDevice.update).not.toHaveBeenCalled()
+      expect(prisma.pushDevice.create).not.toHaveBeenCalled()
     })
 
     it('returns 401 when not authenticated', async () => {

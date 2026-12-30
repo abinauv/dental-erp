@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { getPasswordPolicy } from '@/lib/password-policy.server'
 import { userIdForResetToken } from '@/lib/auth-passwords'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithSystemContext, runWithTenantContext } from '@/lib/audit-context'
 
 /**
  * GET /api/password-policy
@@ -30,21 +31,27 @@ export async function GET(req: NextRequest) {
       )
     }
   } else {
-    const session = await auth.api.getSession({ headers: req.headers })
+    const session = await runWithSystemContext({ reason: 'auth' }, () =>
+      auth.api.getSession({ headers: req.headers })
+    )
     if (!session?.user)
       return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     userId = session.user.id
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { hospitalId: true, mustChangePassword: true },
-  })
+  const user = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+    prisma.user.findUnique({
+      where: { id: userId! },
+      select: { hospitalId: true, mustChangePassword: true },
+    })
+  )
   if (!user)
     return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
 
   return NextResponse.json({
-    passwordPolicy: await getPasswordPolicy(user.hospitalId),
+    passwordPolicy: await runWithTenantContext(user.hospitalId, () =>
+      getPasswordPolicy(user.hospitalId)
+    ),
     ...(!resetToken && { mustChangePassword: user.mustChangePassword }),
   })
 }

@@ -11,6 +11,7 @@ import {
   getPasswordPolicy,
 } from '@/lib/password-policy.server'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithCapabilityContext, runWithSystemContext } from '@/lib/audit-context'
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1, 'Token is required'),
@@ -34,15 +35,18 @@ export async function POST(request: Request) {
 
     const { token, password, phone } = validated.data
 
-    // Find the invite
-    const invite = await prisma.staffInvite.findUnique({
-      where: { token },
-      include: {
-        hospital: {
-          select: { id: true, name: true, isActive: true },
+    // Resolve the invite by its secret token, then pin the rest of the
+    // workflow to the clinic the invite belongs to.
+    const invite = await runWithSystemContext({ reason: 'capability-lookup' }, () =>
+      prisma.staffInvite.findUnique({
+        where: { token },
+        include: {
+          hospital: {
+            select: { id: true, name: true, isActive: true },
+          },
         },
-      },
-    })
+      })
+    )
 
     if (!invite) {
       return NextResponse.json(
@@ -59,10 +63,14 @@ export async function POST(request: Request) {
     }
 
     if (new Date() > invite.expiresAt) {
-      await prisma.staffInvite.update({
-        where: { id: invite.id },
-        data: { status: StaffInviteStatus.EXPIRED },
-      })
+      await runWithCapabilityContext(
+        { capability: 'staff-invite', hospitalId: invite.hospitalId },
+        () =>
+          prisma.staffInvite.update({
+            where: { id: invite.id },
+            data: { status: StaffInviteStatus.EXPIRED },
+          })
+      )
       return NextResponse.json(
         { error: await translateError('This invite has expired. Please ask for a new invite.') },
         { status: 400 }
@@ -76,10 +84,12 @@ export async function POST(request: Request) {
       )
     }
 
-    // Check if email already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: invite.email },
-    })
+    // Check if email already exists (User is globally unique by email).
+    const existingUser = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+      prisma.user.findUnique({
+        where: { email: invite.email },
+      })
+    )
 
     if (existingUser) {
       return NextResponse.json(
@@ -90,7 +100,10 @@ export async function POST(request: Request) {
 
     // The clinic's password rules (Settings → Security).
     try {
-      await assertPasswordAllowed(invite.hospitalId, password)
+      await runWithCapabilityContext(
+        { capability: 'staff-invite', hospitalId: invite.hospitalId },
+        () => assertPasswordAllowed(invite.hospitalId, password)
+      )
     } catch (err) {
       if (err instanceof PasswordPolicyError) {
         return NextResponse.json(
@@ -104,47 +117,51 @@ export async function POST(request: Request) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    // Generate employee ID
-    const staffCount = await prisma.staff.count({
-      where: { hospitalId: invite.hospitalId },
-    })
-    const employeeId = `EMP${String(staffCount + 1).padStart(3, '0')}`
+    await runWithCapabilityContext(
+      { capability: 'staff-invite', hospitalId: invite.hospitalId },
+      async () => {
+        const staffCount = await prisma.staff.count({
+          where: { hospitalId: invite.hospitalId },
+        })
+        const nextEmployeeId = `EMP${String(staffCount + 1).padStart(3, '0')}`
 
-    // Create user and staff in a transaction
-    await prisma.$transaction(async (tx) => {
-      // Create the user
-      const user = await tx.user.create({
-        data: {
-          email: invite.email,
-          name: invite.name ?? invite.email.split('@')[0],
-          password: hashedPassword,
-          phone,
-          role: invite.role as Role,
-          isActive: true,
-          isHospitalAdmin: false,
-          hospitalId: invite.hospitalId,
-          staff: {
-            create: {
-              employeeId,
-              firstName: (invite.name ?? invite.email.split('@')[0]).split(' ')[0],
-              lastName: (invite.name ?? '').split(' ').slice(1).join(' ') || '',
+        // Create user and staff in a transaction
+        await prisma.$transaction(async (tx) => {
+          // Create the user
+          const user = await tx.user.create({
+            data: {
               email: invite.email,
+              name: invite.name ?? invite.email.split('@')[0],
+              password: hashedPassword,
               phone,
+              role: invite.role as Role,
+              isActive: true,
+              isHospitalAdmin: false,
               hospitalId: invite.hospitalId,
+              staff: {
+                create: {
+                  employeeId: nextEmployeeId,
+                  firstName: (invite.name ?? invite.email.split('@')[0]).split(' ')[0],
+                  lastName: (invite.name ?? '').split(' ').slice(1).join(' ') || '',
+                  email: invite.email,
+                  phone,
+                  hospitalId: invite.hospitalId,
+                },
+              },
             },
-          },
-        },
-      })
-      await syncCredentialAccount(tx, user.id, hashedPassword)
+          })
+          await syncCredentialAccount(tx, user.id, hashedPassword)
 
-      // Mark invite as accepted
-      await tx.staffInvite.update({
-        where: { id: invite.id },
-        data: { status: StaffInviteStatus.ACCEPTED },
-      })
+          // Mark invite as accepted
+          await tx.staffInvite.update({
+            where: { id: invite.id },
+            data: { status: StaffInviteStatus.ACCEPTED },
+          })
 
-      return user
-    })
+          return user
+        })
+      }
+    )
 
     return NextResponse.json({
       success: true,
@@ -173,14 +190,16 @@ export async function GET(request: Request) {
       )
     }
 
-    const invite = await prisma.staffInvite.findUnique({
-      where: { token },
-      include: {
-        hospital: {
-          select: { name: true, isActive: true },
+    const invite = await runWithSystemContext({ reason: 'capability-lookup' }, () =>
+      prisma.staffInvite.findUnique({
+        where: { token },
+        include: {
+          hospital: {
+            select: { name: true, isActive: true },
+          },
         },
-      },
-    })
+      })
+    )
 
     if (!invite) {
       return NextResponse.json(
@@ -213,6 +232,11 @@ export async function GET(request: Request) {
       )
     }
 
+    const passwordPolicy = await runWithCapabilityContext(
+      { capability: 'staff-invite', hospitalId: invite.hospitalId },
+      () => getPasswordPolicy(invite.hospitalId)
+    )
+
     return NextResponse.json({
       valid: true,
       invite: {
@@ -222,7 +246,7 @@ export async function GET(request: Request) {
         hospitalName: invite.hospital.name,
         expiresAt: invite.expiresAt,
       },
-      passwordPolicy: await getPasswordPolicy(invite.hospitalId),
+      passwordPolicy,
     })
   } catch (error) {
     logger.error({ err: error }, 'Validate invite error:')

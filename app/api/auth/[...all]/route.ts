@@ -1,6 +1,6 @@
 import { auth } from '@/lib/auth'
 import { toNextJsHandler } from 'better-auth/next-js'
-import { auditUserAgent, runAsAuditActor } from '@/lib/audit-context'
+import { auditUserAgent, runAsAuditActor, runWithSystemContext } from '@/lib/audit-context'
 import { clientAddress } from '@/lib/trusted-proxies'
 
 // Better Auth's catch-all handler. The sibling static route
@@ -18,7 +18,7 @@ function audited(handle: (request: Request) => Promise<Response>) {
         ipAddress: clientAddress(request.headers) ?? undefined,
         userAgent: auditUserAgent(request.headers.get('user-agent')),
       },
-      () => handle(request)
+      () => runWithSystemContext({ reason: 'auth' }, () => handle(request))
     )
 }
 

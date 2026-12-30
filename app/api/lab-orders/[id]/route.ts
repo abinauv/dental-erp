@@ -163,6 +163,25 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       )
     }
 
+    // Verify both connected parents belong to the actor's clinic before
+    // updating. The tenant-scope extension also enforces this at query time.
+    const [patient, vendor] = await Promise.all([
+      prisma.patient.findFirst({ where: { id: patientId, hospitalId }, select: { id: true } }),
+      prisma.labVendor.findFirst({ where: { id: labVendorId, hospitalId }, select: { id: true } }),
+    ])
+    if (!patient) {
+      return NextResponse.json(
+        { error: await translateError('Patient not found') },
+        { status: 404 }
+      )
+    }
+    if (!vendor) {
+      return NextResponse.json(
+        { error: await translateError('Lab vendor not found') },
+        { status: 404 }
+      )
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.labOrder.update({
         where: { id },

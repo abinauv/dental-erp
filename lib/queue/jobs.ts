@@ -1,5 +1,6 @@
 import type { EmailPayload } from '@/lib/services/email.service'
 import type { SMSPayload } from '@/lib/services/sms.service'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 // The single BullMQ queue name. One queue with several named jobs keeps the
 // Redis footprint small; the job name selects the handler below.
@@ -29,8 +30,24 @@ export async function getJobHandlers(): Promise<{
   ])
 
   return {
-    'send-email': ({ emailLogId, payload }) => emailService.dispatchLog(emailLogId, payload),
-    'send-sms': ({ smsLogId, payload }) => smsService.dispatchLog(smsLogId, payload),
+    'send-email': ({ emailLogId, payload }) => {
+      const hospitalId = payload?.hospitalId
+      if (typeof hospitalId !== 'string' || !hospitalId) {
+        throw new Error('send-email job requires payload.hospitalId')
+      }
+      return runWithSystemContext({ reason: 'queue-worker', hospitalId }, () =>
+        emailService.dispatchLog(emailLogId, payload)
+      )
+    },
+    'send-sms': ({ smsLogId, payload }) => {
+      const hospitalId = payload?.hospitalId
+      if (typeof hospitalId !== 'string' || !hospitalId) {
+        throw new Error('send-sms job requires payload.hospitalId')
+      }
+      return runWithSystemContext({ reason: 'queue-worker', hospitalId }, () =>
+        smsService.dispatchLog(smsLogId, payload)
+      )
+    },
     'run-communication-triggers': () => communicationTriggersService.runAllTriggers(),
   }
 }

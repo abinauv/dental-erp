@@ -438,6 +438,8 @@ describe('PUT /api/lab-orders/[id]', () => {
       id: 'lo1',
       status: LabOrderStatus.CREATED,
     } as any)
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1' } as any)
+    vi.mocked(prisma.labVendor.findFirst).mockResolvedValue({ id: 'v1' } as any)
     vi.mocked(prisma.labOrder.update).mockResolvedValue({ id: 'lo1' } as any)
     vi.mocked(prisma.labOrderHistory.create).mockResolvedValue({ id: 'h1' } as any)
 
@@ -460,12 +462,35 @@ describe('PUT /api/lab-orders/[id]', () => {
     })
   })
 
+  it('rejects a patient or vendor from another clinic', async () => {
+    mockAuth()
+    vi.mocked(prisma.labOrder.findFirst).mockResolvedValue({
+      id: 'lo1',
+      status: LabOrderStatus.CREATED,
+    } as any)
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.labVendor.findFirst).mockResolvedValue({ id: 'v1' } as any)
+
+    const res = await labOrderDetailPUT(
+      makeReq('/api/lab-orders/lo1', 'PUT', validBody),
+      makeParams('lo1')
+    )
+    expect(res.status).toBe(404)
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'p1', hospitalId: 'h1' },
+      select: { id: true },
+    })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
   it('skips the history row when the status is unchanged', async () => {
     mockAuth()
     vi.mocked(prisma.labOrder.findFirst).mockResolvedValue({
       id: 'lo1',
       status: LabOrderStatus.CREATED,
     } as any)
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1' } as any)
+    vi.mocked(prisma.labVendor.findFirst).mockResolvedValue({ id: 'v1' } as any)
     vi.mocked(prisma.labOrder.update).mockResolvedValue({ id: 'lo1' } as any)
 
     const res = await labOrderDetailPUT(

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSessionCookie } from 'better-auth/cookies'
 import { auth } from '@/lib/auth'
 import { buildContentSecurityPolicy } from '@/lib/content-security-policy'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 // Routes that require specific roles
 const roleRoutes: Record<string, string[]> = {
@@ -41,7 +42,9 @@ const publicRoutes = [
 // Better Auth's rate limiter throttled them as a single client.
 async function getSessionRole(req: NextRequest): Promise<string | null> {
   try {
-    const session = await auth.api.getSession({ headers: req.headers })
+    const session = await runWithSystemContext({ reason: 'auth' }, () =>
+      auth.api.getSession({ headers: req.headers })
+    )
     return (session?.user as { role?: string } | undefined)?.role ?? null
   } catch {
     return null

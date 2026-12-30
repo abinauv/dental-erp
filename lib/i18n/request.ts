@@ -3,6 +3,7 @@ import { getRequestConfig } from 'next-intl/server'
 import { getServerSession } from '@/lib/auth'
 import { getAuthenticatedPatient } from '@/lib/patient-auth'
 import { prisma } from '@/lib/prisma'
+import { runWithSystemContext } from '@/lib/audit-context'
 import { defaultLocale, getLocaleDefaults, resolveLocaleCascade, type Locale } from './config'
 
 /**
@@ -108,10 +109,12 @@ export async function getLocaleForApiRequest(): Promise<Locale> {
         algorithms: ['HS256'],
       })
       if (typeof payload.sub === 'string') {
-        const user = await prisma.user.findUnique({
-          where: { id: payload.sub },
-          select: { locale: true, hospital: { select: { locale: true } } },
-        })
+        const user = await runWithSystemContext({ reason: 'mobile-token' }, () =>
+          prisma.user.findUnique({
+            where: { id: payload.sub },
+            select: { locale: true, hospital: { select: { locale: true } } },
+          })
+        )
         if (user) return resolveLocaleCascade(user.locale, user.hospital?.locale)
       }
     }

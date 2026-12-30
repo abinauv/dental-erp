@@ -8,18 +8,23 @@ import { CREDENTIAL_PROVIDER_ID } from './auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from './password-policy.server'
 import { sendPasswordResetEmail } from './email-helpers'
 import { logger } from './logger'
+import { runWithSystemContext, runWithTenantContext } from './audit-context'
 
 /** Who a reset token belongs to, while it's still valid. */
 export async function userIdForResetToken(token: string): Promise<string | null> {
-  const row = await prisma.baVerification.findFirst({
-    where: { identifier: `reset-password:${token}`, expiresAt: { gt: new Date() } },
-    select: { value: true },
-  })
+  const row = await runWithSystemContext({ reason: 'auth' }, () =>
+    prisma.baVerification.findFirst({
+      where: { identifier: `reset-password:${token}`, expiresAt: { gt: new Date() } },
+      select: { value: true },
+    })
+  )
   return row?.value ?? null
 }
 
 async function hospitalOf(userId: string): Promise<string | null> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { hospitalId: true } })
+  const user = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+    prisma.user.findUnique({ where: { id: userId }, select: { hospitalId: true } })
+  )
   return user?.hospitalId ?? null
 }
 
@@ -49,7 +54,7 @@ export async function checkNewPassword(args: {
   const hospitalId = await hospitalOf(userId)
   if (!hospitalId) return
   try {
-    await assertPasswordAllowed(hospitalId, newPassword)
+    await runWithTenantContext(hospitalId, () => assertPasswordAllowed(hospitalId, newPassword))
   } catch (err) {
     if (err instanceof PasswordPolicyError) {
       throw new APIError('BAD_REQUEST', { message: err.message, code: err.code })
@@ -67,27 +72,31 @@ export async function sendResetLink(data: {
   url: string
   token: string
 }): Promise<void> {
-  const user = await prisma.user.findUnique({
-    where: { id: data.user.id },
-    select: {
-      isActive: true,
-      name: true,
-      email: true,
-      hospitalId: true,
-      hospital: { select: { isActive: true } },
-    },
-  })
+  const user = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+    prisma.user.findUnique({
+      where: { id: data.user.id },
+      select: {
+        isActive: true,
+        name: true,
+        email: true,
+        hospitalId: true,
+        hospital: { select: { isActive: true } },
+      },
+    })
+  )
   if (!user?.isActive || !user.hospital?.isActive) {
     logger.info({ userId: data.user.id }, '[auth] password reset not sent: account inactive')
     return
   }
-  await sendPasswordResetEmail({
-    hospitalId: user.hospitalId,
-    to: user.email,
-    userName: user.name,
-    url: data.url,
-    token: data.token,
-  })
+  await runWithTenantContext(user.hospitalId, () =>
+    sendPasswordResetEmail({
+      hospitalId: user.hospitalId,
+      to: user.email,
+      userName: user.name,
+      url: data.url,
+      token: data.token,
+    })
+  )
 }
 
 /**
@@ -97,13 +106,21 @@ export async function sendResetLink(data: {
  * person chose this password).
  */
 export async function afterPasswordReset({ user }: { user: { id: string } }): Promise<void> {
-  const account = await prisma.baAccount.findFirst({
-    where: { userId: user.id, providerId: CREDENTIAL_PROVIDER_ID },
-    select: { password: true },
-  })
+  const account = await runWithSystemContext({ reason: 'auth' }, () =>
+    prisma.baAccount.findFirst({
+      where: { userId: user.id, providerId: CREDENTIAL_PROVIDER_ID },
+      select: { password: true },
+    })
+  )
   if (!account?.password) return
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { password: account.password, mustChangePassword: false },
-  })
+  const row = await runWithSystemContext({ reason: 'user-lookup' }, () =>
+    prisma.user.findUnique({ where: { id: user.id }, select: { hospitalId: true } })
+  )
+  if (!row?.hospitalId) return
+  await runWithTenantContext(row.hospitalId, () =>
+    prisma.user.update({
+      where: { id: user.id },
+      data: { password: account.password, mustChangePassword: false },
+    })
+  )
 }

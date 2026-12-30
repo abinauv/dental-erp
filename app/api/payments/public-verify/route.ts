@@ -5,6 +5,7 @@ import { settlePayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
+import { runWithCapabilityContext, runWithSystemContext } from '@/lib/audit-context'
 
 /**
  * POST: Verify payment from public pay page (no auth — uses token).
@@ -40,90 +41,110 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Look up payment link
-    const link = await prisma.paymentLink.findUnique({
-      where: { token },
-      include: {
-        invoice: true,
-      },
-    })
+    // Resolve which clinic the secret link token belongs to first.
+    const linkRef = await runWithSystemContext({ reason: 'capability-lookup' }, () =>
+      prisma.paymentLink.findUnique({
+        where: { token },
+        select: { id: true, hospitalId: true },
+      })
+    )
 
-    if (!link) {
+    if (!linkRef) {
       return NextResponse.json(
         { error: await translateError('Invalid payment link') },
         { status: 404 }
       )
     }
 
-    if (link.usedAt) {
-      return NextResponse.json(
-        { error: await translateError('This payment link has already been used') },
-        { status: 400 }
-      )
-    }
-    if (new Date() > new Date(link.expiresAt)) {
-      return NextResponse.json(
-        { error: await translateError('This payment link has expired') },
-        { status: 400 }
-      )
-    }
+    return await runWithCapabilityContext(
+      { capability: 'payment-link', hospitalId: linkRef.hospitalId },
+      async () => {
+        // Look up payment link inside its clinic capability context.
+        const link = await prisma.paymentLink.findUnique({
+          where: { token },
+          include: {
+            invoice: true,
+          },
+        })
 
-    const hospitalId = link.hospitalId
+        if (!link) {
+          return NextResponse.json(
+            { error: await translateError('Invalid payment link') },
+            { status: 404 }
+          )
+        }
 
-    // Get gateway
-    const gatewayResult = await getGateway(hospitalId)
-    if (!gatewayResult) {
-      return NextResponse.json(
-        { error: await translateError('Payment gateway not configured') },
-        { status: 400 }
-      )
-    }
+        if (link.usedAt) {
+          return NextResponse.json(
+            { error: await translateError('This payment link has already been used') },
+            { status: 400 }
+          )
+        }
+        if (new Date() > new Date(link.expiresAt)) {
+          return NextResponse.json(
+            { error: await translateError('This payment link has expired') },
+            { status: 400 }
+          )
+        }
 
-    const { gateway } = gatewayResult
+        const hospitalId = link.hospitalId
 
-    // Verify with gateway
-    const result = await gateway.verifyPayment({
-      orderId,
-      paymentId,
-      signature: signature || '',
-      ...extra,
-    })
+        // Get gateway
+        const gatewayResult = await getGateway(hospitalId)
+        if (!gatewayResult) {
+          return NextResponse.json(
+            { error: await translateError('Payment gateway not configured') },
+            { status: 400 }
+          )
+        }
 
-    if (!result.verified) {
-      return NextResponse.json(
-        { error: await translateError('Payment verification failed') },
-        { status: 400 }
-      )
-    }
+        const { gateway } = gatewayResult
 
-    // Settle the (pre-reserved) payment and apply it to the invoice. Idempotent:
-    // if the webhook already settled this order, this is a no-op.
-    const settlement = await settlePayment({
-      hospitalId,
-      invoiceId: link.invoice.id,
-      gatewayOrderId: orderId,
-      provider: gatewayResult.credentials.provider,
-      amount: result.amount ?? Number(link.amount),
-      gatewayPaymentId: paymentId,
-      transactionId: result.transactionId,
-      gatewayStatus: result.status,
-      notes: `Online payment via payment link`,
-    })
+        // Verify with gateway
+        const result = await gateway.verifyPayment({
+          orderId,
+          paymentId,
+          signature: signature || '',
+          ...extra,
+        })
 
-    // Mark the link as used.
-    await prisma.paymentLink.update({
-      where: { id: link.id },
-      data: { usedAt: new Date() },
-    })
+        if (!result.verified) {
+          return NextResponse.json(
+            { error: await translateError('Payment verification failed') },
+            { status: 400 }
+          )
+        }
 
-    return NextResponse.json({
-      success: true,
-      payment: {
-        paymentNo: settlement.paymentNo,
-        amount: settlement.amount,
-        transactionId: result.transactionId,
-      },
-    })
+        // Settle the (pre-reserved) payment and apply it to the invoice.
+        // Idempotent: if the webhook already settled this order, this is a no-op.
+        const settlement = await settlePayment({
+          hospitalId,
+          invoiceId: link.invoice.id,
+          gatewayOrderId: orderId,
+          provider: gatewayResult.credentials.provider,
+          amount: result.amount ?? Number(link.amount),
+          gatewayPaymentId: paymentId,
+          transactionId: result.transactionId,
+          gatewayStatus: result.status,
+          notes: `Online payment via payment link`,
+        })
+
+        // Mark the link as used.
+        await prisma.paymentLink.update({
+          where: { id: link.id },
+          data: { usedAt: new Date() },
+        })
+
+        return NextResponse.json({
+          success: true,
+          payment: {
+            paymentNo: settlement.paymentNo,
+            amount: settlement.amount,
+            transactionId: result.transactionId,
+          },
+        })
+      }
+    )
   } catch (err: unknown) {
     logger.error({ err }, 'Public verify error:')
     const message = err instanceof Error ? err.message : 'Verification failed'

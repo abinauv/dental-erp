@@ -9,7 +9,7 @@ async function call(handler: any, params: any) {
 describe('tenant-scope extension', () => {
   it('adds hospitalId to where for clinic-owned models', async () => {
     const ext = tenantScopeExtension()
-    const handler = ext.query.$allOperations.$allOperations
+    const handler = ext.query.$allModels.$allOperations
     await runAsAuditActor({ hospitalId: 'h1' }, async () => {
       const seen: any[] = []
       const result = await call(handler, {
@@ -28,7 +28,7 @@ describe('tenant-scope extension', () => {
 
   it('skips platform-global models', async () => {
     const ext = tenantScopeExtension()
-    const handler = ext.query.$allOperations.$allOperations
+    const handler = ext.query.$allModels.$allOperations
     await runAsAuditActor({ hospitalId: 'h1' }, async () => {
       const result = await call(handler, {
         model: 'Hospital',
@@ -42,7 +42,7 @@ describe('tenant-scope extension', () => {
 
   it('adds hospitalId to create data', async () => {
     const ext = tenantScopeExtension()
-    const handler = ext.query.$allOperations.$allOperations
+    const handler = ext.query.$allModels.$allOperations
     await runAsAuditActor({ hospitalId: 'h1' }, async () => {
       const result = await call(handler, {
         model: 'Patient',
@@ -56,7 +56,7 @@ describe('tenant-scope extension', () => {
 
   it('forces the hospital relation to the current tenant on checked-style create', async () => {
     const ext = tenantScopeExtension()
-    const handler = ext.query.$allOperations.$allOperations
+    const handler = ext.query.$allModels.$allOperations
     await runAsAuditActor({ hospitalId: 'h1' }, async () => {
       const result = await call(handler, {
         model: 'Patient',
@@ -71,7 +71,7 @@ describe('tenant-scope extension', () => {
 
   it('does not add hospitalId to update data unless already present', async () => {
     const ext = tenantScopeExtension()
-    const handler = ext.query.$allOperations.$allOperations
+    const handler = ext.query.$allModels.$allOperations
     await runAsAuditActor({ hospitalId: 'h1' }, async () => {
       const result = await call(handler, {
         model: 'Patient',

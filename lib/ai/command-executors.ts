@@ -608,6 +608,7 @@ export async function execCreateInvoice(params: Record<string, string>, hospital
       status: 'PENDING',
       items: {
         create: unbilled.map((t) => ({
+          hospitalId,
           treatmentId: t.id,
           description: t.procedure.name,
           unitPrice: Number(t.cost),
@@ -1060,7 +1061,10 @@ export async function execCreatePrescription(params: Record<string, string>, hos
       doctorId: doctor.id,
       diagnosis: params.diagnosis || undefined,
       notes: params.notes || undefined,
-      medications: medications.length > 0 ? { create: medications.map((m) => ({ ...m, hospitalId })) } : undefined,
+      medications:
+        medications.length > 0
+          ? { create: medications.map((m) => ({ ...m, hospitalId })) }
+          : undefined,
     },
   })
 

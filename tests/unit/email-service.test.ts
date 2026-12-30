@@ -34,6 +34,7 @@ vi.mock('@/lib/prisma', () => {
 })
 
 import prisma from '@/lib/prisma'
+import { runWithTenantContext } from '@/lib/audit-context'
 
 let emailServiceModule: any
 
@@ -52,7 +53,12 @@ describe('EmailService - Email Validation', () => {
     const { emailService } = emailServiceModule
 
     await expect(
-      emailService.sendEmail({ to: 'not-an-email', subject: 'Test', body: 'Hi' })
+      emailService.sendEmail({
+        hospitalId: 'hosp-1',
+        to: 'not-an-email',
+        subject: 'Test',
+        body: 'Hi',
+      })
     ).rejects.toThrow('Invalid email address')
   })
 
@@ -60,7 +66,12 @@ describe('EmailService - Email Validation', () => {
     const { emailService } = emailServiceModule
 
     await expect(
-      emailService.sendEmail({ to: 'user@', subject: 'Test', body: 'Hi' })
+      emailService.sendEmail({
+        hospitalId: 'hosp-1',
+        to: 'user@',
+        subject: 'Test',
+        body: 'Hi',
+      })
     ).rejects.toThrow('Invalid email address')
   })
 
@@ -68,7 +79,12 @@ describe('EmailService - Email Validation', () => {
     const { emailService } = emailServiceModule
 
     await expect(
-      emailService.sendEmail({ to: 'user.example.com', subject: 'Test', body: 'Hi' })
+      emailService.sendEmail({
+        hospitalId: 'hosp-1',
+        to: 'user.example.com',
+        subject: 'Test',
+        body: 'Hi',
+      })
     ).rejects.toThrow('Invalid email address')
   })
 })
@@ -87,6 +103,7 @@ describe('EmailService - Communication Preferences', () => {
 
     await expect(
       emailService.sendEmail({
+        hospitalId: 'hosp-1',
         to: 'test@example.com',
         subject: 'Test',
         body: 'Hi',
@@ -133,6 +150,7 @@ describe('EmailService - Email Logging', () => {
     vi.mocked(prisma.emailLog.create).mockResolvedValue({ id: 'email-1' } as any)
 
     const result = await emailService.sendEmail({
+      hospitalId: 'hosp-1',
       to: 'test@example.com',
       subject: 'Scheduled',
       body: 'Hello',
@@ -158,6 +176,7 @@ describe('EmailService - Email Logging', () => {
 
     try {
       await emailService.sendEmail({
+        hospitalId: 'hosp-1',
         to: 'test@example.com',
         subject: 'Now',
         body: 'Hello',
@@ -274,7 +293,7 @@ describe('EmailService - generateEmailHTML', () => {
 
     vi.mocked(prisma.setting.findFirst).mockResolvedValue(null)
 
-    const html = await emailService.generateEmailHTML('<p>Hello World</p>')
+    const html = await emailService.generateEmailHTML('hosp-1', '<p>Hello World</p>')
 
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('<p>Hello World</p>')
@@ -289,9 +308,12 @@ describe('EmailService - generateEmailHTML', () => {
       value: '<p>Best regards, The Team</p>',
     } as any)
 
-    const html = await emailService.generateEmailHTML('<p>Content</p>')
+    const html = await emailService.generateEmailHTML('hosp-1', '<p>Content</p>')
 
     expect(html).toContain('Best regards, The Team')
+    expect(prisma.setting.findFirst).toHaveBeenCalledWith({
+      where: { hospitalId: 'hosp-1', key: 'email.signature' },
+    })
   })
 
   it('handles empty content', async () => {
@@ -299,10 +321,19 @@ describe('EmailService - generateEmailHTML', () => {
 
     vi.mocked(prisma.setting.findFirst).mockResolvedValue(null)
 
-    const html = await emailService.generateEmailHTML('')
+    const html = await emailService.generateEmailHTML('hosp-1', '')
 
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('class="content"')
+  })
+
+  it('rejects a signature lookup for a hospital different from the active context', async () => {
+    const { emailService } = emailServiceModule
+
+    await expect(async () =>
+      runWithTenantContext('h1', () => emailService.generateEmailHTML('hosp-2', 'x'))
+    ).rejects.toThrow(/different clinic/)
+    expect(prisma.setting.findFirst).not.toHaveBeenCalled()
   })
 })
 

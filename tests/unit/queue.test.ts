@@ -64,7 +64,7 @@ describe('queue — inline fallback (no REDIS_URL)', () => {
     h.emailDispatch.mockResolvedValue('ok')
     const { enqueue } = await import('@/lib/queue')
 
-    const payload = { to: 'a@b.com', subject: 's', body: 'b' }
+    const payload = { hospitalId: 'h1', to: 'a@b.com', subject: 's', body: 'b' }
     const res = await enqueue('send-email', { emailLogId: 'e1', payload })
 
     expect(res.queued).toBe(false)
@@ -77,7 +77,7 @@ describe('queue — inline fallback (no REDIS_URL)', () => {
     h.smsDispatch.mockResolvedValue(undefined)
     const { enqueue } = await import('@/lib/queue')
 
-    const payload = { phone: '9876543210', message: 'hi' }
+    const payload = { hospitalId: 'h1', phone: '9876543210', message: 'hi' }
     await enqueue('send-sms', { smsLogId: 's1', payload })
 
     expect(h.smsDispatch).toHaveBeenCalledWith('s1', payload)
@@ -99,7 +99,10 @@ describe('queue — inline fallback (no REDIS_URL)', () => {
     const { enqueue } = await import('@/lib/queue')
 
     await expect(
-      enqueue('send-sms', { smsLogId: 's1', payload: { phone: '9876543210', message: 'm' } })
+      enqueue('send-sms', {
+        smsLogId: 's1',
+        payload: { hospitalId: 'h1', phone: '9876543210', message: 'm' },
+      })
     ).rejects.toThrow('gateway down')
   })
 })
@@ -115,7 +118,7 @@ describe('queue — BullMQ path (REDIS_URL set)', () => {
     vi.stubEnv('REDIS_URL', 'redis://localhost:6379')
     const { enqueue } = await import('@/lib/queue')
 
-    const payload = { to: 'a@b.com', subject: 's', body: 'b' }
+    const payload = { hospitalId: 'h1', to: 'a@b.com', subject: 's', body: 'b' }
     const res = await enqueue(
       'send-email',
       { emailLogId: 'e1', payload },

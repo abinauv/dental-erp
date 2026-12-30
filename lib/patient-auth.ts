@@ -3,7 +3,12 @@ import { cookies, headers } from 'next/headers'
 import { SignJWT, jwtVerify } from 'jose'
 import { createHmac, randomInt, timingSafeEqual } from 'crypto'
 import { prisma } from './prisma'
-import { auditUserAgent, beginAuditActor } from './audit-context'
+import {
+  auditUserAgent,
+  beginAuditActor,
+  establishExecutionContext,
+  runWithTenantContext,
+} from './audit-context'
 import { clientAddress } from './trusted-proxies'
 
 const COOKIE_NAME = 'patient-portal-token'
@@ -102,25 +107,36 @@ export async function getAuthenticatedPatient(req?: NextRequest) {
   if (!token) return null
 
   const payload = await verifyPatientToken(token)
-  if (!payload) return null
+  if (
+    !payload ||
+    typeof payload.patientId !== 'string' ||
+    typeof payload.hospitalId !== 'string' ||
+    !payload.patientId ||
+    !payload.hospitalId
+  ) {
+    return null
+  }
 
-  // Verify patient still exists and is active
-  const patient = await prisma.patient.findFirst({
-    where: {
-      id: payload.patientId,
-      hospitalId: payload.hospitalId,
-      isActive: true,
-    },
-    select: {
-      id: true,
-      hospitalId: true,
-      patientId: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      email: true,
-    },
-  })
+  // Verify patient still exists and is active. The token is signed by us and
+  // pins the clinic, so this query runs in that explicit tenant context.
+  const patient = await runWithTenantContext(payload.hospitalId, () =>
+    prisma.patient.findFirst({
+      where: {
+        id: payload.patientId,
+        hospitalId: payload.hospitalId,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        hospitalId: true,
+        patientId: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        email: true,
+      },
+    })
+  )
 
   if (!patient) return null
 
@@ -131,6 +147,7 @@ export async function getAuthenticatedPatient(req?: NextRequest) {
     ipAddress: clientAddress(requestHeaders) ?? undefined,
     userAgent: auditUserAgent(requestHeaders.get('user-agent')),
   })
+  establishExecutionContext({ kind: 'tenant', hospitalId: patient.hospitalId })
   return patient
 }
 

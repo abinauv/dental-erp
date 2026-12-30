@@ -219,6 +219,7 @@ describe('GET /api/cron/briefing', () => {
 describe('GET /api/cron/reminders', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.hospital.findMany).mockResolvedValue([{ id: 'h1' }] as any)
   })
 
   it('returns 401 without auth header', async () => {

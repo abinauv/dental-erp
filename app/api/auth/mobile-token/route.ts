@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { recordSignIn } from '@/lib/audit-log'
 import { clientAddress } from '@/lib/trusted-proxies'
+import { runWithSystemContext } from '@/lib/audit-context'
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -47,13 +48,15 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: {
-        staff: true,
-        hospital: true,
-      },
-    })
+    const user = await runWithSystemContext({ reason: 'mobile-token' }, () =>
+      prisma.user.findUnique({
+        where: { email },
+        include: {
+          staff: true,
+          hospital: true,
+        },
+      })
+    )
 
     if (!user || !user.isActive) {
       return NextResponse.json(
@@ -62,7 +65,12 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    if (!user.hospital || !user.hospital.isActive) {
+    if (
+      typeof user.hospitalId !== 'string' ||
+      !user.hospitalId ||
+      !user.hospital ||
+      !user.hospital.isActive
+    ) {
       return NextResponse.json(
         { error: await translateError('Your clinic account is inactive') },
         { status: 401 }
