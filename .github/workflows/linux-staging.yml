@@ -1,0 +1,89 @@
+name: Linux/MySQL Staging Verification
+
+# Independent staging verification for the P0 tenant-architecture repair
+# branch: real Linux runtime (Node 24) plus a disposable MySQL 8.4 service.
+# Existing ci.yml covers lint/type-check/unit tests/build without MySQL; this
+# workflow adds the MySQL 8.4 service container and the explicit
+# `prisma validate` step.
+
+on:
+  push:
+    branches: [dentempire/tenant-p0-repair]
+  pull_request:
+    branches: [dentempire/tenant-p0-repair]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-mysql-staging:
+    name: Linux + MySQL 8.4 staging verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: dental_staging
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DATABASE_URL: 'mysql://test:test@localhost:3306/dental_staging'
+      NEXTAUTH_SECRET: 'ci-test-secret-at-least-32-chars-long'
+      NEXTAUTH_URL: 'http://localhost:3000'
+      CRON_SECRET: 'ci-cron-secret'
+      ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prisma validation
+        run: npx prisma validate
+
+      - name: Prisma client generation
+        run: npx prisma generate
+
+      - name: TypeScript checking
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npx eslint .
+
+      - name: Prettier check (changed files)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="HEAD^"
+          fi
+          FILES=$(git diff --name-only "$BASE"...)
+          if [ -z "$FILES" ]; then
+            echo "No changed files; skipping"
+            exit 0
+          fi
+          echo "Prettier-checking: $FILES"
+          npx prettier --check $FILES
+
+      - name: Full Vitest suite
+        run: npx vitest run
+
+      - name: Next.js production build
+        run: npm run build
