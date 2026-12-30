@@ -63,25 +63,27 @@ export async function mirrorCredentialPassword(account: {
   password?: unknown
 }): Promise<void> {
   if (account.providerId !== CREDENTIAL_PROVIDER_ID) return
-  if (typeof account.userId !== 'string' || typeof account.password !== 'string') return
+  const userId = account.userId
+  const password = account.password
+  if (typeof userId !== 'string' || typeof password !== 'string') return
   try {
     const row = await runWithSystemContext({ reason: 'user-lookup' }, () =>
       prisma.user.findUnique({
-        where: { id: account.userId },
+        where: { id: userId },
         select: { hospitalId: true },
       })
     )
     if (!row?.hospitalId) {
       logger.error(
-        { userId: account.userId },
+        { userId },
         'Cannot mirror credential password: user clinic unknown'
       )
       return
     }
     await runWithTenantContext(row.hospitalId, () =>
       prisma.user.update({
-        where: { id: account.userId },
-        data: { password: account.password, mustChangePassword: false },
+        where: { id: userId },
+        data: { password, mustChangePassword: false },
       })
     )
   } catch (err) {

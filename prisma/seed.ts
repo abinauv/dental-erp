@@ -676,6 +676,7 @@ async function main() {
           createdBy: admin.id,
           history: {
             create: {
+              hospitalId: hospital.id,
               statusFrom: null,
               statusTo: o.status,
               changedBy: admin.id,

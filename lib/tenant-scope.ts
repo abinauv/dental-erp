@@ -561,9 +561,7 @@ interface TenantReference {
   field: string
 }
 
-interface ReferenceClient {
-  [key: string]: unknown
-}
+type ReferenceClient = object
 
 export interface TenantScopeOptions {
   /**
@@ -784,7 +782,7 @@ async function validateReferences(
   for (const ref of refs) unique.set(`${ref.model}:${ref.id}`, ref)
 
   for (const ref of unique.values()) {
-    const delegate = validator[clientKey(ref.model)] as
+    const delegate = Reflect.get(validator, clientKey(ref.model)) as
       { findFirst?: (args: unknown) => Promise<unknown> } | undefined
     if (!delegate || typeof delegate.findFirst !== 'function') {
       throw new TenantScopeError(

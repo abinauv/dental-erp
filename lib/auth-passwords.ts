@@ -112,7 +112,8 @@ export async function afterPasswordReset({ user }: { user: { id: string } }): Pr
       select: { password: true },
     })
   )
-  if (!account?.password) return
+  const passwordHash = account?.password
+  if (typeof passwordHash !== 'string') return
   const row = await runWithSystemContext({ reason: 'user-lookup' }, () =>
     prisma.user.findUnique({ where: { id: user.id }, select: { hospitalId: true } })
   )
@@ -120,7 +121,7 @@ export async function afterPasswordReset({ user }: { user: { id: string } }): Pr
   await runWithTenantContext(row.hospitalId, () =>
     prisma.user.update({
       where: { id: user.id },
-      data: { password: account.password, mustChangePassword: false },
+      data: { password: passwordHash, mustChangePassword: false },
     })
   )
 }
