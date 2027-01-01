@@ -36,10 +36,11 @@ export interface EmailPayload {
   logBody?: string
 }
 
+// Always the content itself. nodemailer can also read an attachment from a file
+// path or a URL; the app never needs that, and the transport refuses it.
 export interface EmailAttachment {
   filename: string
-  path?: string
-  content?: Buffer | string
+  content: Buffer | string
   contentType?: string
 }
 
@@ -127,6 +128,9 @@ class EmailService {
       port: config.port,
       secure: config.secure,
       auth: config.auth.user ? { user: config.auth.user, pass: config.auth.pass } : undefined,
+      // A message is made only of what the app passes in.
+      disableFileAccess: true,
+      disableUrlAccess: true,
     })
 
     try {
@@ -257,20 +261,18 @@ class EmailService {
   // Attachment Buffers survive an in-process (inline) enqueue unchanged, but a
   // Buffer round-tripped through Redis/JSON comes back as
   // { type: 'Buffer', data: number[] }; rehydrate those so nodemailer gets a
-  // real Buffer either way.
+  // real Buffer either way. Only these three members are passed on.
   private normalizeAttachments(attachments?: EmailAttachment[]): EmailAttachment[] {
     if (!attachments) return []
-    return attachments.map((a) => {
-      const content = a.content as any
-      if (
-        content &&
-        typeof content === 'object' &&
-        content.type === 'Buffer' &&
-        Array.isArray(content.data)
-      ) {
-        return { ...a, content: Buffer.from(content.data) }
+    return attachments.map(({ filename, content, contentType }) => {
+      const data = content as any
+      if (data && typeof data === 'object' && data.type === 'Buffer' && Array.isArray(data.data)) {
+        return { filename, content: Buffer.from(data.data), contentType }
       }
-      return a
+      if (typeof content !== 'string' && !Buffer.isBuffer(content)) {
+        throw new Error('An attachment has no content')
+      }
+      return { filename, content, contentType }
     })
   }
 

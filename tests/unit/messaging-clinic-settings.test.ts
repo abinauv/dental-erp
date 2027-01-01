@@ -294,6 +294,68 @@ describe('email: a separate log body', () => {
   })
 })
 
+// What every connection is opened with, whoever's settings it uses.
+const connectionRules = { disableFileAccess: true, disableUrlAccess: true }
+
+describe('email: attachments', () => {
+  const dispatch = async (attachments: any[]) => {
+    settingsByClinic({ h1: emailSettings('h1', 'one') })
+    const { emailService } = await import('@/lib/services/email.service')
+    await emailService.dispatchLog('e1', {
+      hospitalId: 'h1',
+      to: 'p@example.com',
+      subject: 's',
+      body: 'b',
+      attachments,
+    })
+    return h.sendMail.mock.calls[0][0].attachments
+  }
+
+  it('opens the connection with file and web access off', async () => {
+    await dispatch([])
+    expect(h.createTransport).toHaveBeenCalledWith(expect.objectContaining(connectionRules))
+  })
+
+  it('passes on a name, the content and its type, and nothing else', async () => {
+    const pdf = Buffer.from('%PDF-1.7')
+    const sent = await dispatch([
+      {
+        filename: 'invoice.pdf',
+        content: pdf,
+        contentType: 'application/pdf',
+        path: 'x',
+        href: 'y',
+      },
+      { filename: 'note.txt', content: 'Hello' },
+    ])
+    expect(sent).toEqual([
+      { filename: 'invoice.pdf', content: pdf, contentType: 'application/pdf' },
+      { filename: 'note.txt', content: 'Hello', contentType: undefined },
+    ])
+    expect(sent[0]).not.toHaveProperty('path')
+    expect(sent[0]).not.toHaveProperty('href')
+  })
+
+  it('restores content that went through the queue as JSON', async () => {
+    const queued = JSON.parse(JSON.stringify({ filename: 'a.pdf', content: Buffer.from('abc') }))
+    const [attachment] = await dispatch([queued])
+    expect(Buffer.isBuffer(attachment.content)).toBe(true)
+    expect(attachment.content.toString()).toBe('abc')
+  })
+
+  it.each([
+    { filename: 'a.pdf' },
+    { filename: 'a.pdf', path: 'a.pdf' },
+    { filename: 'a', content: {} },
+  ])('sends nothing when an attachment has no content: %j', async (attachment) => {
+    await expect(dispatch([attachment])).rejects.toThrow('no content')
+    expect(h.sendMail).not.toHaveBeenCalled()
+    expect(prisma.emailLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) })
+    )
+  })
+})
+
 describe('email: the server’s SMTP_* settings as a fallback', () => {
   afterEach(() => vi.unstubAllEnvs())
 
@@ -320,6 +382,7 @@ describe('email: the server’s SMTP_* settings as a fallback', () => {
       port: 465,
       secure: true,
       auth: { user: 'relay@server.test', pass: 'pw' },
+      ...connectionRules,
     })
     expect(h.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ from: '"Smile Dental" <relay@server.test>' })
@@ -347,6 +410,7 @@ describe('email: the server’s SMTP_* settings as a fallback', () => {
       port: 1025,
       secure: false,
       auth: undefined,
+      ...connectionRules,
     })
     expect(h.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ from: '"DentalERP" <noreply@clinic.test>' })

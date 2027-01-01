@@ -394,6 +394,47 @@ describe('POST /api/communications/email', () => {
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
   })
+
+  describe('attachments', () => {
+    const attachment = { filename: 'a.txt', content: 'Hello', contentType: 'text/plain' }
+    const messages = {
+      'a written email': { to: 'patient@example.com', subject: 's', body: 'b' },
+      'an email from a template': { to: 'patient@example.com', templateId: 't1', variables: {} },
+    }
+
+    it.each(Object.entries(messages))('go with %s, ten at most', async (_what, message) => {
+      mockAuth()
+      const send = (attachments: any[]) =>
+        emailPOST(makeReq('/api/communications/email', 'POST', { ...message, attachments }))
+
+      expect((await send(Array(10).fill(attachment))).status).toBe(200)
+      vi.clearAllMocks()
+      mockAuth()
+      expect((await send(Array(11).fill(attachment))).ok).toBe(false)
+      expect(emailService.sendEmail).not.toHaveBeenCalled()
+      expect(emailService.sendWithTemplate).not.toHaveBeenCalled()
+    })
+
+    it.each(Object.entries(messages))(
+      'of %s are a name, a type and the content itself, and nothing else',
+      async (_what, message) => {
+        for (const wrong of [
+          { filename: 'a.txt' },
+          { ...attachment, path: 'a.txt' },
+          { ...attachment, href: 'https://example.com/a.txt' },
+          { ...attachment, content: { path: 'a.txt' } },
+        ]) {
+          mockAuth()
+          const res = await emailPOST(
+            makeReq('/api/communications/email', 'POST', { ...message, attachments: [wrong] })
+          )
+          expect(res.ok).toBe(false)
+        }
+        expect(emailService.sendEmail).not.toHaveBeenCalled()
+        expect(emailService.sendWithTemplate).not.toHaveBeenCalled()
+      }
+    )
+  })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
