@@ -115,6 +115,17 @@ describe('Patients API - GET /api/patients', () => {
     )
   })
 
+  // The invoice form works out the tax from it, as the invoice API does.
+  it('should return the state of each patient', async () => {
+    vi.mocked(prisma.patient.findMany).mockResolvedValue([])
+    vi.mocked(prisma.patient.count).mockResolvedValue(0)
+
+    await GET(new NextRequest('http://localhost:3000/api/patients'))
+
+    const { select } = vi.mocked(prisma.patient.findMany).mock.calls[0][0]
+    expect(select).toHaveProperty('state', true)
+  })
+
   it('should handle database errors gracefully', async () => {
     vi.mocked(prisma.patient.findMany).mockRejectedValue(new Error('Database error'))
 
