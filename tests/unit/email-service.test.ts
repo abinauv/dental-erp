@@ -274,7 +274,7 @@ describe('EmailService - generateEmailHTML', () => {
 
     vi.mocked(prisma.setting.findFirst).mockResolvedValue(null)
 
-    const html = await emailService.generateEmailHTML('<p>Hello World</p>')
+    const html = await emailService.generateEmailHTML('<p>Hello World</p>', 'h1')
 
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('<p>Hello World</p>')
@@ -289,9 +289,13 @@ describe('EmailService - generateEmailHTML', () => {
       value: '<p>Best regards, The Team</p>',
     } as any)
 
-    const html = await emailService.generateEmailHTML('<p>Content</p>')
+    const html = await emailService.generateEmailHTML('<p>Content</p>', 'h1')
 
     expect(html).toContain('Best regards, The Team')
+    // Every clinic has its own; another clinic's must not be picked up.
+    expect(prisma.setting.findFirst).toHaveBeenLastCalledWith({
+      where: { hospitalId: 'h1', key: 'email.signature' },
+    })
   })
 
   it('handles empty content', async () => {
@@ -299,7 +303,7 @@ describe('EmailService - generateEmailHTML', () => {
 
     vi.mocked(prisma.setting.findFirst).mockResolvedValue(null)
 
-    const html = await emailService.generateEmailHTML('')
+    const html = await emailService.generateEmailHTML('', 'h1')
 
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('class="content"')

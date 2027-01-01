@@ -146,10 +146,52 @@ describe('Surveys Detail & Responses API', () => {
     })
   })
 
+  // Answers hold what patients said, with their patient id and IP address.
+  describe('access to responses', () => {
+    const body = { answers: { q1: 'x' } }
+
+    it('needs a login, to read and to submit', async () => {
+      mockAuth.requireAuthAndRole.mockResolvedValue({
+        error: Response.json({ error: 'Unauthorized' }, { status: 401 }),
+        hospitalId: null,
+      })
+      expect((await responsesModule.GET(makeResponseRequest('GET'), ctx)).status).toBe(401)
+      expect((await responsesModule.POST(makeResponseRequest('POST', body), ctx)).status).toBe(401)
+      expect(prisma.surveyResponse.findMany).not.toHaveBeenCalled()
+      expect(prisma.surveyResponse.create).not.toHaveBeenCalled()
+    })
+
+    it("stops at the clinic's own surveys", async () => {
+      ;(prisma.survey.findFirst as any).mockResolvedValue(null)
+      expect((await responsesModule.GET(makeResponseRequest('GET'), ctx)).status).toBe(404)
+      expect((await responsesModule.POST(makeResponseRequest('POST', body), ctx)).status).toBe(404)
+      for (const [args] of (prisma.survey.findFirst as any).mock.calls) {
+        expect(args.where).toEqual({ id: 'survey-1', hospitalId: 'hospital-1' })
+      }
+      expect(prisma.surveyResponse.findMany).not.toHaveBeenCalled()
+      expect(prisma.surveyResponse.create).not.toHaveBeenCalled()
+    })
+
+    it("doesn't record an answer for another clinic's patient", async () => {
+      ;(prisma.survey.findFirst as any).mockResolvedValue({ id: 'survey-1', isActive: true })
+      ;(prisma.patient.findFirst as any).mockResolvedValue(null)
+      const res = await responsesModule.POST(
+        makeResponseRequest('POST', { ...body, patientId: 'p-other' }),
+        ctx
+      )
+      expect(res.status).toBe(404)
+      expect((prisma.patient.findFirst as any).mock.calls[0][0].where).toEqual({
+        id: 'p-other',
+        hospitalId: 'hospital-1',
+      })
+      expect(prisma.surveyResponse.create).not.toHaveBeenCalled()
+    })
+  })
+
   // ─── POST /api/communications/surveys/[id]/responses ──
   describe('POST /api/communications/surveys/[id]/responses', () => {
     it('submits response with positive sentiment (rating >= 4)', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue({
+      ;(prisma.survey.findFirst as any).mockResolvedValue({
         id: 'survey-1',
         isActive: true,
         validUntil: null,
@@ -178,7 +220,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('submits response with neutral sentiment (rating = 3)', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue({
+      ;(prisma.survey.findFirst as any).mockResolvedValue({
         id: 'survey-1',
         isActive: true,
         validUntil: null,
@@ -195,7 +237,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('submits response with negative sentiment (rating < 3)', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue({
+      ;(prisma.survey.findFirst as any).mockResolvedValue({
         id: 'survey-1',
         isActive: true,
         validUntil: null,
@@ -212,7 +254,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('returns 404 when survey not found', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue(null)
+      ;(prisma.survey.findFirst as any).mockResolvedValue(null)
 
       const res = await responsesModule.POST(
         makeResponseRequest('POST', { answers: { q1: 'test' } }),
@@ -222,7 +264,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('returns 400 for inactive survey', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue({
+      ;(prisma.survey.findFirst as any).mockResolvedValue({
         id: 'survey-1',
         isActive: false,
         validUntil: null,
@@ -238,7 +280,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('returns 400 for expired survey', async () => {
-      ;(prisma.survey.findUnique as any).mockResolvedValue({
+      ;(prisma.survey.findFirst as any).mockResolvedValue({
         id: 'survey-1',
         isActive: true,
         validUntil: new Date('2020-01-01'),
@@ -256,6 +298,10 @@ describe('Surveys Detail & Responses API', () => {
 
   // ─── GET /api/communications/surveys/[id]/responses ───
   describe('GET /api/communications/surveys/[id]/responses', () => {
+    beforeEach(() => {
+      ;(prisma.survey.findFirst as any).mockResolvedValue({ id: 'survey-1' })
+    })
+
     it('returns responses with statistics', async () => {
       ;(prisma.surveyResponse.findMany as any).mockResolvedValue([
         { id: 'r1', rating: 5, sentiment: 'positive', answers: JSON.stringify({ q1: 'Great' }) },

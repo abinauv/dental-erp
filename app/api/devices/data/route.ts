@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { verifyDeviceApiKey } from '@/lib/device-auth'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
 /**
  * POST /api/devices/data — Receive sensor data from a device
- * Also accepts device API key via Authorization header for machine-to-machine.
+ *
+ * The device sends its own key (`Authorization: Bearer derp_…`, issued on the
+ * Devices page). Signed-in admins and doctors can also record a reading.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -20,12 +23,30 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify device exists
-    const device = await prisma.device.findUnique({
-      where: { id: deviceId },
-    })
-    if (!device) {
-      return NextResponse.json({ error: await translateError('Device not found') }, { status: 404 })
+    const bearer = request.headers.get('authorization')?.match(/^Bearer (derp_.+)$/)?.[1]
+    if (bearer) {
+      const device = await prisma.device.findUnique({
+        where: { id: String(deviceId) },
+        select: { apiKeyHash: true },
+      })
+      // The same answer for an unknown device and a wrong key, so a caller
+      // can't find out which device ids exist.
+      if (!device || !verifyDeviceApiKey(bearer, device.apiKeyHash)) {
+        return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+      }
+    } else {
+      const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+      if (error) return error
+      const device = await prisma.device.findFirst({
+        where: { id: String(deviceId), hospitalId: hospitalId! },
+        select: { id: true },
+      })
+      if (!device) {
+        return NextResponse.json(
+          { error: await translateError('Device not found') },
+          { status: 404 }
+        )
+      }
     }
 
     // Record data log
