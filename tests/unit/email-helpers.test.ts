@@ -15,7 +15,7 @@ vi.mock('@/lib/services/email.service', () => ({
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
-import { sendInviteEmail, sendVerificationEmail } from '@/lib/email-helpers'
+import { sendInviteEmail, sendPasswordResetEmail, sendVerificationEmail } from '@/lib/email-helpers'
 
 // ═════════════════════════════════════════════════════════════════════════════
 // sendInviteEmail
@@ -145,6 +145,65 @@ describe('sendVerificationEmail', () => {
     expect(html).toContain('DentalERP')
     expect(html).toContain('Verify your email')
     expect(html).toContain('24 hours') // expiry note
+  })
+})
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Names people typed in are text, not markup
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('names are escaped in the emails', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const NAME = 'Ann <b>"Smith"</b> & Co'
+  const ESCAPED = 'Ann &lt;b&gt;&quot;Smith&quot;&lt;/b&gt; &amp; Co'
+
+  it.each([
+    [
+      'invitation',
+      3,
+      () =>
+        sendInviteEmail({
+          hospitalId: 'h1',
+          to: 'a@example.com',
+          inviteeName: NAME,
+          hospitalName: NAME,
+          role: 'DOCTOR',
+          inviterName: NAME,
+          token: 't1',
+        }),
+    ],
+    [
+      'verification',
+      2,
+      () =>
+        sendVerificationEmail({
+          hospitalId: 'h1',
+          to: 'a@example.com',
+          userName: NAME,
+          hospitalName: NAME,
+          token: 't1',
+        }),
+    ],
+    [
+      'password reset',
+      1,
+      () =>
+        sendPasswordResetEmail({
+          hospitalId: 'h1',
+          to: 'a@example.com',
+          userName: NAME,
+          url: 'https://clinic.example.com/reset-password/t1',
+          token: 't1',
+        }),
+    ],
+  ])('%s', async (_email, names, send) => {
+    mockSendEmail.mockResolvedValue(undefined)
+    await send()
+    const { body, logBody } = mockSendEmail.mock.calls[0][0]
+    expect(body).not.toContain('<b>')
+    expect(logBody).not.toContain('<b>')
+    expect(body.split(ESCAPED).length - 1).toBeGreaterThanOrEqual(names)
   })
 })
 

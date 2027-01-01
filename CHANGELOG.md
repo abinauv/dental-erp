@@ -35,6 +35,8 @@ before it are not itemized here; see the git history and the
   used**, so that one clinic's input can't slow the server down for the others.
   Shifts must be times of day and a leave request covers at most a year. Names
   filled into an email template are inserted as text, not as HTML.
+- **Names in invitation, verification and password-reset emails are plain text**,
+  whatever was typed into them.
 
 ### Upgrading
 

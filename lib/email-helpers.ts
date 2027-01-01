@@ -5,6 +5,7 @@
  */
 
 import { emailService } from '@/lib/services/email.service'
+import { escapeHtml } from '@/lib/html'
 import { logger } from '@/lib/logger'
 
 const APP_NAME = 'DentalERP'
@@ -74,9 +75,9 @@ export async function sendInviteEmail(params: {
 
   const html = wrapHTML(`
     <div class="logo">${APP_NAME}</div>
-    <h1>You're invited to join ${hospitalName}</h1>
-    <p>Hi ${inviteeName},</p>
-    <p><strong>${inviterName}</strong> has invited you to join <strong>${hospitalName}</strong> as a <strong>${roleLabel}</strong>.</p>
+    <h1>You're invited to join ${escapeHtml(hospitalName)}</h1>
+    <p>Hi ${escapeHtml(inviteeName)},</p>
+    <p><strong>${escapeHtml(inviterName)}</strong> has invited you to join <strong>${escapeHtml(hospitalName)}</strong> as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
     <p>Click the button below to accept the invitation and create your account:</p>
     <p style="text-align:center; margin: 28px 0;">
       <a href="${link}" class="btn">Accept Invitation</a>
@@ -119,8 +120,8 @@ export async function sendVerificationEmail(params: {
   const html = wrapHTML(`
     <div class="logo">${APP_NAME}</div>
     <h1>Verify your email address</h1>
-    <p>Hi ${userName},</p>
-    <p>Thank you for registering <strong>${hospitalName}</strong> on ${APP_NAME}. Please verify your email to activate your account:</p>
+    <p>Hi ${escapeHtml(userName)},</p>
+    <p>Thank you for registering <strong>${escapeHtml(hospitalName)}</strong> on ${APP_NAME}. Please verify your email to activate your account:</p>
     <p style="text-align:center; margin: 28px 0;">
       <a href="${link}" class="btn">Verify Email</a>
     </p>
@@ -161,7 +162,7 @@ export async function sendPasswordResetEmail(params: {
   const html = wrapHTML(`
     <div class="logo">${APP_NAME}</div>
     <h1>Reset your password</h1>
-    <p>Hi ${userName},</p>
+    <p>Hi ${escapeHtml(userName)},</p>
     <p>Someone asked to reset the password for your ${APP_NAME} account. If it was you, choose a new password here:</p>
     <p style="text-align:center; margin: 28px 0;">
       <a href="${url}" class="btn">Choose a New Password</a>
