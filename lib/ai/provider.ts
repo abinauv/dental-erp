@@ -113,13 +113,27 @@ async function forClinic(
   }
 }
 
+/**
+ * Claude refuses a conversation that doesn't start with the user. Many features
+ * send only instructions, and a long chat is cut to its last messages, which may
+ * start with an answer.
+ */
+export function startWithUser(messages: ChatMessage[]): ChatMessage[] {
+  const system = messages.filter((m) => m.role === 'system')
+  const turns = messages.filter((m) => m.role !== 'system')
+  const firstUser = turns.findIndex((m) => m.role === 'user')
+  return firstUser === -1
+    ? [...system, { role: 'user', content: 'Please do this now.' }]
+    : [...system, ...turns.slice(firstUser)]
+}
+
 /** Non-streaming chat completion through the active provider. */
 export async function complete(
   messages: ChatMessage[],
   config: Partial<ModelConfig> = {}
 ): Promise<CompletionResponse> {
   const call = await forClinic(currentAuditActor(), config)
-  const response = await (await getAIProvider()).complete(messages, call.config)
+  const response = await (await getAIProvider()).complete(startWithUser(messages), call.config)
   await call.record(response.usage, response.model)
   return response
 }
@@ -131,7 +145,7 @@ export async function streamResponse(
 ): Promise<Response> {
   const call = await forClinic(currentAuditActor(), config)
   return (await getAIProvider()).streamResponse(
-    messages,
+    startWithUser(messages),
     call.config,
     (usage, model) => void call.record(usage, model)
   )

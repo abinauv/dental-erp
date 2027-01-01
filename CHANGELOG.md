@@ -40,6 +40,9 @@ migration.
   longer offered, and Claude Opus 4.5, used for clinical ones, stops working on
   22 January 2027. The defaults are now Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
 - Long AI answers leave room for the model's thinking, so they aren't cut off.
+- The report builder, the morning briefing and other features that send the AI only
+  instructions didn't work with `AI_PROVIDER` set to `anthropic` or `bedrock`, and
+  long chats could fail there. Claude needs a message from the user first.
 - The usage figures on Settings → AI count every AI call, with an estimated cost
   in the clinic's currency.
 
