@@ -20,6 +20,26 @@ before it are not itemized here; see the git history and the
   analysis of the audit log had the same gap and now follow the Reports page
   (admins, accountants and doctors) and the audit log (admins).
 
+### Fixed
+
+- **The AI settings now do what they say.** Settings → AI saved them, but nothing
+  read them, and the page itself always showed the defaults. Turning AI, the chat
+  or the command bar off hides it and refuses requests; the morning briefing has
+  its own switch; economy, balanced and quality choose the size of model; payments
+  and invoices above the financial limit are left to people; and AI features pause
+  once the month's estimated cost reaches the budget.
+- The usage figures on Settings → AI count every AI call, with an estimated cost
+  in the clinic's currency.
+
+### Upgrading
+
+- One migration adds a table for AI usage (`AIUsage`).
+- **Check Settings → AI.** What was saved there starts to apply. Where nothing was
+  saved, the values the page shows apply: a limit of 5,000 per AI transaction and
+  a budget of 10,000 a month, in your currency.
+- New and optional: `AI_PRICE_INPUT`, `AI_PRICE_OUTPUT` and `AI_USD_RATE`, for a
+  model or currency the app has no price or exchange rate for.
+
 ## [3.3.0] - 2027-01-01
 
 Tells admins when their installation needs a security update. Please update to

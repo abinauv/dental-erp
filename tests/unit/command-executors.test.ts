@@ -481,6 +481,54 @@ describe('Command Executors', () => {
     })
   })
 
+  describe('the limit for AI transactions', () => {
+    const invoice = {
+      id: 'i1',
+      invoiceNo: 'INV-1',
+      totalAmount: 9000,
+      paidAmount: 0,
+      balanceAmount: 9000,
+      patient: { firstName: 'A', lastName: 'B' },
+    }
+
+    it('leaves larger payments to people, also when the amount comes from the balance', async () => {
+      ;(prisma.invoice.findFirst as any).mockResolvedValue(invoice)
+      for (const amount of ['5001', undefined]) {
+        const params: Record<string, string> = { invoiceNo: 'INV-1' }
+        if (amount) params.amount = amount
+        const result = await executeIntent('record_payment', params, {
+          ...ADMIN,
+          financialLimit: 5000,
+        })
+        expect(result.success).toBe(false)
+        expect(result.message).toContain('above the clinic')
+      }
+      expect(prisma.payment.create).not.toHaveBeenCalled()
+    })
+
+    it('records a payment up to the limit', async () => {
+      ;(prisma.invoice.findFirst as any).mockResolvedValue(invoice)
+      ;(prisma.payment.count as any).mockResolvedValue(0)
+      const result = await executeIntent(
+        'record_payment',
+        { invoiceNo: 'INV-1', amount: '5000' },
+        { ...ADMIN, financialLimit: 5000 }
+      )
+      expect(result.success).toBe(true)
+    })
+
+    it('refuses an amount that is not a number', async () => {
+      ;(prisma.invoice.findFirst as any).mockResolvedValue(invoice)
+      const result = await executeIntent(
+        'record_payment',
+        { invoiceNo: 'INV-1', amount: 'all' },
+        ADMIN
+      )
+      expect(result.success).toBe(false)
+      expect(prisma.payment.create).not.toHaveBeenCalled()
+    })
+  })
+
   // The executors write to the database directly, so nothing else checks the
   // role. These are the roles that can do the same in the app: the API route's
   // rule and who can open the screen.

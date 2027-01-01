@@ -42,6 +42,7 @@ export default function AISettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [apiKeyStatus, setApiKeyStatus] = useState<'unknown' | 'configured' | 'missing'>('unknown')
 
   useEffect(() => {
@@ -51,8 +52,8 @@ export default function AISettingsPage() {
       .then((data) => {
         // Merge AI settings from the key-value store
         const merged = { ...DEFAULTS }
-        if (data.settings) {
-          for (const s of data.settings) {
+        if (Array.isArray(data.data)) {
+          for (const s of data.data) {
             if (s.key in merged) {
               const val = s.value
               if (typeof (merged as any)[s.key] === 'boolean')
@@ -85,6 +86,7 @@ export default function AISettingsPage() {
   const save = async () => {
     setSaving(true)
     setSaved(false)
+    setSaveFailed(false)
     try {
       // Convert to settings array
       const settingsArr = Object.entries(settings).map(([key, value]) => ({
@@ -92,14 +94,15 @@ export default function AISettingsPage() {
         value: String(value),
         category: 'ai',
       }))
-      await fetch('/api/settings', {
+      const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ settings: settingsArr }),
       })
-      setSaved(true)
+      setSaved(res.ok)
+      setSaveFailed(!res.ok)
     } catch {
-      // show error
+      setSaveFailed(true)
     } finally {
       setSaving(false)
     }
@@ -280,6 +283,7 @@ export default function AISettingsPage() {
           {saving ? t('saving') : t('saveSettings')}
         </button>
         {saved && <span className="text-xs text-emerald-600 font-medium">{t('savedCheck')}</span>}
+        {saveFailed && <span className="text-xs text-destructive">{t('saveFailed')}</span>}
       </div>
     </div>
   )

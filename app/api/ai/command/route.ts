@@ -6,6 +6,12 @@ import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { executeIntent } from '@/lib/ai/command-executors'
 import { translateError } from '@/lib/i18n/api-messages'
+import {
+  AIUnavailableError,
+  aiUnavailableResponse,
+  assertAssistantEnabled,
+  getAISettings,
+} from '@/lib/ai/settings'
 
 // ---------------------------------------------------------------------------
 // Intent definitions — the AI outputs one of these intents
@@ -133,6 +139,14 @@ export async function POST(req: Request) {
     )
   }
 
+  const settings = await getAISettings(hospitalId)
+  try {
+    assertAssistantEnabled(settings, 'commandBar')
+  } catch (err) {
+    if (err instanceof AIUnavailableError) return aiUnavailableResponse(err)
+    throw err
+  }
+
   const hospital = await prisma.hospital.findUnique({
     where: { id: hospitalId },
     select: { name: true, plan: true },
@@ -168,7 +182,8 @@ export async function POST(req: Request) {
       getModelByTier('command')
     )
     parsed = JSON.parse(extractJSON(content))
-  } catch {
+  } catch (err) {
+    if (err instanceof AIUnavailableError) return aiUnavailableResponse(err)
     // If parsing fails, fall back to general
     parsed = { intent: 'general', params: {} }
   }
@@ -182,10 +197,12 @@ export async function POST(req: Request) {
       result = await executeIntent(parsed.intent, parsed.params, {
         hospitalId,
         role: user.role,
+        financialLimit: settings.financialApprovalLimit,
       })
       if (!result) result = await execGeneral(command, contextStr, hospital?.name || 'Hospital')
     }
   } catch (err) {
+    if (err instanceof AIUnavailableError) return aiUnavailableResponse(err)
     result = { success: false, message: err instanceof Error ? err.message : 'Execution error' }
   }
 

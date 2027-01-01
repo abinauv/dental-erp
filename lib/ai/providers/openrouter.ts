@@ -3,7 +3,13 @@
  * model strings are OpenRouter identifiers (e.g. `google/gemini-2.5-pro`).
  */
 
-import type { AIProvider, ChatMessage, CompletionResponse } from '../provider'
+import type {
+  AIProvider,
+  ChatMessage,
+  CompletionResponse,
+  CompletionUsage,
+  OnUsage,
+} from '../provider'
 import type { ModelConfig } from '../models'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
@@ -16,6 +22,16 @@ function getHeaders(): Record<string, string> {
     'Content-Type': 'application/json',
     'HTTP-Referer': process.env.NEXTAUTH_URL || 'http://localhost:3000',
     'X-Title': 'DentalERP AI',
+  }
+}
+
+function readUsage(usage: any): CompletionUsage {
+  return {
+    promptTokens: usage?.prompt_tokens || 0,
+    completionTokens: usage?.completion_tokens || 0,
+    totalTokens: usage?.total_tokens || 0,
+    // OpenRouter says what the call cost, in US dollars.
+    ...(typeof usage?.cost === 'number' ? { costUsd: usage.cost } : {}),
   }
 }
 
@@ -41,18 +57,15 @@ async function complete(
   const data = await res.json()
   return {
     content: data.choices?.[0]?.message?.content || '',
-    usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      totalTokens: data.usage?.total_tokens || 0,
-    },
+    usage: readUsage(data.usage),
     model: data.model || config.model || 'unknown',
   }
 }
 
 async function streamResponse(
   messages: ChatMessage[],
-  config: Partial<ModelConfig> = {}
+  config: Partial<ModelConfig> = {},
+  onUsage?: OnUsage
 ): Promise<Response> {
   const res = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
     method: 'POST',
@@ -90,6 +103,9 @@ async function streamResponse(
           }
           try {
             const parsed = JSON.parse(payload)
+            if (parsed.usage) {
+              onUsage?.(readUsage(parsed.usage), parsed.model || config.model || 'unknown')
+            }
             const content = parsed.choices?.[0]?.delta?.content
             if (content) {
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: content })}\n\n`))

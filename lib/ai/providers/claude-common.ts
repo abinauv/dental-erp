@@ -12,7 +12,7 @@
  */
 
 import type Anthropic from '@anthropic-ai/sdk'
-import type { AIProvider, ChatMessage, CompletionResponse } from '../provider'
+import type { AIProvider, ChatMessage, CompletionResponse, OnUsage } from '../provider'
 import type { ModelConfig } from '../models'
 import { resolveClaudeModel } from '../models'
 
@@ -63,7 +63,8 @@ export function createClaudeProvider(getClient: () => Anthropic, prefix = ''): A
 
   async function streamResponse(
     messages: ChatMessage[],
-    config: Partial<ModelConfig> = {}
+    config: Partial<ModelConfig> = {},
+    onUsage?: OnUsage
   ): Promise<Response> {
     const model = prefix + resolveClaudeModel(config.model)
     const { system, turns } = splitMessages(messages)
@@ -86,6 +87,15 @@ export function createClaudeProvider(getClient: () => Anthropic, prefix = ''): A
               )
             }
           }
+          const { usage } = await stream.finalMessage()
+          onUsage?.(
+            {
+              promptTokens: usage.input_tokens,
+              completionTokens: usage.output_tokens,
+              totalTokens: usage.input_tokens + usage.output_tokens,
+            },
+            model
+          )
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`))
         } catch (err: any) {
           controller.enqueue(

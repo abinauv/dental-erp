@@ -6,6 +6,12 @@ import { complete, extractJSON, streamResponse } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { executeIntent } from '@/lib/ai/command-executors'
 import type { ChatMessage } from '@/lib/ai/openrouter'
+import {
+  AIUnavailableError,
+  aiUnavailableResponse,
+  assertAssistantEnabled,
+  getAISettings,
+} from '@/lib/ai/settings'
 import { logger } from '@/lib/logger'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -122,6 +128,9 @@ export async function POST(req: Request) {
   }
 
   try {
+    const settings = await getAISettings(hospitalId)
+    assertAssistantEnabled(settings, 'chat')
+
     // Rate-limit: max 100 requests/min per user via the shared limiter.
     const aiLimit = await checkRateLimit(`ai-chat:${hospitalId}:${user.id}`, 100, 60_000)
     if (!aiLimit.allowed) {
@@ -242,6 +251,7 @@ ${contextStr}`
         const result = await executeIntent(parsed.action, parsed.params || {}, {
           hospitalId,
           role: user.role,
+          financialLimit: settings.financialApprovalLimit,
         })
         if (result) {
           const outcome = result.success
@@ -254,8 +264,10 @@ ${JSON.stringify(result, null, 2)}
 IMPORTANT: ${outcome} Do NOT invent different details.`
         }
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof AIUnavailableError) throw err
       // Intent detection failed — continue with normal chat
+      logger.warn({ err }, 'AI chat could not work out the request')
     }
 
     const allMessages: ChatMessage[] = [
@@ -313,6 +325,7 @@ IMPORTANT: ${outcome} Do NOT invent different details.`
       const { content } = await complete(allMessages, model)
       return NextResponse.json({ response: content })
     } catch (err) {
+      if (err instanceof AIUnavailableError) throw err
       logger.error({ err }, 'AI response error:')
       return NextResponse.json(
         { error: await translateError(err instanceof Error ? err.message : 'AI service error') },
@@ -320,6 +333,7 @@ IMPORTANT: ${outcome} Do NOT invent different details.`
       )
     }
   } catch (err: any) {
+    if (err instanceof AIUnavailableError) return aiUnavailableResponse(err)
     logger.error({ err }, 'AI chat route error:')
     return NextResponse.json(
       { error: await translateError(err.message || 'Internal server error') },

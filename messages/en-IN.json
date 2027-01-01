@@ -2851,12 +2851,13 @@
       },
       "limitsHeading": "Limits & Guardrails",
       "financialLimit": "Financial Approval Limit ({currency})",
-      "financialLimitHint": "Transactions above this amount need manual approval",
+      "financialLimitHint": "The assistant leaves larger payments and invoices to people",
       "monthlyBudget": "Monthly AI Budget ({currency})",
-      "monthlyBudgetHint": "Estimated OpenRouter cost cap per month",
+      "monthlyBudgetHint": "AI features pause for the rest of the month once the estimated cost reaches this",
       "saving": "Saving…",
       "saveSettings": "Save Settings",
-      "savedCheck": "Saved ✓"
+      "savedCheck": "Saved ✓",
+      "saveFailed": "Could not save. Please try again."
     },
     "security": {
       "title": "Security Settings",
@@ -6725,7 +6726,9 @@
         "label": "Show staff",
         "prompt": "Show all staff members"
       }
-    }
+    },
+    "offTitle": "The AI chat is turned off",
+    "offDescription": "An admin can turn it on under Settings → AI."
   },
   "onboarding": {
     "steps": {
@@ -7062,13 +7065,13 @@
       "tokensUsed": "Tokens Used",
       "allTime": "All-time: {value}",
       "estimatedCost": "Estimated AI Cost",
-      "viaOpenRouter": "via OpenRouter",
       "thisMonth": "This Month",
       "allTimeLabel": "All-Time",
       "insightsGenerated": "Insights Generated",
       "topSkills": "Top Skills (this month)",
       "execCount": "{count}x",
-      "costsNote": "Costs are estimates based on logged token usage."
+      "costsNote": "Costs are estimates from list prices, converted to your currency.",
+      "ofBudget": "Monthly budget: {amount}"
     },
     "auditMonitor": {
       "title": "Audit Log Intelligence",

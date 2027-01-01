@@ -12,7 +12,11 @@
  * the SDK for the backend it actually uses.
  */
 
-import type { ModelConfig } from './models'
+import { currentAuditActor } from '@/lib/audit-context'
+import { applyModelPreference, type ModelConfig } from './models'
+import { costInUsd } from './pricing'
+import { assertAIEnabled, getAISettings } from './settings'
+import { assertWithinBudget, recordUsage } from './usage'
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
@@ -23,7 +27,11 @@ export interface CompletionUsage {
   promptTokens: number
   completionTokens: number
   totalTokens: number
+  /** In US dollars, when the provider says what the call cost. */
+  costUsd?: number
 }
+
+export type OnUsage = (usage: CompletionUsage, model: string) => void
 
 export interface CompletionResponse {
   content: string
@@ -33,7 +41,11 @@ export interface CompletionResponse {
 
 export interface AIProvider {
   complete(messages: ChatMessage[], config?: Partial<ModelConfig>): Promise<CompletionResponse>
-  streamResponse(messages: ChatMessage[], config?: Partial<ModelConfig>): Promise<Response>
+  streamResponse(
+    messages: ChatMessage[],
+    config?: Partial<ModelConfig>,
+    onUsage?: OnUsage
+  ): Promise<Response>
 }
 
 export type ProviderName = 'openrouter' | 'anthropic' | 'bedrock'
@@ -66,12 +78,50 @@ export async function getAIProvider(): Promise<AIProvider> {
   return cached
 }
 
+/**
+ * Applies the clinic's AI settings to a call: refuses it when AI is switched
+ * off or the month's budget is used up, picks the size of model the clinic
+ * prefers, and records what the call used. The clinic is the one the request
+ * was authenticated for (lib/audit-context); a job that works for clinics
+ * without a request says which with runAsAuditActor.
+ */
+async function forClinic(
+  actor: { hospitalId?: string; userId?: string } | undefined,
+  config: Partial<ModelConfig>
+): Promise<{
+  config: Partial<ModelConfig>
+  record: (...args: Parameters<OnUsage>) => Promise<void>
+}> {
+  const hospitalId = actor?.hospitalId
+  if (!hospitalId) return { config, record: async () => {} }
+  const settings = await getAISettings(hospitalId)
+  assertAIEnabled(settings)
+  await assertWithinBudget(hospitalId, settings)
+  return {
+    config: applyModelPreference(config, settings.modelPreference),
+    record: (usage, model) =>
+      recordUsage({
+        hospitalId,
+        userId: actor.userId,
+        task: config.task ?? 'other',
+        provider: getProviderName(),
+        model,
+        inputTokens: usage.promptTokens,
+        outputTokens: usage.completionTokens,
+        costUsd: usage.costUsd ?? costInUsd(model, usage),
+      }),
+  }
+}
+
 /** Non-streaming chat completion through the active provider. */
 export async function complete(
   messages: ChatMessage[],
   config: Partial<ModelConfig> = {}
 ): Promise<CompletionResponse> {
-  return (await getAIProvider()).complete(messages, config)
+  const call = await forClinic(currentAuditActor(), config)
+  const response = await (await getAIProvider()).complete(messages, call.config)
+  await call.record(response.usage, response.model)
+  return response
 }
 
 /** Streaming SSE response (`data: {"text":...}` then `data: {"done":true}`). */
@@ -79,7 +129,12 @@ export async function streamResponse(
   messages: ChatMessage[],
   config: Partial<ModelConfig> = {}
 ): Promise<Response> {
-  return (await getAIProvider()).streamResponse(messages, config)
+  const call = await forClinic(currentAuditActor(), config)
+  return (await getAIProvider()).streamResponse(
+    messages,
+    call.config,
+    (usage, model) => void call.record(usage, model)
+  )
 }
 
 /** Extract JSON from AI output that may be wrapped in markdown code fences. */

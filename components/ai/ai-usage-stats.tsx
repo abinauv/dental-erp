@@ -13,14 +13,16 @@ interface UsageStats {
     executions: number
     insights: number
     tokens: number
-    costINR: number
+    cost: number | null
   }
   thisMonth: {
     conversations: number
     executions: number
     tokens: number
-    costINR: number
+    cost: number | null
   }
+  /** The clinic's monthly AI budget. */
+  budget?: number
   skillBreakdown: Array<{
     skill: string
     executions: number
@@ -86,6 +88,11 @@ export function AIUsageStats() {
     },
   ]
 
+  const money = (value: number | null) =>
+    value === null
+      ? '—'
+      : formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
   /* ---- max bar width for skill breakdown ---- */
   const maxExecs = stats.skillBreakdown[0]?.executions || 1
 
@@ -124,25 +131,21 @@ export function AIUsageStats() {
             <span>💰</span>
             <span className="text-xs font-semibold">{t('estimatedCost')}</span>
           </div>
-          <span className="text-xs text-muted-foreground">{t('viaOpenRouter')}</span>
+          {stats.budget !== undefined && (
+            <span className="text-xs text-muted-foreground">
+              {t('ofBudget', { amount: money(stats.budget) })}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-6 mt-2">
           <div>
             <p className="text-xs text-muted-foreground">{t('thisMonth')}</p>
-            <p className="text-sm font-bold">
-              {formatCurrency(stats.thisMonth.costINR, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </p>
+            <p className="text-sm font-bold">{money(stats.thisMonth.cost)}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('allTimeLabel')}</p>
             <p className="text-sm font-semibold text-muted-foreground">
-              {formatCurrency(stats.allTime.costINR, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              {money(stats.allTime.cost)}
             </p>
           </div>
           <div>
