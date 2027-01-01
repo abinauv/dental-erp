@@ -36,6 +36,14 @@ export const SIZE_MODELS: Record<ModelSize, string> = {
   large: 'anthropic/claude-opus-5.5',
 }
 
+/**
+ * Room for thinking, on top of a task's maxTokens. Current Claude models think
+ * before they answer, and that counts towards the limit: without extra room a
+ * long answer is cut off, or never starts.
+ * https://platform.claude.com/docs/en/build-with-claude/thinking
+ */
+export const THINKING_TOKENS = 8192
+
 export const AI_MODELS: Record<string, ModelConfig> = {
   // ── Small ──────────────────────────────────────────────────────────────
   /** Intent detection, command parsing — structured JSON output */

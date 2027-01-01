@@ -10,7 +10,7 @@ import type {
   CompletionUsage,
   OnUsage,
 } from '../provider'
-import { SIZE_MODELS, type ModelConfig } from '../models'
+import { SIZE_MODELS, THINKING_TOKENS, type ModelConfig } from '../models'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
 
@@ -35,6 +35,23 @@ function readUsage(usage: any): CompletionUsage {
   }
 }
 
+/**
+ * The model and how it should answer. Current Claude models refuse a
+ * `temperature` (HTTP 400); how long they think is set by `reasoning` instead:
+ * https://openrouter.ai/docs/use-cases/reasoning-tokens
+ */
+function modelParams(config: Partial<ModelConfig>) {
+  const model = config.model || SIZE_MODELS.standard
+  const maxTokens = config.maxTokens || 4096
+  return model.startsWith('anthropic/')
+    ? {
+        model,
+        max_tokens: maxTokens + THINKING_TOKENS,
+        reasoning: { effort: config.size === 'small' ? 'low' : 'medium' },
+      }
+    : { model, max_tokens: maxTokens, temperature: config.temperature ?? 0.7 }
+}
+
 async function complete(
   messages: ChatMessage[],
   config: Partial<ModelConfig> = {}
@@ -43,10 +60,8 @@ async function complete(
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || SIZE_MODELS.standard,
+      ...modelParams(config),
       messages,
-      max_tokens: config.maxTokens || 4096,
-      temperature: config.temperature ?? 0.7,
     }),
   })
 
@@ -71,10 +86,8 @@ async function streamResponse(
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || SIZE_MODELS.standard,
+      ...modelParams(config),
       messages,
-      max_tokens: config.maxTokens || 4096,
-      temperature: config.temperature ?? 0.7,
       stream: true,
     }),
   })

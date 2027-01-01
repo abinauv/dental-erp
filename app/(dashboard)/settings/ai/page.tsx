@@ -15,9 +15,7 @@ interface AISettings {
   ai_enabled: boolean
   ai_chat_enabled: boolean
   ai_command_bar_enabled: boolean
-  ai_auto_reminders: boolean
   ai_morning_briefing: boolean
-  ai_risk_scoring_enabled: boolean
   ai_model_preference: 'balanced' | 'quality' | 'economy'
   ai_financial_approval_limit: number
   ai_monthly_budget: number
@@ -27,9 +25,7 @@ const DEFAULTS: AISettings = {
   ai_enabled: true,
   ai_chat_enabled: true,
   ai_command_bar_enabled: true,
-  ai_auto_reminders: true,
   ai_morning_briefing: true,
-  ai_risk_scoring_enabled: true,
   ai_model_preference: 'balanced',
   ai_financial_approval_limit: 5000,
   ai_monthly_budget: 10000,
@@ -178,19 +174,9 @@ export default function AISettingsPage() {
             desc: t('feat.commandDesc'),
           },
           {
-            key: 'ai_auto_reminders' as const,
-            label: t('feat.remindersLabel'),
-            desc: t('feat.remindersDesc'),
-          },
-          {
             key: 'ai_morning_briefing' as const,
             label: t('feat.briefingLabel'),
             desc: t('feat.briefingDesc'),
-          },
-          {
-            key: 'ai_risk_scoring_enabled' as const,
-            label: t('feat.riskLabel'),
-            desc: t('feat.riskDesc'),
           },
         ].map(({ key, label, desc }) => (
           <div key={key} className="flex items-center justify-between p-3 rounded-lg border">

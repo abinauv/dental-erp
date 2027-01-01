@@ -14,7 +14,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { AIProvider, ChatMessage, CompletionResponse, OnUsage } from '../provider'
 import type { ModelConfig } from '../models'
-import { resolveClaudeModel } from '../models'
+import { resolveClaudeModel, THINKING_TOKENS } from '../models'
 
 // Anthropic's Messages API takes system text as a top-level field, not as a
 // message with role 'system' — split it out and keep the user/assistant turns.
@@ -42,7 +42,7 @@ export function createClaudeProvider(getClient: () => Anthropic, prefix = ''): A
 
     const res = await getClient().messages.create({
       model,
-      max_tokens: config.maxTokens || 4096,
+      max_tokens: (config.maxTokens || 4096) + THINKING_TOKENS,
       ...(system ? { system } : {}),
       messages: turns,
     })
@@ -72,7 +72,7 @@ export function createClaudeProvider(getClient: () => Anthropic, prefix = ''): A
 
     const stream = getClient().messages.stream({
       model,
-      max_tokens: config.maxTokens || 4096,
+      max_tokens: (config.maxTokens || 4096) + THINKING_TOKENS,
       ...(system ? { system } : {}),
       messages: turns,
     })

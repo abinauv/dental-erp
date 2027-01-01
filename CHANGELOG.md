@@ -22,16 +22,18 @@ before it are not itemized here; see the git history and the
 
 ### Fixed
 
-- **The AI settings now do what they say.** Settings → AI saved them, but nothing
-  read them, and the page itself always showed the defaults. Turning AI, the chat
+- **The AI settings take effect.** Settings → AI saved them, but nothing read them,
+  and the page itself always showed the defaults. Turning AI, the chat
   or the command bar off hides it and refuses requests; the morning briefing has
   its own switch; economy, balanced and quality choose the size of model; payments
   and invoices above the financial limit are left to people; and AI features pause
-  once the month's estimated cost reaches the budget.
+  once the month's estimated cost reaches the budget. Two switches with nothing
+  behind them, for reminders and risk scoring, are gone.
 - **AI features through OpenRouter use current models.** Two of the three default
   models were on their way out: Gemini 2.5 Pro, used for most features, is no
   longer offered, and Claude Opus 4.5, used for clinical ones, stops working on
   22 January 2027. The defaults are now Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
+- Long AI answers leave room for the model's thinking, so they aren't cut off.
 - The usage figures on Settings → AI count every AI call, with an estimated cost
   in the clinic's currency.
 
@@ -41,6 +43,9 @@ before it are not itemized here; see the git history and the
 - **Check Settings → AI.** What was saved there starts to apply. Where nothing was
   saved, the values the page shows apply: a limit of 5,000 per AI transaction and
   a budget of 10,000 a month, in your currency.
+- **Using OpenRouter?** What you send to the AI, patient details included, now goes
+  to Anthropic's models. Most of it went to Google's before. If you keep a list of
+  who processes your patients' data, or a data agreement, check it.
 - New and optional: `AI_PRICE_INPUT`, `AI_PRICE_OUTPUT` and `AI_USD_RATE`, for a
   model or currency the app has no price or exchange rate for.
 

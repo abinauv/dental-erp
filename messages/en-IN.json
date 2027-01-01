@@ -2833,12 +2833,8 @@
         "chatDesc": "Floating chat assistant on all pages",
         "commandLabel": "Command Bar (Ctrl+K)",
         "commandDesc": "Natural-language command execution",
-        "remindersLabel": "Auto Appointment Reminders",
-        "remindersDesc": "AI-triggered reminders before appointments",
         "briefingLabel": "Morning Briefing",
-        "briefingDesc": "Daily clinic summary sent to admins",
-        "riskLabel": "Patient Risk Scoring",
-        "riskDesc": "Automatic risk calculation on intake"
+        "briefingDesc": "Daily clinic summary sent to admins"
       },
       "modelPreference": "Model Preference",
       "model": {
@@ -4160,9 +4156,7 @@
                 "Enable/disable individual features:",
                 "  — AI Chat Widget: Floating assistant on every page",
                 "  — Command Bar (Ctrl+K): Quick natural-language commands",
-                "  — Auto Reminders: AI-triggered appointment reminders",
                 "  — Morning Briefing: Daily summary for clinic admins",
-                "  — Patient Risk Scoring: Automatic risk assessment",
                 "Set your Model Preference: Economy (cheapest), Balanced, or Quality",
                 "Set your Monthly AI Budget limit (e.g., ₹500)",
                 "Click \"Save Settings\""
