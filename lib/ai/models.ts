@@ -1,15 +1,9 @@
 /**
- * AI Model configuration for OpenRouter.
- * Maps task types to the optimal model + parameters.
+ * Which AI model each kind of task uses.
  *
- * Cost tiers (approximate per 1M tokens):
- *   Flash-Lite (gemini-2.5-flash-lite) — $0.10 input / $0.40 output  (cheapest)
- *   Pro        (gemini-2.5-pro)        — $1.25 input / $10   output
- *   Opus       (claude-opus-4.5)       — $15   input / $75   output  (most capable)
- *
- * Strategy: use Flash for structured-output tasks (intent detection, JSON
- * generation, simple chat) and only escalate to Pro/Opus for tasks that
- * require deep reasoning, clinical accuracy, or long-form analysis.
+ * A task needs a size of model: small for structured output and simple chat,
+ * standard for reasoning and analysis, large for the safety-critical clinical
+ * work (contraindications, consent). SIZE_MODELS names the model for each size.
  */
 
 export type ModelSize = 'small' | 'standard' | 'large'
@@ -24,19 +18,30 @@ export interface ModelConfig {
   task?: string
 }
 
-/** The OpenRouter model for each size. */
+/**
+ * The OpenRouter model for each size. Ids, prices and tool support from
+ * https://openrouter.ai/api/v1/models on 2027-01-01, in dollars per million
+ * tokens in/out: 0.10/0.50, 2/10 and 4/20.
+ *
+ * They replace google/gemini-2.5-flash-lite and google/gemini-2.5-pro (Google
+ * shut 2.5 Pro down on 2026-12-01 and OpenRouter no longer lists it, and
+ * Google's terms don't allow its API in clinical practice:
+ * https://aistudio.google.com/docs/terms) and anthropic/claude-opus-4.5, which
+ * is retired on 2027-01-22
+ * (https://platform.claude.com/docs/en/about-claude/model-deprecations).
+ */
 export const SIZE_MODELS: Record<ModelSize, string> = {
-  small: 'google/gemini-2.5-flash-lite',
-  standard: 'google/gemini-2.5-pro',
-  large: 'anthropic/claude-opus-4.5',
+  small: 'anthropic/claude-haiku-5.5',
+  standard: 'anthropic/claude-sonnet-5.5',
+  large: 'anthropic/claude-opus-5.5',
 }
 
 export const AI_MODELS: Record<string, ModelConfig> = {
-  // ── Lightweight / Flash tier ───────────────────────────────────────────
+  // ── Small ──────────────────────────────────────────────────────────────
   /** Intent detection, command parsing — structured JSON output */
   fast: {
     model: SIZE_MODELS.small,
-    maxTokens: 2048,
+    maxTokens: 4096,
     temperature: 0.1,
     size: 'small',
     task: 'fast',
@@ -50,7 +55,7 @@ export const AI_MODELS: Record<string, ModelConfig> = {
     task: 'chat',
   },
 
-  // ── Standard / Pro tier ────────────────────────────────────────────────
+  // ── Standard ───────────────────────────────────────────────────────────
   /** General-purpose: complex reasoning, multi-step conversations */
   default: {
     model: SIZE_MODELS.standard,
@@ -78,7 +83,7 @@ export const AI_MODELS: Record<string, ModelConfig> = {
   /** Appointment scheduling with conflict resolution */
   scheduling: {
     model: SIZE_MODELS.standard,
-    maxTokens: 2048,
+    maxTokens: 4096,
     temperature: 0.3,
     size: 'standard',
     task: 'scheduling',
@@ -100,7 +105,7 @@ export const AI_MODELS: Record<string, ModelConfig> = {
     task: 'insights',
   },
 
-  // ── Premium / Opus tier ────────────────────────────────────────────────
+  // ── Large ──────────────────────────────────────────────────────────────
   /** Safety-critical: treatment planning, contraindication checks, consent */
   clinical: {
     model: SIZE_MODELS.large,
@@ -113,32 +118,22 @@ export const AI_MODELS: Record<string, ModelConfig> = {
   // ── Legacy alias (kept for backward compat) ────────────────────────────
   command: {
     model: SIZE_MODELS.small,
-    maxTokens: 2048,
+    maxTokens: 4096,
     temperature: 0.1,
     size: 'small',
     task: 'command',
   },
 }
 
-/** Skill name → model tier */
-/**
- * Skill → model tier mapping.
- *
- * Cost-optimization strategy (Feb 2026):
- *   - Flash Lite (chat)  → simple conversational skills that collect/relay info
- *   - Pro (default/billing/insights/scheduling/reports) → analysis & reasoning
- *   - Opus (clinical)    → safety-critical tasks (treatment, consent)
- *
- * Only escalate when the skill genuinely needs deeper reasoning.
- */
+/** The task each skill counts as. Only escalate when it needs the reasoning. */
 export const SKILL_MODEL_MAP: Record<string, string> = {
-  // ── Flash Lite tier — conversational / relay skills ──────────────────
+  // Small: collects or relays information
   'patient-intake': 'chat', // collects info, no analysis
   'lab-coordinator': 'chat', // routes orders, no reasoning
   'whatsapp-receptionist': 'chat', // FAQ + appointment relay
   'smart-scheduler': 'chat', // slot lookup, simple conflict check
 
-  // ── Pro tier — requires analysis / reasoning ─────────────────────────
+  // Standard: analysis and reasoning
   'billing-agent': 'billing', // GST calc, multi-step invoicing
   'inventory-manager': 'insights', // demand prediction, anomaly detection
   'clinic-analyst': 'reports', // trend analysis, executive summaries
@@ -149,7 +144,7 @@ export const SKILL_MODEL_MAP: Record<string, string> = {
   'claim-analyzer': 'billing', // denial analysis, appeal drafting
   'dynamic-pricing': 'billing', // demand/utilization analysis
 
-  // ── Opus tier — safety-critical ──────────────────────────────────────
+  // Large: safety-critical
   'treatment-advisor': 'clinical', // contraindication checks
   'consent-generator': 'clinical', // legal/clinical document generation
 }

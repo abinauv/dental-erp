@@ -28,6 +28,10 @@ before it are not itemized here; see the git history and the
   its own switch; economy, balanced and quality choose the size of model; payments
   and invoices above the financial limit are left to people; and AI features pause
   once the month's estimated cost reaches the budget.
+- **AI features through OpenRouter use current models.** Two of the three default
+  models were on their way out: Gemini 2.5 Pro, used for most features, is no
+  longer offered, and Claude Opus 4.5, used for clinical ones, stops working on
+  22 January 2027. The defaults are now Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
 - The usage figures on Settings → AI count every AI call, with an estimated cost
   in the clinic's currency.
 

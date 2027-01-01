@@ -1,6 +1,6 @@
 /**
  * OpenRouter provider (default). OpenAI-compatible chat completions over HTTP;
- * model strings are OpenRouter identifiers (e.g. `google/gemini-2.5-pro`).
+ * model strings are OpenRouter identifiers (e.g. `anthropic/claude-sonnet-5.5`).
  */
 
 import type {
@@ -10,7 +10,7 @@ import type {
   CompletionUsage,
   OnUsage,
 } from '../provider'
-import type { ModelConfig } from '../models'
+import { SIZE_MODELS, type ModelConfig } from '../models'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
 
@@ -43,7 +43,7 @@ async function complete(
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || 'google/gemini-2.5-pro',
+      model: config.model || SIZE_MODELS.standard,
       messages,
       max_tokens: config.maxTokens || 4096,
       temperature: config.temperature ?? 0.7,
@@ -71,7 +71,7 @@ async function streamResponse(
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || 'google/gemini-2.5-pro',
+      model: config.model || SIZE_MODELS.standard,
       messages,
       max_tokens: config.maxTokens || 4096,
       temperature: config.temperature ?? 0.7,

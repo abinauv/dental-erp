@@ -95,7 +95,7 @@ describe('complete', () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'Test reply' } }],
       usage: { prompt_tokens: 5, completion_tokens: 10, total_tokens: 15 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     await complete(sampleMessages)
@@ -126,14 +126,14 @@ describe('complete', () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'default' } }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     await complete(sampleMessages)
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('google/gemini-2.5-pro')
+    expect(body.model).toBe('anthropic/claude-sonnet-5.5')
     expect(body.max_tokens).toBe(4096)
     expect(body.temperature).toBe(0.7)
   })
@@ -189,7 +189,7 @@ describe('complete', () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'A root canal is a dental procedure.' } }],
       usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     const result = await complete(sampleMessages)
@@ -200,7 +200,7 @@ describe('complete', () => {
       completionTokens: 20,
       totalTokens: 30,
     })
-    expect(result.model).toBe('google/gemini-2.5-pro')
+    expect(result.model).toBe('anthropic/claude-sonnet-5.5')
   })
 
   it('should default content to empty string when choices are missing', async () => {
@@ -431,7 +431,7 @@ describe('streamResponse', () => {
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('google/gemini-2.5-pro')
+    expect(body.model).toBe('anthropic/claude-sonnet-5.5')
     expect(body.max_tokens).toBe(4096)
     expect(body.temperature).toBe(0.7)
   })
