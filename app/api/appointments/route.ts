@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom } from '@/lib/services/video.service'
 import { logger } from '@/lib/logger'
+import { clinicDateTime, clinicNow } from '@/lib/clinic-time'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // Generate unique appointment number for the hospital
@@ -221,11 +222,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Validate scheduled date is not in the past
-    const scheduledDateObj = new Date(scheduledDate)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    if (scheduledDateObj < today) {
+    // Validate scheduled date is not in the past, by the clinic's calendar. An
+    // earlier time today is fine: a walk-in may be entered after they arrive.
+    const hospital = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { timezone: true },
+    })
+    const scheduledDay = String(scheduledDate).slice(0, 10)
+    if (scheduledDay < clinicNow(hospital?.timezone).date) {
       return NextResponse.json(
         { error: await translateError('Cannot schedule appointments in the past') },
         { status: 400 }
@@ -320,9 +324,7 @@ export async function POST(request: NextRequest) {
         const room = await createRoom(tempId)
 
         // Combine date + time into a scheduledAt DateTime
-        const [hours, minutes] = scheduledTime.split(':').map(Number)
-        const scheduledAt = new Date(scheduledDate)
-        scheduledAt.setHours(hours, minutes, 0, 0)
+        const scheduledAt = clinicDateTime(scheduledDay, scheduledTime, hospital?.timezone)
 
         const consultation = await prisma.videoConsultation.create({
           data: {

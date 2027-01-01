@@ -28,6 +28,8 @@ export interface SMSPayload {
   logMessage?: string
 }
 
+export type SMSBulkResult = { success: true; id: string } | { success: false; error: string }
+
 // Promotional SMS may only go out from 9 AM to 9 PM IST (TRAI).
 export function isWithinSmsHours(at: Date = new Date()): boolean {
   const istOffset = 5.5 * 60 * 60 * 1000 // IST is UTC+5:30
@@ -179,10 +181,17 @@ class SMSService {
     }
   }
 
-  async sendBulkSMS(payloads: SMSPayload[]): Promise<string[]> {
+  async sendBulkSMS(payloads: SMSPayload[]): Promise<SMSBulkResult[]> {
     const results = await Promise.allSettled(payloads.map((payload) => this.sendSMS(payload)))
 
-    return results.map((result, index) => (result.status === 'fulfilled' ? result.value : ''))
+    return results.map((result) =>
+      result.status === 'fulfilled'
+        ? { success: true, id: result.value }
+        : {
+            success: false,
+            error: result.reason instanceof Error ? result.reason.message : 'SMS delivery failed',
+          }
+    )
   }
 
   private async sendViaGateway(

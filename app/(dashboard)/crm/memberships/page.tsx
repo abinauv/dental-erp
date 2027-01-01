@@ -54,7 +54,7 @@ interface MembershipPlan {
   name: string
   description: string | null
   price: number
-  durationMonths: number
+  duration: number
   benefits: Benefit[]
   maxMembers: number | null
   isActive: boolean
@@ -166,7 +166,7 @@ export default function MembershipPlansPage() {
       name: plan.name,
       description: plan.description || '',
       price: String(plan.price),
-      durationMonths: String(plan.durationMonths),
+      durationMonths: String(plan.duration),
       benefits:
         plan.benefits.length > 0
           ? plan.benefits.map((b) => ({ ...b }))
@@ -198,7 +198,7 @@ export default function MembershipPlansPage() {
         name: planForm.name.trim(),
         description: planForm.description.trim() || null,
         price: Number(planForm.price),
-        durationMonths: Number(planForm.durationMonths),
+        duration: Number(planForm.durationMonths),
         benefits: filteredBenefits,
         maxMembers: planForm.maxMembers ? Number(planForm.maxMembers) : null,
         isActive: planForm.isActive,
@@ -441,7 +441,7 @@ export default function MembershipPlansPage() {
               {detailPlan.name}
             </h1>
             <p className="text-muted-foreground">
-              {formatCurrency(detailPlan.price)} / {formatDuration(detailPlan.durationMonths)}
+              {formatCurrency(detailPlan.price)} / {formatDuration(detailPlan.duration)}
               {' \u2022 '}
               {detailPlan._count.memberships}{' '}
               {detailPlan._count.memberships === 1 ? t('member') : t('members')}
@@ -632,7 +632,7 @@ export default function MembershipPlansPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-2xl font-bold">{formatCurrency(plan.price)}</span>
                   <span className="text-sm text-muted-foreground">
-                    / {formatDuration(plan.durationMonths)}
+                    / {formatDuration(plan.duration)}
                   </span>
                 </div>
 

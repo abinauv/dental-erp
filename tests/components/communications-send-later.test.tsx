@@ -1,7 +1,7 @@
 // @ts-nocheck
 // "Send later" on the Communications page's SMS and Email forms.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
 const toast = vi.fn()
@@ -36,6 +36,92 @@ describe('Communications: Send later', () => {
     expect(posted()).toEqual({
       url: '/api/communications/sms',
       body: { phone: '9876543210', message: 'See you soon' },
+    })
+  })
+
+  describe('Communications: templates and surveys', () => {
+    it('creates a communication template through the templates API', async () => {
+      global.fetch = vi.fn(async (url, init = {}) => {
+        const method = init.method || 'GET'
+        return {
+          ok: true,
+          json: async () =>
+            method === 'POST'
+              ? { success: true, data: { id: 'template-1' } }
+              : { success: true, data: [] },
+        }
+      })
+
+      render(<CommunicationsPage />)
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /Templates/ }))
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith('/api/communications/templates')
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Create Template' }))
+
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'Recall' } })
+      fireEvent.change(screen.getByLabelText('Message content'), {
+        target: { value: 'Your dental checkup is due.' },
+      })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create Template' }))
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith(
+          '/api/communications/templates',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({
+              name: 'Recall',
+              category: 'GENERAL',
+              channel: 'EMAIL',
+              content: 'Your dental checkup is due.',
+              language: 'en',
+            }),
+          })
+        )
+      )
+    })
+
+    it('creates a survey with a required question through the surveys API', async () => {
+      global.fetch = vi.fn(async (url, init = {}) => ({
+        ok: true,
+        json: async () =>
+          init.method === 'POST'
+            ? { success: true, data: { id: 'survey-1' } }
+            : { success: true, data: [] },
+      }))
+
+      render(<CommunicationsPage />)
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /Surveys/ }))
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/communications/surveys'))
+      fireEvent.click(screen.getByRole('button', { name: 'Create Survey' }))
+
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(screen.getByLabelText('Survey title'), {
+        target: { value: 'Visit feedback' },
+      })
+      fireEvent.change(screen.getByLabelText('First question'), {
+        target: { value: 'How was your visit?' },
+      })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create Survey' }))
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith(
+          '/api/communications/surveys',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({
+              title: 'Visit feedback',
+              description: undefined,
+              surveyType: 'SATISFACTION',
+              isAnonymous: false,
+              triggerType: 'MANUAL',
+              questions: [{ question: 'How was your visit?', type: 'rating', required: true }],
+            }),
+          })
+        )
+      )
     })
   })
 

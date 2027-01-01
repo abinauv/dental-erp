@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
+import { clinicDateTime } from '@/lib/clinic-time'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // POST - Check in patient for appointment
@@ -19,6 +20,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const appointment = await prisma.appointment.findFirst({
       where: { id, hospitalId },
+      include: { hospital: { select: { timezone: true } } },
     })
 
     if (!appointment) {
@@ -43,9 +45,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const checkedInAt = new Date()
 
     // Calculate wait time from scheduled time
-    const scheduledDateTime = new Date(appointment.scheduledDate)
-    const [hours, minutes] = appointment.scheduledTime.split(':').map(Number)
-    scheduledDateTime.setHours(hours, minutes, 0, 0)
+    const scheduledDateTime = clinicDateTime(
+      appointment.scheduledDate.toISOString().slice(0, 10),
+      appointment.scheduledTime,
+      appointment.hospital?.timezone
+    )
 
     const waitTime =
       checkedInAt > scheduledDateTime

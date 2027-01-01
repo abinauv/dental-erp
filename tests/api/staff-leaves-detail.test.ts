@@ -104,6 +104,21 @@ describe('GET /api/staff/leaves/[id]', () => {
     const call = vi.mocked(prisma.leave.findFirst).mock.calls[0][0]
     expect(call.where.staff.hospitalId).toBe('h1')
   })
+
+  it('scopes a non-admin detail read to their own staff record', async () => {
+    mockAuth({
+      session: { user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff1' } },
+    })
+    vi.mocked(prisma.leave.findFirst).mockResolvedValue(null)
+
+    await leaveGET(makeReq('/api/staff/leaves/lv2'), makeParams('lv2') as any)
+
+    expect(prisma.leave.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'lv2', staff: { hospitalId: 'h1', id: 'staff1' } },
+      })
+    )
+  })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -168,6 +183,30 @@ describe('PATCH /api/staff/leaves/[id]', () => {
       makeParams('lv1') as any
     )
     expect(res.status).toBe(403)
+  })
+
+  it('allows staff to cancel only their own pending request', async () => {
+    mockAuth({
+      session: { user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff1' } },
+    })
+    vi.mocked(prisma.leave.findFirst).mockResolvedValue({
+      id: 'lv1',
+      staffId: 'staff1',
+      status: 'PENDING',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-01'),
+    } as any)
+    vi.mocked(prisma.leave.update).mockResolvedValue({ id: 'lv1', status: 'CANCELLED' } as any)
+
+    const res = await leavePATCH(
+      makeReq('/api/staff/leaves/lv1', 'PATCH', { status: 'CANCELLED' }),
+      makeParams('lv1') as any
+    )
+
+    expect(res.status).toBe(200)
+    expect(prisma.leave.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'CANCELLED' }) })
+    )
   })
 
   it('approves leave and creates attendance records', async () => {
@@ -302,5 +341,24 @@ describe('DELETE /api/staff/leaves/[id]', () => {
 
     expect(body.message).toContain('deleted')
     expect(prisma.leave.delete).toHaveBeenCalledWith({ where: { id: 'lv1' } })
+  })
+
+  it('does not allow staff to delete another employee leave request', async () => {
+    mockAuth({
+      session: { user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff1' } },
+    })
+    vi.mocked(prisma.leave.findFirst).mockResolvedValue({
+      id: 'lv1',
+      staffId: 'staff2',
+      status: 'PENDING',
+    } as any)
+
+    const res = await leaveDELETE(
+      makeReq('/api/staff/leaves/lv1', 'DELETE'),
+      makeParams('lv1') as any
+    )
+
+    expect(res.status).toBe(403)
+    expect(prisma.leave.delete).not.toHaveBeenCalled()
   })
 })

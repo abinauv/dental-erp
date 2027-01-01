@@ -268,6 +268,18 @@ describe('GET /api/inventory/transactions', () => {
     expect(where.itemId).toBe('i1')
     expect(where.type).toBe('PURCHASE')
   })
+
+  it('includes the entire selected end date', async () => {
+    mockAuth()
+    vi.mocked(prisma.stockTransaction.count).mockResolvedValue(0)
+    vi.mocked(prisma.stockTransaction.findMany).mockResolvedValue([])
+
+    await transactionsGET(makeReq('/api/inventory/transactions?endDate=2026-01-31'))
+
+    const where = vi.mocked(prisma.stockTransaction.findMany).mock.calls[0][0].where
+    expect(where.transactionDate.lt).toEqual(new Date('2026-02-01T00:00:00.000Z'))
+    expect(where.transactionDate.lte).toBeUndefined()
+  })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -358,6 +370,50 @@ describe('POST /api/inventory/transactions', () => {
     expect(vi.mocked(prisma.inventoryItem.update).mock.calls[0][0].data.currentStock).toBe(15)
     // Stock is healthy again, so open shortage alerts are cleared.
     expect(prisma.stockAlert.deleteMany).toHaveBeenCalled()
+  })
+
+  it('accepts the adjustment enum used by the transaction form and decreases stock', async () => {
+    mockAuth()
+    vi.mocked(prisma.inventoryItem.findFirst).mockResolvedValue({
+      id: 'i1',
+      currentStock: 10,
+      minimumStock: 2,
+      purchasePrice: 20,
+    } as any)
+    vi.mocked(prisma.stockTransaction.create).mockResolvedValue({ id: 'tx2' } as any)
+    vi.mocked(prisma.inventoryItem.update).mockResolvedValue({} as any)
+    vi.mocked(prisma.stockAlert.deleteMany).mockResolvedValue({ count: 0 } as any)
+
+    const res = await transactionsPOST(
+      makeReq('/api/inventory/transactions', 'POST', {
+        type: 'ADJUSTMENT_OUT',
+        itemId: 'i1',
+        quantity: 3,
+        transactionDate: '2026-01-01',
+      })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(201)
+    expect(body.data.newStock).toBe(7)
+    expect(vi.mocked(prisma.stockTransaction.create).mock.calls[0][0].data.type).toBe(
+      'ADJUSTMENT_OUT'
+    )
+  })
+
+  it('rejects fractional quantities because stock counts are whole units', async () => {
+    mockAuth()
+
+    const res = await transactionsPOST(
+      makeReq('/api/inventory/transactions', 'POST', {
+        type: 'PURCHASE',
+        itemId: 'i1',
+        quantity: 1.5,
+        transactionDate: '2026-01-01',
+      })
+    )
+
+    expect(res.status).toBe(400)
   })
 
   it('raises a low stock alert when the new level is at or below the minimum', async () => {
