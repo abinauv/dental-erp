@@ -5444,6 +5444,14 @@
       }
     }
   },
+  "adminNotices": {
+    "updateTitle": "Sicherheitsupdate: Bitte auf {version} oder neuer aktualisieren",
+    "updateBody": "Auf diesem Server läuft DentalERP {current}, für das ein Sicherheitsproblem bekannt ist. Bitten Sie die Person, die den Server betreut, ihn zu aktualisieren.",
+    "razorpayTitle": "Razorpay benötigt ein Webhook-Secret",
+    "razorpayBody": "Zahlungsbenachrichtigungen von Razorpay werden abgelehnt, bis Sie eines speichern. Schließt ein Patient die Seite direkt nach dem Bezahlen, bleibt seine Rechnung hier unbezahlt.",
+    "razorpayAction": "In den Abrechnungseinstellungen festlegen",
+    "hide": "Vorerst ausblenden"
+  },
   "devices": {
     "title": "Device Management",
     "subtitle": "Monitor and manage connected IoT devices",

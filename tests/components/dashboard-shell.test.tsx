@@ -74,6 +74,12 @@ vi.mock('@/components/layout/keyboard-shortcut-help', () => ({
   KeyboardShortcutHelp: () => <div data-testid="keyboard-shortcut-help">KeyboardShortcutHelp</div>,
 }))
 
+const path = vi.hoisted(() => ({ now: '/dashboard' }))
+vi.mock('next/navigation', () => ({ usePathname: () => path.now }))
+vi.mock('@/components/layout/admin-notices', () => ({
+  AdminNotices: () => <div data-testid="admin-notices" />,
+}))
+
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 
 // ---------------------------------------------------------------------------
@@ -88,6 +94,20 @@ const defaultHospital = { name: 'Bright Smile Dental', plan: 'PREMIUM', logo: '/
 // ---------------------------------------------------------------------------
 
 describe('DashboardShell', () => {
+  it.each([
+    ['ADMIN', '/dashboard', true],
+    ['ADMIN', '/patients', false],
+    ['DOCTOR', '/dashboard', false],
+  ])('shows the admin notices to %s on %s: %s', (role, pathname, shown) => {
+    path.now = pathname
+    render(
+      <DashboardShell user={{ ...defaultUser, role }} hospital={defaultHospital}>
+        <p>Page content</p>
+      </DashboardShell>
+    )
+    expect(Boolean(screen.queryByTestId('admin-notices'))).toBe(shown)
+  })
+
   it('renders Sidebar with correct props', () => {
     render(
       <DashboardShell user={defaultUser} hospital={defaultHospital}>

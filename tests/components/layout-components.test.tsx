@@ -248,14 +248,14 @@ describe('Sidebar', () => {
   })
 
   it('renders version in footer', () => {
-    render(<Sidebar role="ADMIN" hospitalName="X" />)
-    expect(screen.getByText('Dental ERP v1.0')).toBeInTheDocument()
+    render(<Sidebar role="ADMIN" hospitalName="X" version="3.3.0" />)
+    expect(screen.getByText('DentalERP v3.3.0')).toBeInTheDocument()
   })
 
   it('shows short version when collapsed', () => {
     mockIsCollapsed = true
-    render(<Sidebar role="ADMIN" hospitalName="X" />)
-    expect(screen.getByText('v1.0')).toBeInTheDocument()
+    render(<Sidebar role="ADMIN" hospitalName="X" version="3.3.0" />)
+    expect(screen.getByText('v3.3.0')).toBeInTheDocument()
   })
 
   it('renders hospital logo image when provided', () => {

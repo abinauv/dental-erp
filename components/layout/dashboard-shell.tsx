@@ -1,5 +1,7 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
+import { AdminNotices } from './admin-notices'
 import { Sidebar } from './sidebar'
 import { MobileSidebar } from './mobile-sidebar'
 import { Header } from './header'
@@ -22,9 +24,12 @@ interface DashboardShellProps {
     plan: string
     logo?: string | null
   }
+  /** The installed version, so people can tell whether an update is for them. */
+  version?: string
 }
 
-export function DashboardShell({ children, user, hospital }: DashboardShellProps) {
+export function DashboardShell({ children, user, hospital, version }: DashboardShellProps) {
+  const pathname = usePathname()
   return (
     <AIProvider>
       <SidebarProvider>
@@ -36,6 +41,7 @@ export function DashboardShell({ children, user, hospital }: DashboardShellProps
               hospitalName={hospital?.name}
               hospitalLogo={hospital?.logo}
               plan={hospital?.plan}
+              version={version}
             />
           </aside>
 
@@ -52,6 +58,7 @@ export function DashboardShell({ children, user, hospital }: DashboardShellProps
             <Header user={user} />
             <main className="flex-1 overflow-auto bg-muted/30 p-4 md:p-6">
               <Breadcrumb className="mb-4" />
+              {user.role === 'ADMIN' && pathname === '/dashboard' && <AdminNotices />}
               {children}
             </main>
           </div>
