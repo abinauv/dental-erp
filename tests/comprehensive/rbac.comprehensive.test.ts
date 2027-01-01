@@ -15,8 +15,8 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     hospital: { findUnique: vi.fn() },
     patient: { count: vi.fn() },
-    // getAuthenticatedHospital checks whether a password change is required.
-    user: { count: vi.fn(), findUnique: vi.fn().mockResolvedValue({ mustChangePassword: false }) },
+    // getAuthenticatedHospital reads the user's role, clinic and state here.
+    user: { count: vi.fn(), findUnique: vi.fn() },
   },
 }))
 
@@ -161,6 +161,16 @@ describe('RBAC - Role-Based Access Control', () => {
   })
 
   describe('requireAuthAndRole Function', () => {
+    // What a user may do comes from their database row, not from the session.
+    const savedAs = (role: string) =>
+      mockPrisma.user.findUnique.mockResolvedValue({
+        role,
+        hospitalId: mockHospitalId,
+        isHospitalAdmin: role === 'ADMIN',
+        isActive: true,
+        mustChangePassword: false,
+      } as any)
+
     it('should return error for unauthenticated requests', async () => {
       mockGetSession.mockResolvedValue(null)
 
@@ -179,6 +189,8 @@ describe('RBAC - Role-Based Access Control', () => {
         },
       })
 
+      savedAs('ADMIN')
+
       const result = await requireAuthAndRole()
 
       expect(result.error).toBeNull()
@@ -195,9 +207,11 @@ describe('RBAC - Role-Based Access Control', () => {
         },
       })
 
+      savedAs('RECEPTIONIST')
+
       const result = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
 
-      expect(result.error).not.toBeNull() // RECEPTIONIST not in allowed roles
+      expect(result.error?.status).toBe(403) // RECEPTIONIST not in allowed roles
     })
 
     it('should allow access when role is in allowed list', async () => {
@@ -208,6 +222,8 @@ describe('RBAC - Role-Based Access Control', () => {
           hospitalId: mockHospitalId,
         },
       })
+
+      savedAs('DOCTOR')
 
       const result = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
 

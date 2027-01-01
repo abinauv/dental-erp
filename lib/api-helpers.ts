@@ -12,6 +12,8 @@ import { clientAddress } from './trusted-proxies'
 // own before using the app. The web app sends them to /change-password; the
 // API answers this until they have.
 export const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED'
+/** What a mobile app's token is for; the patient portal's tokens say otherwise. */
+export const MOBILE_AUDIENCE = 'mobile'
 async function passwordChangeRequired() {
   return NextResponse.json(
     {
@@ -35,13 +37,21 @@ async function verifyMobileToken(): Promise<any | null> {
     const token = authHeader.slice(7)
     const secret = new TextEncoder().encode(process.env.NEXTAUTH_SECRET!)
     const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] })
+    // Tokens from before 3.4.0 name no audience, and lapse within hours.
+    if (payload.aud !== undefined && payload.aud !== MOBILE_AUDIENCE) return null
+    if (typeof payload.sub !== 'string' || !payload.sub) return null
 
-    // A JWT can't be revoked, so check on every request that the user and the
-    // clinic are still active. Deactivating staff then cuts off mobile access
-    // straight away instead of when the token expires.
+    // The token only says who this is. What they may do comes from the
+    // database on every request, so a change of role, a move or a deactivation
+    // counts straight away instead of when the token expires.
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
+        email: true,
+        name: true,
+        role: true,
+        hospitalId: true,
+        isHospitalAdmin: true,
         isActive: true,
         mustChangePassword: true,
         hospital: { select: { isActive: true } },
@@ -52,12 +62,12 @@ async function verifyMobileToken(): Promise<any | null> {
 
     return {
       id: payload.sub,
-      email: payload.email,
-      name: payload.name,
-      role: payload.role,
-      staffId: payload.staffId,
-      hospitalId: payload.hospitalId,
-      isHospitalAdmin: payload.isHospitalAdmin,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      staffId: typeof payload.staffId === 'string' ? payload.staffId : undefined,
+      hospitalId: user.hospitalId,
+      isHospitalAdmin: user.isHospitalAdmin,
     }
   } catch {
     return null
@@ -87,15 +97,29 @@ export async function getAuthenticatedHospital() {
       isHospitalAdmin: boolean
     }
     // Read from the database, not the session: the session cookie caches the
-    // user for minutes, and this changes when they set their password.
-    const flags = await prisma.user.findUnique({
+    // user for minutes, and a change of role, a deactivation or a new password
+    // must count at once.
+    const current = await prisma.user.findUnique({
       where: { id: u.id },
-      select: { mustChangePassword: true },
+      select: {
+        role: true,
+        hospitalId: true,
+        isHospitalAdmin: true,
+        isActive: true,
+        mustChangePassword: true,
+      },
     })
-    if (flags?.mustChangePassword) {
+    if (!current?.isActive) {
+      return {
+        error: NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 }),
+        user: null,
+        hospitalId: null,
+      }
+    }
+    if (current.mustChangePassword) {
       return { error: await passwordChangeRequired(), user: null, hospitalId: null }
     }
-    Object.assign(actor, { userId: u.id, hospitalId: u.hospitalId, source: 'web' })
+    Object.assign(actor, { userId: u.id, hospitalId: current.hospitalId, source: 'web' })
     return {
       error: null,
       // Keep the exact shape the rest of the app and the mobile path produce.
@@ -103,12 +127,12 @@ export async function getAuthenticatedHospital() {
         id: u.id,
         email: u.email,
         name: u.name,
-        role: u.role,
+        role: current.role,
         staffId: u.staffId,
-        hospitalId: u.hospitalId,
-        isHospitalAdmin: u.isHospitalAdmin,
+        hospitalId: current.hospitalId,
+        isHospitalAdmin: current.isHospitalAdmin,
       },
-      hospitalId: u.hospitalId,
+      hospitalId: current.hospitalId,
     }
   }
 

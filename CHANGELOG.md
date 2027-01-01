@@ -41,6 +41,10 @@ before it are not itemized here; see the git history and the
   open the address could create a clinic, and an account with it, on your server.
   Sign-up, invitations and email verification also limit how often one address can
   try.
+- **A change of role or a deactivation counts at once**, on the web and in the
+  mobile app. The role used to be taken from the sign-in: up to five minutes old
+  on the web, up to eight hours old on a phone. Mobile sign-in limits attempts per
+  account and per address, whatever way the email address is written.
 
 ### Upgrading
 
