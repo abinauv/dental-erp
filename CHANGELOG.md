@@ -11,25 +11,40 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.2] - 2027-01-01
+
+A security release: please update as soon as you can. It closes two ways in which
+anyone with a login, whatever their role, could get at passwords and keys. No
+database migration.
+
 ### Security
 
-- **Mail, SMS and other clinic settings are for admins only.** Reading and
-  changing the saved settings (Settings → Communications and the settings API) now
-  needs the admin role on the server too, not only in the menu.
-- **The saved mail password and SMS key are never sent to the browser.** Settings →
-  Communications says that one is saved; leave the field blank to keep it.
-  Changing the mail server or the username asks for the password again. The JSON
-  export under System Settings → Backup & Export leaves both out as well.
-- **An email attachment is always its own content.** The email API accepts a file
-  name, a type and the content, at most ten per message, and the mail connection
-  refuses anything that would have to be read from a file or an address.
+- **Anyone signed in could get files from the server by email, its secret keys
+  included.** The email API accepted attachments by file path or web address. With
+  the keys, someone could sign in as an admin of any clinic on the server. An
+  attachment now has to bring its own content, at most ten per message, and the
+  mail connection refuses to read files or addresses. Affects 2.0.0 to 3.3.1.
+- **Anyone signed in could read and change the saved mail and SMS settings**,
+  passwords included. Reading and changing clinic settings now needs the admin role
+  on the server, not only in the menu. Affects 2.0.0 to 3.3.1.
+- The saved mail password and SMS key are no longer sent to the browser, not even
+  to admins. Settings → Communications says that one is saved; leave the field
+  blank to keep it. Changing the mail server or the username asks for the password
+  again. The JSON export under System Settings → Backup & Export leaves both out.
 
 ### Upgrading
 
-- **If anyone besides admins uses your DentalERP, change your mail password and SMS
-  key** at your mail and SMS provider, then enter the new ones in Settings →
-  Communications. Reports → Audit Log shows who changed a setting, from 3.2.0 on:
-  look for changes to mail or SMS settings by someone who isn't an admin.
+- No migrations and no configuration changes.
+- **Does anyone besides people you fully trust have a login, or can people sign up
+  on your server? Then replace these after updating**, because updating doesn't undo
+  a leak:
+  1. Your mail password and SMS key, at the provider, then in Settings →
+     Communications.
+  2. `NEXTAUTH_SECRET` in `.env`. Everyone has to sign in again.
+  3. The database password.
+  4. Payment gateway keys, at the provider, then in Settings → Billing.
+- Reports → Audit Log shows who changed a setting, from 3.2.0 on: look for changes
+  to mail or SMS settings by someone who isn't an admin.
 
 ## [3.3.1] - 2027-01-01
 
