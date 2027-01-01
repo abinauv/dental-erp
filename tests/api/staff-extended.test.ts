@@ -330,6 +330,23 @@ describe('GET /api/staff/leaves', () => {
       })
     )
   })
+
+  it('limits non-admin leave listings to their own staff record', async () => {
+    mockAuth({
+      user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff-own' },
+      session: { user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff-own' } },
+    })
+    vi.mocked(prisma.leave.findMany).mockResolvedValue([])
+    vi.mocked(prisma.leave.count).mockResolvedValue(0)
+
+    await leavesGET(makeReq('/api/staff/leaves?staffId=staff-other'))
+
+    expect(prisma.leave.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ staffId: 'staff-own' }),
+      })
+    )
+  })
 })
 
 describe('POST /api/staff/leaves', () => {
@@ -425,5 +442,24 @@ describe('POST /api/staff/leaves', () => {
     expect(res.status).toBe(201)
     expect(body.leaveType).toBe('CASUAL')
     expect(body.status).toBe('PENDING')
+  })
+
+  it('prevents non-admin staff from requesting leave for another employee', async () => {
+    mockAuth({
+      user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff-own' },
+      session: { user: { id: 'u-doctor', role: 'DOCTOR', staffId: 'staff-own' } },
+    })
+
+    const res = await leavesPOST(
+      makeReq('/api/staff/leaves', 'POST', {
+        staffId: 'staff-other',
+        leaveType: 'CASUAL',
+        startDate: '2026-03-01',
+        endDate: '2026-03-03',
+      })
+    )
+
+    expect(res.status).toBe(403)
+    expect(prisma.staff.findFirst).not.toHaveBeenCalled()
   })
 })

@@ -126,6 +126,33 @@ describe('Patients API - GET /api/patients', () => {
     expect(select).toHaveProperty('state', true)
   })
 
+  it('should match a full name across first and last name fields', async () => {
+    vi.mocked(prisma.patient.findMany).mockResolvedValue([])
+    vi.mocked(prisma.patient.count).mockResolvedValue(0)
+
+    const request = new NextRequest('http://localhost:3000/api/patients?search=John%20Doe')
+    await GET(request)
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([
+            {
+              AND: [
+                {
+                  OR: [{ firstName: { contains: 'John' } }, { lastName: { contains: 'John' } }],
+                },
+                {
+                  OR: [{ firstName: { contains: 'Doe' } }, { lastName: { contains: 'Doe' } }],
+                },
+              ],
+            },
+          ]),
+        }),
+      })
+    )
+  })
+
   it('should handle database errors gracefully', async () => {
     vi.mocked(prisma.patient.findMany).mockRejectedValue(new Error('Database error'))
 

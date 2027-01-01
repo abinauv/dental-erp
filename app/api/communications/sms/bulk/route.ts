@@ -42,20 +42,34 @@ export async function POST(req: NextRequest) {
       }))
     )
 
-    const successCount = results.filter((r) => r).length
+    const successCount = results.filter((r) => r.success).length
     const failedCount = results.length - successCount
 
-    return NextResponse.json({
-      success: true,
-      totalRecipients: results.length,
-      successCount,
-      failedCount,
-      results,
-    })
-  } catch (error: any) {
+    return NextResponse.json(
+      {
+        success: failedCount === 0,
+        totalRecipients: results.length,
+        successCount,
+        failedCount,
+        results,
+      },
+      { status: failedCount > 0 ? 207 : 200 }
+    )
+  } catch (error: unknown) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: await translateError('Invalid request'), details: error.issues },
+        { status: 400 }
+      )
+    }
+
     logger.error({ err: error }, 'Bulk SMS send error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to send bulk SMS') },
+      {
+        error: await translateError(
+          error instanceof Error ? error.message : 'Failed to send bulk SMS'
+        ),
+      },
       { status: 500 }
     )
   }

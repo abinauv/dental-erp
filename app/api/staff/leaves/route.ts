@@ -6,7 +6,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET - Get leave requests with filters
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -29,8 +29,10 @@ export async function GET(request: NextRequest) {
       staff: { hospitalId },
     }
 
-    if (staffId) {
+    if (session.user.role === 'ADMIN' && staffId) {
       where.staffId = staffId
+    } else if (session.user.role !== 'ADMIN') {
+      where.staffId = session.user.staffId || '__no_staff__'
     }
 
     if (status && status !== 'all') {
@@ -103,7 +105,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a leave request
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -123,6 +125,10 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 }
       )
+    }
+
+    if (session.user.role !== 'ADMIN' && staffId !== session.user.staffId) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
     }
 
     // Verify staff belongs to the same hospital

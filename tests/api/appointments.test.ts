@@ -11,6 +11,9 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
       count: vi.fn(),
     },
+    hospital: {
+      findUnique: vi.fn(),
+    },
     patient: {
       findFirst: vi.fn(),
     },
@@ -208,6 +211,38 @@ describe('Appointments API - POST /api/appointments', () => {
     const response = await POST(request)
 
     expect(response.status).toBe(201)
+  })
+
+  it.each([
+    // 17:15 on the 26th there, already the 27th for a server in UTC.
+    ['America/Los_Angeles', '2026-12-26', 201],
+    ['America/Los_Angeles', '2026-12-25', 400],
+    // 06:45 on the 27th there.
+    ['Asia/Kolkata', '2026-12-26', 400],
+    ['Asia/Kolkata', '2026-12-27', 201],
+  ])('goes by the calendar in %s: booking %s gives %i', async (timezone, day, status) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T01:15:00Z') })
+    try {
+      vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ timezone } as any)
+      vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'patient-1' } as any)
+      vi.mocked(prisma.staff.findFirst).mockResolvedValue({ id: 'doctor-1' } as any)
+      vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.appointment.create).mockResolvedValue({ id: 'new-apt-id' } as any)
+      const response = await POST(
+        new NextRequest('http://localhost:3000/api/appointments', {
+          method: 'POST',
+          body: JSON.stringify({
+            patientId: 'patient-1',
+            doctorId: 'doctor-1',
+            scheduledDate: day,
+            scheduledTime: '06:00', // passed today: fine, a walk-in entered late
+          }),
+        })
+      )
+      expect(response.status).toBe(status)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('should return 400 for missing required fields', async () => {

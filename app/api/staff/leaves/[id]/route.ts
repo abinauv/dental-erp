@@ -6,7 +6,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET - Get single leave request details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -19,7 +19,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const leave = await prisma.leave.findFirst({
       where: {
         id,
-        staff: { hospitalId },
+        staff: {
+          hospitalId,
+          ...(session.user.role === 'ADMIN' ? {} : { id: session.user.staffId || '__no_staff__' }),
+        },
       },
       include: {
         staff: {
@@ -85,14 +88,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       )
     }
 
-    // Only admin can approve/reject, staff can only cancel their own
-    if (status === 'APPROVED' || status === 'REJECTED') {
-      if (session.user.role !== 'ADMIN') {
-        return NextResponse.json(
-          { error: await translateError('Only admin can approve or reject leaves') },
-          { status: 403 }
-        )
-      }
+    const isAdmin = session.user.role === 'ADMIN'
+    if (!isAdmin && existingLeave.staffId !== session.user.staffId) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+    }
+
+    if (!isAdmin && (status !== 'CANCELLED' || existingLeave.status !== 'PENDING')) {
+      return NextResponse.json(
+        { error: await translateError('You can only cancel your own pending leave request') },
+        { status: 403 }
+      )
+    }
+
+    if (status !== undefined && !['APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) {
+      return NextResponse.json(
+        { error: await translateError('Invalid leave status') },
+        { status: 400 }
+      )
     }
 
     const updateData: any = {}
@@ -171,7 +183,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -193,6 +205,10 @@ export async function DELETE(
         { error: await translateError('Leave request not found') },
         { status: 404 }
       )
+    }
+
+    if (session.user.role !== 'ADMIN' && leave.staffId !== session.user.staffId) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
     }
 
     // Can only delete pending leaves

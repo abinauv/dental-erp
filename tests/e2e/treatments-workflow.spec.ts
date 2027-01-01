@@ -80,6 +80,22 @@ test.describe('Treatment Workflow', () => {
         })
       }
     })
+
+    test('selects a procedure from the categorized dropdown with the mouse', async ({
+      adminPage: page,
+    }) => {
+      await page.goto('/treatments/new')
+      const procedureSelect = page.getByRole('combobox').nth(1)
+      await expect(procedureSelect).toBeVisible()
+      await procedureSelect.click()
+
+      const firstProcedure = page.getByRole('option').first()
+      await expect(firstProcedure).toBeVisible()
+      const procedureName = await firstProcedure.textContent()
+      await firstProcedure.click()
+
+      await expect(procedureSelect).toContainText(procedureName?.trim() || '')
+    })
   })
 
   test.describe('Treatment Plans', () => {

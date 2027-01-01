@@ -11,6 +11,13 @@ const optionalString = z.preprocess(
   z.string().optional()
 )
 
+const optionalWebsite = z.preprocess((val) => {
+  if (typeof val !== 'string') return val
+  const website = val.trim()
+  if (!website) return undefined
+  return /^https?:\/\//i.test(website) ? website : `https://${website}`
+}, z.string().url().optional())
+
 /** A string that parses to a real IANA time zone (e.g. "Asia/Kolkata"). */
 function isValidTimeZone(tz: string): boolean {
   try {
@@ -31,10 +38,7 @@ const clinicInfoSchema = z.object({
     (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
     z.string().email().optional()
   ),
-  website: z.preprocess(
-    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-    z.string().url().optional()
-  ),
+  website: optionalWebsite,
   address: z.string().min(1),
   city: z.string().min(1),
   state: z.string().min(1),
@@ -151,6 +155,13 @@ export async function POST(req: NextRequest) {
       message: 'Clinic information saved successfully',
     })
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: await translateError('Validation failed'), details: error.issues },
+        { status: 400 }
+      )
+    }
+
     logger.error({ err: error }, 'Update clinic info error:')
     return NextResponse.json(
       { error: await translateError(error.message || 'Failed to update clinic information') },

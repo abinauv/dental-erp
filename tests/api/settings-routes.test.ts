@@ -313,6 +313,53 @@ describe('POST /api/settings/clinic', () => {
     })
   })
 
+  it('adds HTTPS to a website value without a scheme', async () => {
+    mockAuth()
+    vi.mocked(prisma.hospital.update).mockResolvedValue({ id: 'h1' } as any)
+
+    const res = await clinicPOST(
+      makeReq('/api/settings/clinic', 'POST', {
+        name: 'Clinic',
+        phone: '9876543210',
+        address: 'Addr',
+        city: 'City',
+        state: 'State',
+        pincode: '110001',
+        website: 'www.example.com',
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(prisma.hospital.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ website: 'https://www.example.com' }),
+      })
+    )
+  })
+
+  it('returns 400 for an invalid website URL', async () => {
+    mockAuth()
+
+    const res = await clinicPOST(
+      makeReq('/api/settings/clinic', 'POST', {
+        name: 'Clinic',
+        phone: '9876543210',
+        address: 'Addr',
+        city: 'City',
+        state: 'State',
+        pincode: '110001',
+        website: 'https://not a valid URL',
+      })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(400)
+    expect(body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: ['website'] })])
+    )
+    expect(prisma.hospital.update).not.toHaveBeenCalled()
+  })
+
   it('persists regional settings (locale, currency, country, timezone)', async () => {
     mockAuth()
     vi.mocked(prisma.hospital.update).mockResolvedValue({ id: 'h1' } as any)
@@ -356,8 +403,7 @@ describe('POST /api/settings/clinic', () => {
         locale: 'xx-YY',
       })
     )
-    // Zod validation error → catch block → 500
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(400)
   })
 
   it('rejects a malformed currency code', async () => {
@@ -373,10 +419,10 @@ describe('POST /api/settings/clinic', () => {
         currency: 'dollars',
       })
     )
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(400)
   })
 
-  it('returns 500 for validation error (missing name)', async () => {
+  it('returns 400 for validation error (missing name)', async () => {
     mockAuth()
     const res = await clinicPOST(
       makeReq('/api/settings/clinic', 'POST', {
@@ -387,8 +433,7 @@ describe('POST /api/settings/clinic', () => {
         pincode: '400001',
       })
     )
-    // Zod validation error goes to catch block → 500
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(400)
   })
 
   it('converts empty optional strings to undefined', async () => {

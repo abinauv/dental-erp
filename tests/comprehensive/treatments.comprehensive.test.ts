@@ -259,6 +259,29 @@ describe('Treatments API - Comprehensive Tests', () => {
       expect(data.status).toBe('PLANNED')
     })
 
+    it('should store an empty appointment selection as null', async () => {
+      mockPrisma.treatment.findFirst.mockResolvedValue(null)
+      mockPrisma.treatment.create.mockResolvedValue({ id: 'trt-1' })
+
+      const request = new NextRequest('http://localhost/api/treatments', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: mockPatientId,
+          procedureId: mockProcedureId,
+          doctorId: mockDoctorId,
+          appointmentId: '',
+        }),
+      })
+      const response = await POST(request)
+
+      expect(response.status).toBe(201)
+      expect(mockPrisma.treatment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ appointmentId: null }),
+        })
+      )
+    })
+
     it('should reject treatment creation without required fields', async () => {
       const request = new NextRequest('http://localhost/api/treatments', {
         method: 'POST',
@@ -681,6 +704,7 @@ describe('Treatments API - Comprehensive Tests', () => {
       const response = await POST(request)
 
       expect(response.status).toBe(201)
+      expect(mockPrisma.treatment.create.mock.calls[0][0].data.cost).toBe(0)
     })
 
     it('should handle negative cost gracefully', async () => {

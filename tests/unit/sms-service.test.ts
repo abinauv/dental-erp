@@ -447,3 +447,22 @@ describe('SMSService - checkBalance', () => {
     expect(result.currency).toBe('INR')
   })
 })
+
+describe('SMSService - Bulk Results', () => {
+  it('preserves success ids and failures for each recipient', async () => {
+    const { smsService } = smsServiceModule
+    vi.spyOn(smsService, 'sendSMS')
+      .mockResolvedValueOnce('sms-1')
+      .mockRejectedValueOnce(new Error('Invalid phone number format'))
+
+    const results = await smsService.sendBulkSMS([
+      { hospitalId: 'hospital-1', phone: '9876543210', message: 'First' },
+      { hospitalId: 'hospital-1', phone: '1234567890', message: 'Second' },
+    ])
+
+    expect(results).toEqual([
+      { success: true, id: 'sms-1' },
+      { success: false, error: 'Invalid phone number format' },
+    ])
+  })
+})

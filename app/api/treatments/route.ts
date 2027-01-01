@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
         hospitalId,
         treatmentNo,
         patientId,
-        appointmentId,
+        appointmentId: appointmentId || null,
         procedureId,
         doctorId,
         toothNumbers: toothNumbers || null,
@@ -271,7 +271,7 @@ export async function POST(request: NextRequest) {
         complications,
         followUpRequired,
         followUpDate: followUpDate ? new Date(followUpDate) : null,
-        cost: cost || procedure.basePrice,
+        cost: cost ?? procedure.basePrice,
         status: 'PLANNED',
       },
       include: {
