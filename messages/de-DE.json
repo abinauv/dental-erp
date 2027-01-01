@@ -3225,7 +3225,9 @@
       "smsTestFailed": "Failed to send test SMS",
       "emailTestFailed": "Failed to send test email",
       "smsTestSuccess": "Test SMS sent successfully",
-      "emailTestSuccess": "Test email sent successfully"
+      "emailTestSuccess": "Test email sent successfully",
+      "secretSavedPlaceholder": "Gespeichert. Leer lassen, um den Wert zu behalten",
+      "reviewUrlInvalid": "Geben Sie den vollständigen Bewertungslink ein, beginnend mit https://"
     },
     "formsList": {
       "title": "Form Templates",
