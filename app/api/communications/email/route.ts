@@ -15,22 +15,25 @@ const historySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 })
 
+// An attachment carries its own content; anything else in it is refused.
+const attachmentsSchema = z
+  .array(
+    z.strictObject({
+      filename: z.string().min(1).max(200),
+      content: z.string().max(10_000_000),
+      contentType: z.string().max(200).optional(),
+    })
+  )
+  .max(10)
+  .optional()
+
 const sendEmailSchema = z.object({
   to: z.string().email(),
-  subject: z.string().min(1),
-  body: z.string().min(1),
+  subject: z.string().min(1).max(500),
+  body: z.string().min(1).max(500_000),
   patientId: z.string().optional(),
   templateId: z.string().optional(),
-  attachments: z
-    .array(
-      z.object({
-        filename: z.string(),
-        path: z.string().optional(),
-        content: z.string().optional(),
-        contentType: z.string().optional(),
-      })
-    )
-    .optional(),
+  attachments: attachmentsSchema,
   scheduledFor: z.string().datetime().optional(),
 })
 
@@ -38,16 +41,7 @@ const sendWithTemplateSchema = z.object({
   to: z.string().email(),
   templateId: z.string(),
   variables: z.record(z.string(), z.any()),
-  attachments: z
-    .array(
-      z.object({
-        filename: z.string(),
-        path: z.string().optional(),
-        content: z.string().optional(),
-        contentType: z.string().optional(),
-      })
-    )
-    .optional(),
+  attachments: attachmentsSchema,
   patientId: z.string().optional(),
 })
 
