@@ -11,6 +11,12 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.2.3] - 2027-01-01
+
+A security release: please update soon, above all if your clinic takes payments
+through Razorpay. It also fixes wrong tax on edited invoices. One database
+migration.
+
 ### Security
 
 - **Anyone could mark an invoice as paid, on clinics using Razorpay.** Payment
@@ -32,6 +38,36 @@ before it are not itemized here; see the git history and the
 - Appointment reminder emails could carry another clinic's signature on
   installations with more than one clinic.
 
+### Fixed
+
+- **Saving a draft invoice again for a patient in another state charged 99% IGST**
+  instead of 18% (#137, by @ZoliQua). Affects invoices edited since 3.1.0; see
+  Upgrading for how to find them.
+- The tax preview in the invoice form ignored the clinic's country and the
+  patient's state (#139, by @ZoliQua). Invoices were saved with the right tax.
+- Clicking a tooth submitted the treatment form, and the lower teeth were shown in
+  reverse order (#138, by @ZoliQua).
+- Membership plans couldn't be created or edited.
+- Only purchases could be recorded as stock transactions, not usage, wastage,
+  returns, sales or adjustments.
+- "Create Template" and "Create Survey" on the Communications page did nothing.
+- A treatment entered at cost 0 was saved at the procedure's full price.
+- Invoice numbers were blank on the patient page.
+- Any staff member could file, cancel or delete someone else's leave, and mark
+  attendance. Now only admins can, and other staff manage their own leave.
+- Appointments went by the server's time zone (UTC in Docker) instead of the
+  clinic's: times that had passed were still offered today, video consultations
+  were saved hours off, and the waiting time at check-in was wrong.
+- Patients can be found by full name, a clinic website is accepted without
+  `https://`, and bulk SMS no longer counts failures as sent.
+
+Most of these are based on @Vishal2Sharma's work in #143.
+
+### Changed
+
+- Nodemailer 11, which fixes a way for a malicious mail server to stall the app,
+  and other dependency updates.
+
 ### Upgrading
 
 - One migration, applied automatically by the Docker image:
@@ -48,6 +84,16 @@ before it are not itemized here; see the git history and the
 - **If you have connected devices:** they're refused until they send a key. On the
   Devices page, use the key button to create one per device. See
   [docs/DEVICE_INTEGRATION.md](docs/DEVICE_INTEGRATION.md).
+- **If you invoice patients in other states (India):** look for invoices with an
+  IGST rate above 28%. Opening a draft and saving it corrects it; an invoice that
+  was already issued needs a correction. To list them:
+
+  ```sql
+  SELECT i.invoiceNo, i.status, i.totalAmount, t.rate
+  FROM Invoice i, JSON_TABLE(i.taxComponents, '$[*]' COLUMNS (
+    code VARCHAR(20) PATH '$.code', rate VARCHAR(20) PATH '$.rate')) t
+  WHERE t.code = 'IGST' AND t.rate + 0 > 28;
+  ```
 
 ## [3.2.2] - 2026-12-23
 
