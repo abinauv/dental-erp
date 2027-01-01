@@ -3,6 +3,19 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
+import { typedPhone } from '@/lib/patient-auth'
+import { isTime } from '@/lib/working-hours'
+import { AppointmentType } from '@/lib/generated/prisma/enums'
+import { z } from 'zod'
+
+const bookingSchema = z.object({
+  phone: z.unknown().transform(typedPhone),
+  doctorId: z.string().min(1).max(64),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
+  time: z.string().refine(isTime),
+  type: z.enum(AppointmentType).catch('CONSULTATION'),
+  chiefComplaint: z.string().trim().max(500).nullish(),
+})
 
 /**
  * POST: Public booking endpoint.
@@ -12,42 +25,37 @@ import { translateError } from '@/lib/i18n/api-messages'
 export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params
-    const body = await req.json()
-    const { phone, doctorId, date, time, type, chiefComplaint } = body as {
-      phone: string
-      doctorId: string
-      date: string
-      time: string
-      type?: string
-      chiefComplaint?: string
-    }
 
-    if (!phone || !doctorId || !date || !time) {
+    // Unauthenticated endpoint: throttle per IP before anything is looked up,
+    // and per phone.
+    const WINDOW = 10 * 60 * 1000
+    const tooMany = async () =>
+      NextResponse.json(
+        { error: await translateError('Too many booking attempts. Please try again later.') },
+        { status: 429 }
+      )
+    if (!(await checkRateLimit(`public-book-ip:${getClientIp(req)}`, 20, WINDOW)).allowed) {
+      return tooMany()
+    }
+    const parsed = bookingSchema.safeParse(await req.json())
+    const phone = parsed.success ? parsed.data.phone : null
+    if (!parsed.success || !phone) {
       return NextResponse.json(
         { error: await translateError('Phone, doctor, date, and time are required') },
         { status: 400 }
       )
     }
+    const counted = `public-book:${slug.toLowerCase()}:${phone.replace(/\D/g, '')}`
+    if (!(await checkRateLimit(counted, 10, WINDOW)).allowed) return tooMany()
 
-    // Unauthenticated endpoint: throttle per IP (and per phone).
-    const WINDOW = 10 * 60 * 1000
-    const [byIp, byPhone] = await Promise.all([
-      checkRateLimit(`public-book-ip:${getClientIp(req)}`, 20, WINDOW),
-      checkRateLimit(`public-book:${slug}:${phone}`, 10, WINDOW),
-    ])
-    if (!byIp.allowed || !byPhone.allowed) {
-      return NextResponse.json(
-        { error: await translateError('Too many booking attempts. Please try again later.') },
-        { status: 429 }
-      )
-    }
+    const { doctorId, date, time, type, chiefComplaint } = parsed.data
 
     const hospital = await prisma.hospital.findUnique({
       where: { slug },
-      select: { id: true, patientPortalEnabled: true },
+      select: { id: true, isActive: true, patientPortalEnabled: true },
     })
 
-    if (!hospital) {
+    if (!hospital?.isActive) {
       return NextResponse.json({ error: await translateError('Clinic not found') }, { status: 404 })
     }
 
@@ -86,7 +94,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     }
 
     // Check for duplicate booking
-    const dateObj = new Date(date)
+    const dateObj = new Date(date.slice(0, 10))
+    if (Number.isNaN(dateObj.getTime())) {
+      return NextResponse.json({ error: await translateError('Invalid date') }, { status: 400 })
+    }
     const existing = await prisma.appointment.findFirst({
       where: {
         hospitalId: hospital.id,
@@ -122,7 +133,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         doctorId,
         scheduledDate: dateObj,
         scheduledTime: time,
-        appointmentType: (type as any) || 'CONSULTATION',
+        appointmentType: type,
         status: 'SCHEDULED',
         chiefComplaint: chiefComplaint || null,
       },

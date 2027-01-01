@@ -45,6 +45,15 @@ before it are not itemized here; see the git history and the
   mobile app. The role used to be taken from the sign-in: up to five minutes old
   on the web, up to eight hours old on a phone. Mobile sign-in limits attempts per
   account and per address, whatever way the email address is written.
+- **Patient portal sign-in counts attempts per phone number as the clinic has it
+  on file**, a code works once, and the answer no longer says whether a number
+  belongs to a patient. Switching the portal off, or changing a patient's number,
+  ends the sessions opened with it. Online booking checks its input the same way.
+
+### Fixed
+
+- **Patients can sign in to the portal on a clinic network without https.** The
+  sign-in cookie was marked for https only, so browsers dropped it.
 
 ### Upgrading
 
