@@ -1,3 +1,10 @@
+> [!CAUTION]
+> **Security update: please update to [3.2.3](https://github.com/abinauv/dental-erp/releases/tag/v3.2.3).**
+> If you take payments through Razorpay on any version from 2.0.0 to 3.2.2, anyone could mark an
+> invoice as paid without paying. After updating, set a Webhook Secret in Settings → Billing.
+> [What to do](https://github.com/abinauv/dental-erp/issues/151) ·
+> [Security advisory](https://github.com/abinauv/dental-erp/security/advisories/GHSA-gvmv-2vhx-mrqq)
+
 <div align="center">
 
 <img src="app/icon.svg" width="88" height="88" alt="DentalERP logo" />
