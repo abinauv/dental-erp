@@ -84,6 +84,21 @@ describe('POST /api/ai/query', () => {
     expect(res.status).toBe(401)
   })
 
+  it('is for the roles that can open the reports page', async () => {
+    mockAuth()
+    await queryPOST(makeReq('/api/ai/query', 'POST', {}))
+    expect(requireAuthAndRole).toHaveBeenCalledWith(['ADMIN', 'ACCOUNTANT', 'DOCTOR'])
+  })
+
+  it('keeps stock levels to admins, as the inventory screen does', async () => {
+    mockAuth({ user: { id: 'u2', name: 'Doctor', role: 'DOCTOR' } })
+    const spec = '{"model":"inventoryItem","filters":{"lowStock":true},"limit":10}'
+    mockComplete.mockResolvedValue({ content: spec })
+    mockExtractJSON.mockReturnValue(spec)
+    const res = await queryPOST(makeReq('/api/ai/query', 'POST', { query: 'low stock' }))
+    expect(res.status).toBe(403)
+  })
+
   it('returns 400 when query is missing', async () => {
     mockAuth()
     const res = await queryPOST(makeReq('/api/ai/query', 'POST', {}))

@@ -11,6 +11,15 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Security
+
+- **The AI chat and command bar ignored roles.** Any signed-in staff member could
+  ask them to record a payment, create an invoice, or show invoices, staff, stock
+  and treatments, whatever their role allows in the app. Both are now limited to
+  what the person can do on the app's own screens. The report builder and the AI
+  analysis of the audit log had the same gap and now follow the Reports page
+  (admins, accountants and doctors) and the audit log (admins).
+
 ## [3.3.0] - 2027-01-01
 
 Tells admins when their installation needs a security update. Please update to

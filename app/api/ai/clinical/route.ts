@@ -36,7 +36,7 @@ function safeParseJSON(raw: string): Record<string, unknown> | null {
 // Router
 // ---------------------------------------------------------------------------
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error) return error
 
   let body: Record<string, unknown>
@@ -60,6 +60,10 @@ export async function POST(req: NextRequest) {
     case 'duplicate_check':
       return duplicateCheck(hospitalId!, body)
     case 'audit_analysis':
+      // As the audit log itself (GET /api/audit-log).
+      if (user.role !== 'ADMIN') {
+        return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+      }
       return auditAnalysis(hospitalId!, body)
     default:
       return NextResponse.json(

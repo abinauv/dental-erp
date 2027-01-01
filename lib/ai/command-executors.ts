@@ -7,6 +7,7 @@
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { getTaxProvider } from '@/lib/tax'
+import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1339,11 +1340,31 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
 // ---------------------------------------------------------------------------
 // Dispatcher — maps intent name to executor
 // ---------------------------------------------------------------------------
+
+/** The signed-in person an action runs for. */
+export interface IntentCaller {
+  hospitalId: string
+  role: string
+}
+
+/**
+ * Runs an action the model picked, if the person asking may do it. Returns
+ * null for an action that doesn't exist.
+ */
 export async function executeIntent(
   intent: string,
   params: Record<string, string>,
-  hospitalId: string
+  { hospitalId, role }: IntentCaller
 ): Promise<any> {
+  if (!Object.hasOwn(INTENT_ROLES, intent)) return null
+  if (!mayRunIntent(intent, role)) {
+    return {
+      success: false,
+      notAllowed: true,
+      message: 'Your role does not have access to this in the app, so I cannot do it for you.',
+    }
+  }
+
   switch (intent) {
     // Patient
     case 'create_patient':

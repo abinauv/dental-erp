@@ -239,13 +239,19 @@ ${contextStr}`
           messageComplexity = 'complex'
         }
         // For all other actions, keep the complexity from intent detection (defaults to "simple")
-        const result = await executeIntent(parsed.action, parsed.params || {}, hospitalId)
+        const result = await executeIntent(parsed.action, parsed.params || {}, {
+          hospitalId,
+          role: user.role,
+        })
         if (result) {
+          const outcome = result.success
+            ? 'The above action was ACTUALLY executed in the database. Report the real result to the user.'
+            : 'The above action was NOT carried out. Tell the user so, and why.'
           actionContext = `\n\n--- ACTION RESULT ---
 Action: ${parsed.action}
 ${JSON.stringify(result, null, 2)}
 ---
-IMPORTANT: The above action was ACTUALLY executed in the database. Report the real result to the user. Do NOT invent different details.`
+IMPORTANT: ${outcome} Do NOT invent different details.`
         }
       }
     } catch {

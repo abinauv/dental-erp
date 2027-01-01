@@ -17,6 +17,10 @@ const {
   executeIntent,
 } = await import('@/lib/ai/command-executors')
 
+const { INTENT_ROLES } = await import('@/lib/ai/intent-permissions')
+
+const ADMIN = { hospitalId: 'h1', role: 'ADMIN' }
+
 describe('Command Executors', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -353,14 +357,14 @@ describe('Command Executors', () => {
       const result = await executeIntent(
         'create_patient',
         { firstName: 'Test', lastName: 'User', phone: '123' },
-        'h1'
+        ADMIN
       )
       expect(result.success).toBe(true)
     })
 
     it('routes search_patients intent', async () => {
       ;(prisma.patient.findMany as any).mockResolvedValue([])
-      const result = await executeIntent('search_patients', { query: 'test' }, 'h1')
+      const result = await executeIntent('search_patients', { query: 'test' }, ADMIN)
       expect(result.success).toBe(true)
     })
 
@@ -372,7 +376,7 @@ describe('Command Executors', () => {
       ;(prisma.inventoryItem.findMany as any).mockResolvedValue([])
       ;(prisma.labOrder.count as any).mockResolvedValue(0)
 
-      const result = await executeIntent('daily_summary', {}, 'h1')
+      const result = await executeIntent('daily_summary', {}, ADMIN)
       expect(result.success).toBe(true)
     })
 
@@ -392,12 +396,12 @@ describe('Command Executors', () => {
         balanceAmount: 118,
       })
 
-      const result = await executeIntent('generate_invoice', { query: 'A' }, 'h1')
+      const result = await executeIntent('generate_invoice', { query: 'A' }, ADMIN)
       expect(result.success).toBe(true)
     })
 
     it('returns null for unknown intent', async () => {
-      const result = await executeIntent('unknown_intent', {}, 'h1')
+      const result = await executeIntent('unknown_intent', {}, ADMIN)
       expect(result).toBeNull()
     })
 
@@ -471,8 +475,64 @@ describe('Command Executors', () => {
 
       for (const intent of intents) {
         // Each should run without throwing
-        const result = await executeIntent(intent, {}, 'h1')
+        const result = await executeIntent(intent, {}, ADMIN)
         expect(result).toBeDefined()
+      }
+    })
+  })
+
+  // The executors write to the database directly, so nothing else checks the
+  // role. These are the roles that can do the same in the app: the API route's
+  // rule and who can open the screen.
+  describe('role limits', () => {
+    const ROLES = ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH']
+    const refusedFor: Record<string, string[]> = {
+      record_payment: ['DOCTOR', 'LAB_TECH'],
+      create_invoice: ['DOCTOR', 'LAB_TECH'],
+      generate_invoice: ['DOCTOR', 'LAB_TECH'],
+      show_invoices: ['DOCTOR', 'LAB_TECH'],
+      check_overdue: ['DOCTOR', 'LAB_TECH'],
+      show_revenue: ['RECEPTIONIST', 'LAB_TECH'],
+      show_staff: ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      check_stock: ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      low_stock: ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      add_inventory_item: ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      update_stock: ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      create_treatment: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      complete_treatment: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      show_treatments: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      create_prescription: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      show_prescriptions: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      add_medication: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      search_medications: ['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+      create_lab_order: ['RECEPTIONIST', 'ACCOUNTANT'],
+      update_lab_order: ['RECEPTIONIST', 'ACCOUNTANT'],
+      show_lab_orders: ['RECEPTIONIST', 'ACCOUNTANT'],
+    }
+
+    it('covers every action, and only refuses who the app refuses', () => {
+      for (const [intent, allowed] of Object.entries(INTENT_ROLES)) {
+        expect([intent, ROLES.filter((role) => !allowed.includes(role))]).toEqual([
+          intent,
+          refusedFor[intent] ?? [],
+        ])
+      }
+    })
+
+    it('refuses without touching the database', async () => {
+      const result = await executeIntent(
+        'record_payment',
+        { invoiceNo: 'INV-1', amount: '100' },
+        { hospitalId: 'h1', role: 'LAB_TECH' }
+      )
+      expect(result).toMatchObject({ success: false, notAllowed: true })
+      expect(prisma.invoice.findFirst).not.toHaveBeenCalled()
+      expect(prisma.payment.create).not.toHaveBeenCalled()
+    })
+
+    it('has no way in through an inherited property name', async () => {
+      for (const intent of ['constructor', '__proto__', 'toString']) {
+        expect(await executeIntent(intent, {}, ADMIN)).toBeNull()
       }
     })
   })

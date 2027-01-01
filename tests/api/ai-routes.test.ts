@@ -198,6 +198,25 @@ describe('POST /api/ai/chat', () => {
     expect(data.error).toBe('Invalid JSON')
   })
 
+  it('does not run what the role cannot do in the app, and says so', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    vi.mocked(complete).mockResolvedValue({
+      content: '{"action":"show_invoices","params":{},"complexity":"simple"}',
+    } as any)
+    vi.mocked(streamResponse).mockResolvedValue(new Response('ok'))
+    await chatPOST(
+      new Request('http://localhost/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'show invoices' }] }),
+      })
+    )
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
+    const system = vi.mocked(streamResponse).mock.calls[0][0][0].content
+    expect(system).toContain('NOT carried out')
+    expect(system).not.toContain('ACTUALLY executed')
+  })
+
   it('returns 400 when messages array is empty', async () => {
     const req = new Request('http://localhost/api/ai/chat', {
       method: 'POST',
@@ -321,6 +340,21 @@ describe('POST /api/ai/command', () => {
     mockAuth()
     setupHospitalMock()
     vi.mocked(prisma.aISkillExecution.create).mockResolvedValue({ id: 'exec-1' } as any)
+  })
+
+  it('does not run what the role cannot do in the app', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    vi.mocked(complete).mockResolvedValue({
+      content: '{"intent":"show_invoices","params":{}}',
+    } as any)
+    const res = await commandPOST(
+      new Request('http://localhost/api/ai/command', {
+        method: 'POST',
+        body: JSON.stringify({ command: 'show invoices' }),
+      })
+    )
+    expect((await res.json()).result).toMatchObject({ success: false, notAllowed: true })
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
   })
 
   it('returns 401 when unauthenticated', async () => {
@@ -872,6 +906,18 @@ describe('POST /api/ai/clinical', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAuth()
+  })
+
+  it('keeps the audit log to admins', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    const res = await clinicalPOST(
+      new NextRequest('http://localhost/api/ai/clinical', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'audit_analysis' }),
+      })
+    )
+    expect(res.status).toBe(403)
+    expect(prisma.auditLog.findMany).not.toHaveBeenCalled()
   })
 
   it('returns 400 for unknown clinical type', async () => {
