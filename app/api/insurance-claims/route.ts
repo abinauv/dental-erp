@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate claim number
-    const claimNumber = await generateClaimNo(prisma)
+    const claimNumber = await generateClaimNo(prisma, hospitalId)
 
     // Create insurance claim
     const claim = await prisma.insuranceClaim.create({

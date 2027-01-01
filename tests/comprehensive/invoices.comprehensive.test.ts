@@ -272,6 +272,8 @@ describe('Invoices API - Comprehensive Tests', () => {
 
       expect(response.status).toBe(201)
       expect(data.invoiceNo).toBe('INV202501290001')
+      // The next number in this clinic's own series.
+      expect(mockGenerateInvoiceNo).toHaveBeenCalledWith(mockPrisma, mockHospitalId)
     })
 
     it('should reject invoice without patient', async () => {

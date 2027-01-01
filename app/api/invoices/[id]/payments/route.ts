@@ -147,7 +147,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Generate payment number
-    const paymentNo = await generatePaymentNo(prisma)
+    const paymentNo = await generatePaymentNo(prisma, hospitalId)
 
     // Create payment
     const payment = await prisma.payment.create({

@@ -110,6 +110,8 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
 
     expect(res.status).toBe(201)
     expect(data.payment.paymentNo).toBe('PAY001')
+    // The next number in this clinic's own series.
+    expect(mockGeneratePaymentNo).toHaveBeenCalledWith(prisma, 'h1')
     expect(prisma.invoice.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'PAID' }),

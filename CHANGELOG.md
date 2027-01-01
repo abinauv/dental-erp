@@ -54,6 +54,9 @@ before it are not itemized here; see the git history and the
 
 - **Patients can sign in to the portal on a clinic network without https.** The
   sign-in cookie was marked for https only, so browsers dropped it.
+- **Invoice, payment and claim numbers count per clinic.** On a server with several
+  clinics they shared one series, so one clinic's numbers moved on with
+  another's, and the series stopped after 9999 in a month.
 
 ### Upgrading
 
