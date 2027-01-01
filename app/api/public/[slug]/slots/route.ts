@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { clinicNow } from '@/lib/clinic-time'
 import { translateError } from '@/lib/i18n/api-messages'
-import { clinicHoursOn, DEFAULT_CLINIC_HOURS, weekdayOf } from '@/lib/working-hours'
+import { clinicHoursOn, DEFAULT_CLINIC_HOURS, usableShift, weekdayOf } from '@/lib/working-hours'
 
 /**
  * GET: Public slot availability by hospital slug.
@@ -67,9 +67,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
 
     // Doctor's shift
     const dayOfWeek = weekdayOf(dateObj)
-    const doctorShift = await prisma.staffShift.findUnique({
-      where: { staffId_dayOfWeek: { staffId: doctorId, dayOfWeek } },
-    })
+    const doctorShift = usableShift(
+      await prisma.staffShift.findUnique({
+        where: { staffId_dayOfWeek: { staffId: doctorId, dayOfWeek } },
+      })
+    )
 
     // Existing appointments
     const existingAppointments = await prisma.appointment.findMany({

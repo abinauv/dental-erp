@@ -3,6 +3,7 @@
 
 import prisma from '@/lib/prisma'
 import { enqueue } from '@/lib/queue'
+import { fillTemplate } from '@/lib/template-variables'
 
 export interface SMSConfig {
   gateway: 'MSG91' | 'TEXTLOCAL' | 'FAST2SMS' | 'TWILIO'
@@ -370,14 +371,7 @@ class SMSService {
       throw new Error('Template not found or inactive')
     }
 
-    let content = template.content
-
-    // Replace variables in template
-    for (const [key, value] of Object.entries(variables)) {
-      content = content.replace(new RegExp(`{{${key}}}`, 'g'), value)
-    }
-
-    return content
+    return fillTemplate(template.content, variables)
   }
 
   async getDeliveryStatus(smsLogId: string): Promise<string> {

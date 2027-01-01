@@ -31,6 +31,10 @@ before it are not itemized here; see the git history and the
 - **Staff documents are for admins and the person they are about**, and import
   spreadsheets for admins. Forms and documents can only refer to patients,
   appointments and treatments of the same clinic.
+- **Shift times, leave lengths and message templates are checked before they are
+  used**, so that one clinic's input can't slow the server down for the others.
+  Shifts must be times of day and a leave request covers at most a year. Names
+  filled into an email template are inserted as text, not as HTML.
 
 ### Upgrading
 

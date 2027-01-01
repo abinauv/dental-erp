@@ -4,6 +4,8 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
+const MAX_LEAVE_MS = 366 * 24 * 60 * 60 * 1000
+
 // GET - Get leave requests with filters
 export async function GET(request: NextRequest) {
   const { error, hospitalId, session } = await requireAuthAndRole()
@@ -145,6 +147,14 @@ export async function POST(request: NextRequest) {
     if (end < start) {
       return NextResponse.json(
         { error: await translateError('End date must be after start date') },
+        { status: 400 }
+      )
+    }
+
+    // Approving a leave writes one attendance row per day.
+    if (!(end.getTime() - start.getTime() <= MAX_LEAVE_MS)) {
+      return NextResponse.json(
+        { error: await translateError('A leave request can cover at most one year') },
         { status: 400 }
       )
     }

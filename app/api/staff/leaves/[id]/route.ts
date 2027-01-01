@@ -4,6 +4,8 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
+const MAX_LEAVE_MS = 366 * 24 * 60 * 60 * 1000
+
 // GET - Get single leave request details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { error, hospitalId, session } = await requireAuthAndRole()
@@ -103,6 +105,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (status !== undefined && !['APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) {
       return NextResponse.json(
         { error: await translateError('Invalid leave status') },
+        { status: 400 }
+      )
+    }
+
+    // Approving writes one attendance row per day.
+    if (
+      status === 'APPROVED' &&
+      existingLeave.endDate.getTime() - existingLeave.startDate.getTime() > MAX_LEAVE_MS
+    ) {
+      return NextResponse.json(
+        { error: await translateError('A leave request can cover at most one year') },
         { status: 400 }
       )
     }

@@ -4,7 +4,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { clinicNow } from '@/lib/clinic-time'
 import { translateError } from '@/lib/i18n/api-messages'
-import { clinicHoursOn, DEFAULT_CLINIC_HOURS, weekdayOf } from '@/lib/working-hours'
+import { clinicHoursOn, DEFAULT_CLINIC_HOURS, usableShift, weekdayOf } from '@/lib/working-hours'
 
 // GET - Get available time slots for a doctor on a specific date
 export async function GET(request: NextRequest) {
@@ -64,14 +64,16 @@ export async function GET(request: NextRequest) {
 
     // Get doctor's shift for the day of week
     const dayOfWeek = weekdayOf(dateObj)
-    const doctorShift = await prisma.staffShift.findUnique({
-      where: {
-        staffId_dayOfWeek: {
-          staffId: doctorId,
-          dayOfWeek,
+    const doctorShift = usableShift(
+      await prisma.staffShift.findUnique({
+        where: {
+          staffId_dayOfWeek: {
+            staffId: doctorId,
+            dayOfWeek,
+          },
         },
-      },
-    })
+      })
+    )
 
     // Get existing appointments for the doctor on this date
     const existingAppointments = await prisma.appointment.findMany({

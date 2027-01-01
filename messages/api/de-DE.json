@@ -1,5 +1,6 @@
 {
   "A device with this serial number already exists": "Ein Gerät mit dieser Seriennummer existiert bereits",
+  "A leave request can cover at most one year": "Ein Urlaubsantrag kann höchstens ein Jahr umfassen",
   "A partial approval needs the approved amount": "Für eine Teilgenehmigung wird der genehmigte Betrag benötigt",
   "A patient with this phone number already exists": "Ein Patient mit dieser Telefonnummer existiert bereits",
   "A procedure with this name already exists": "Eine Leistung mit diesem Namen existiert bereits",
@@ -481,6 +482,7 @@
   "Referrer patient, referred name, and phone are required": "Empfehlender Patient, Name und Telefonnummer der empfohlenen Person sind erforderlich",
   "Refund amount ({refund}) exceeds payment amount ({amount})": "Der Erstattungsbetrag ({refund}) übersteigt den Zahlungsbetrag ({amount})",
   "Room not found": "Raum nicht gefunden",
+  "Shift times must be times of day, such as 09:00": "Schichtzeiten müssen Uhrzeiten sein, zum Beispiel 09:00",
   "SKU already exists": "Diese SKU existiert bereits",
   "SMS API key not configured": "Der SMS-API-Schlüssel ist nicht eingerichtet",
   "SMS can only be scheduled between 9 AM and 9 PM IST": "SMS können nur zwischen 9 und 21 Uhr IST geplant werden",

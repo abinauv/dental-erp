@@ -120,6 +120,19 @@ describe.each(routes)('%s slots with weekly clinic hours', (_name, get) => {
     expect(body.reason).toBe('The clinic is closed on this day')
   })
 
+  it('uses the clinic’s hours when a saved shift isn’t two times of day', async () => {
+    for (const shift of [
+      { startTime: '00:00', endTime: '99:99' },
+      { startTime: 'x', endTime: '12:00' },
+    ]) {
+      vi.mocked(prisma.staffShift.findUnique).mockResolvedValue(shift)
+      const open = await (await get(MONDAY)).json()
+      expect(open.slots.map((s) => s.time)).toEqual(['10:00', '10:30', '11:00', '11:30'])
+      // And on a closed day such a shift doesn't open it.
+      expect(await (await get(SUNDAY)).json()).toMatchObject({ available: false, slots: [] })
+    }
+  })
+
   it('still offers a doctor’s own shift on a closed day', async () => {
     vi.mocked(prisma.staffShift.findUnique).mockResolvedValue({
       startTime: '10:00',

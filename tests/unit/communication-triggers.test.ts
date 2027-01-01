@@ -74,6 +74,10 @@ describe('CommunicationTriggersService', () => {
       )
       // With this clinic's signature.
       expect(mockEmailService.generateEmailHTML).toHaveBeenCalledWith(expect.anything(), 'h1')
+      // The email is HTML, so its values are escaped; the SMS is not.
+      const [sms, email] = mockTemplateService.replaceVariables.mock.calls
+      expect(sms[2]).toBeUndefined()
+      expect(email[2]).toEqual({ html: true })
       expect(mockEmailService.sendEmail).toHaveBeenCalledWith(
         expect.objectContaining({ hospitalId: 'h1', to: 'john@test.com', patientId: 'pat-1' })
       )

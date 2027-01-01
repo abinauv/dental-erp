@@ -237,6 +237,29 @@ describe('PATCH /api/staff/leaves/[id]', () => {
     expect(prisma.attendance.upsert).toHaveBeenCalledTimes(2)
   })
 
+  it('will not approve a saved request of more than a year, but can reject it', async () => {
+    mockAuth()
+    vi.mocked(prisma.leave.findFirst).mockResolvedValue({
+      id: 'lv1',
+      staffId: 'staff2',
+      status: 'PENDING',
+      leaveType: 'OTHER',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2036-03-01'),
+    } as any)
+    vi.mocked(prisma.leave.update).mockResolvedValue({ id: 'lv1', status: 'REJECTED' } as any)
+    const patch = (status: string) =>
+      leavePATCH(makeReq('/api/staff/leaves/lv1', 'PATCH', { status }), makeParams('lv1') as any)
+
+    const res = await patch('APPROVED')
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('one year')
+    expect(prisma.leave.update).not.toHaveBeenCalled()
+    expect(prisma.attendance.upsert).not.toHaveBeenCalled()
+
+    expect((await patch('REJECTED')).status).toBe(200)
+  })
+
   it('sets approvedBy when admin approves', async () => {
     mockAuth()
     vi.mocked(prisma.leave.findFirst).mockResolvedValue({

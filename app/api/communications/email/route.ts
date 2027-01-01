@@ -40,7 +40,7 @@ const sendEmailSchema = z.object({
 const sendWithTemplateSchema = z.object({
   to: z.string().email(),
   templateId: z.string(),
-  variables: z.record(z.string(), z.any()),
+  variables: z.record(z.string(), z.union([z.string().max(5000), z.number(), z.boolean()])),
   attachments: attachmentsSchema,
   patientId: z.string().optional(),
 })

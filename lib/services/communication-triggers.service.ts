@@ -87,9 +87,7 @@ class CommunicationTriggersService {
               templateId: smsTemplate.id,
             })
 
-            logger.info(
-              `SMS reminder sent to ${appointment.patient.phone} for appointment ${appointment.appointmentNo}`
-            )
+            logger.info({ appointmentId: appointment.id }, 'SMS reminder sent')
           }
         }
 
@@ -103,7 +101,7 @@ class CommunicationTriggersService {
 
           if (emailTemplate) {
             const body = await emailService.generateEmailHTML(
-              templateService.replaceVariables(emailTemplate.content, variables),
+              templateService.replaceVariables(emailTemplate.content, variables, { html: true }),
               appointment.hospitalId
             )
 
@@ -119,9 +117,7 @@ class CommunicationTriggersService {
               templateId: emailTemplate.id,
             })
 
-            logger.info(
-              `Email reminder sent to ${appointment.patient.email} for appointment ${appointment.appointmentNo}`
-            )
+            logger.info({ appointmentId: appointment.id }, 'Email reminder sent')
           }
         }
 
@@ -456,7 +452,7 @@ class CommunicationTriggersService {
                 patientId: appt.patientId,
               })
 
-              logger.info(`Review request sent to ${appt.patient.phone}`)
+              logger.info({ appointmentId: appt.id }, 'Review request sent')
             }
           } catch (err) {
             logger.error({ err }, `Error sending review request for appointment ${appt.id}:`)

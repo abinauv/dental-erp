@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma'
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { enqueue } from '@/lib/queue'
+import { fillTemplate } from '@/lib/template-variables'
 
 export interface EmailConfig {
   host: string
@@ -131,6 +132,10 @@ class EmailService {
       // A message is made only of what the app passes in.
       disableFileAccess: true,
       disableUrlAccess: true,
+      // A mail server that doesn't answer must not hold up everyone's mail.
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 60_000,
     })
 
     try {
@@ -286,7 +291,7 @@ class EmailService {
     hospitalId: string,
     to: string,
     templateId: string,
-    variables: Record<string, string>,
+    variables: Record<string, unknown>,
     attachments?: EmailAttachment[],
     patientId?: string
   ): Promise<string> {
@@ -303,15 +308,11 @@ class EmailService {
       throw new Error('Template is not for email channel')
     }
 
-    let subject = template.subject || 'Notification from Your Dental Clinic'
-    let body = template.content
-
-    // Replace variables in template
-    for (const [key, value] of Object.entries(variables)) {
-      const regex = new RegExp(`{{${key}}}`, 'g')
-      subject = subject.replace(regex, value)
-      body = body.replace(regex, value)
-    }
+    const subject = fillTemplate(
+      template.subject || 'Notification from Your Dental Clinic',
+      variables
+    )
+    const body = fillTemplate(template.content, variables, { html: true })
 
     return this.sendEmail({
       hospitalId,

@@ -311,6 +311,19 @@ describe('SMSService - processTemplate', () => {
     expect(result).toBe('Hello Rahul, your appointment is on 25-Jan-2026')
   })
 
+  it('inserts values as they are, without HTML escapes, and leaves unknown placeholders', async () => {
+    const { smsService } = smsServiceModule
+    vi.mocked(prisma.communicationTemplate.findUnique).mockResolvedValue({
+      id: 'tpl-1',
+      content: '{{ clinic }}: {{amount}} {{missing}}',
+      isActive: true,
+    } as any)
+
+    expect(
+      await smsService.processTemplate('tpl-1', { clinic: 'Smith & Sons', amount: '$& $1' })
+    ).toBe('Smith & Sons: $& $1 {{missing}}')
+  })
+
   it('throws for inactive template', async () => {
     const { smsService } = smsServiceModule
 
