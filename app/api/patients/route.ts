@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1)
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '10') || 10))
-    const search = searchParams.get('search') || ''
+    const search = searchParams.get('search')?.trim() || ''
     const all = searchParams.get('all') === 'true'
 
     const skip = (page - 1) * limit
@@ -54,12 +54,18 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
+      const nameTokens = search.split(/\s+/).filter(Boolean)
       where.OR = [
         { patientId: { contains: search } },
         { firstName: { contains: search } },
         { lastName: { contains: search } },
         { phone: { contains: search } },
         { email: { contains: search } },
+        {
+          AND: nameTokens.map((token) => ({
+            OR: [{ firstName: { contains: token } }, { lastName: { contains: token } }],
+          })),
+        },
       ]
     }
 

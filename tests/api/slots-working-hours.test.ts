@@ -91,6 +91,27 @@ describe.each(routes)('%s slots with weekly clinic hours', (_name, get) => {
     expect(times).not.toContain('09:30')
   })
 
+  // The server runs in UTC: at 11:10 in India its own clock says 05:40.
+  it('leaves out the times that have passed on the clinic’s clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${MONDAY}T05:40:00Z`) })
+    try {
+      const free = async (timezone) => {
+        vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
+          id: 'h1',
+          workingHours: weekly,
+          timezone,
+          patientPortalEnabled: true,
+        })
+        const body = await (await get(MONDAY)).json()
+        return body.slots.filter((s) => s.available).map((s) => s.time)
+      }
+      expect(await free('Asia/Kolkata')).toEqual(['11:30'])
+      expect(await free('UTC')).toEqual(['10:00', '10:30', '11:00', '11:30'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('offers nothing on a day the clinic is closed', async () => {
     const res = await get(SUNDAY)
     const body = await res.json()

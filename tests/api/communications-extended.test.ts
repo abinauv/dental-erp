@@ -275,7 +275,11 @@ describe('POST /api/communications/sms/bulk', () => {
 
   it('sends bulk SMS and returns counts', async () => {
     mockAuth()
-    mockSmsService.sendBulkSMS.mockResolvedValue([true, true, false])
+    mockSmsService.sendBulkSMS.mockResolvedValue([
+      { success: true, id: 'sms-1' },
+      { success: true, id: 'sms-2' },
+      { success: false, error: 'Invalid phone number format' },
+    ])
 
     const res = await bulkSMSPOST(
       makeReq('/api/communications/sms/bulk', 'POST', {
@@ -288,10 +292,12 @@ describe('POST /api/communications/sms/bulk', () => {
     )
     const body = await res.json()
 
-    expect(body.success).toBe(true)
+    expect(res.status).toBe(207)
+    expect(body.success).toBe(false)
     expect(body.totalRecipients).toBe(3)
     expect(body.successCount).toBe(2)
     expect(body.failedCount).toBe(1)
+    expect(body.results[2].error).toBe('Invalid phone number format')
   })
 
   it('validates recipients with zod', async () => {
@@ -301,7 +307,7 @@ describe('POST /api/communications/sms/bulk', () => {
         recipients: [], // min 1
       })
     )
-    expect(res.status).toBe(500) // zod parse error caught in try/catch
+    expect(res.status).toBe(400)
   })
 })
 

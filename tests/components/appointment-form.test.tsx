@@ -22,6 +22,7 @@ vi.mock('@/lib/utils', () => ({
 
 vi.mock('@/lib/appointment-utils', () => ({
   formatTime: (t: string) => t,
+  todayForInput: () => '2027-01-01',
 }))
 
 vi.mock('lucide-react', async (importOriginal) => {

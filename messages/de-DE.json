@@ -6351,7 +6351,39 @@
         "availableTitle": "Available Templates",
         "availableDescription": "Create and manage reusable message templates",
         "create": "Create Template",
-        "listPlaceholder": "Template list will be displayed here"
+        "formTitle": "Nachrichtenvorlage erstellen",
+        "loading": "Vorlagen werden geladen...",
+        "empty": "Noch keine Vorlagen. Erstellen Sie eine wiederverwendbare Nachricht.",
+        "cancel": "Abbrechen",
+        "saving": "Wird gespeichert...",
+        "fields": {
+          "name": "Vorlagenname",
+          "category": "Kategorie",
+          "channel": "Kanal",
+          "subject": "E-Mail-Betreff (optional)",
+          "content": "Nachrichteninhalt"
+        },
+        "categories": {
+          "APPOINTMENT": "Termin",
+          "PAYMENT": "Zahlung",
+          "BIRTHDAY": "Geburtstag",
+          "PROMOTIONAL": "Werbung",
+          "FOLLOW_UP": "Nachverfolgung",
+          "LAB_WORK": "Laborarbeit",
+          "PRESCRIPTION": "Rezept",
+          "GENERAL": "Allgemein"
+        },
+        "channels": {
+          "SMS": "SMS",
+          "EMAIL": "E-Mail",
+          "WHATSAPP": "WhatsApp",
+          "IN_APP": "In der App"
+        },
+        "toast": {
+          "loadError": "Vorlagen konnten nicht geladen werden",
+          "created": "Vorlage erfolgreich erstellt",
+          "createError": "Vorlage konnte nicht erstellt werden"
+        }
       },
       "surveys": {
         "title": "Patient Surveys & Feedback",
@@ -6359,7 +6391,42 @@
         "activeTitle": "Active Surveys",
         "activeDescription": "Collect feedback from patients",
         "create": "Create Survey",
-        "listPlaceholder": "Survey list will be displayed here"
+        "formTitle": "Patientenumfrage erstellen",
+        "loading": "Umfragen werden geladen...",
+        "empty": "Noch keine Umfragen. Erstellen Sie eine, um Feedback zu sammeln.",
+        "cancel": "Abbrechen",
+        "saving": "Wird gespeichert...",
+        "questionCount": "{count} Fragen",
+        "responseCount": "{count} Antworten",
+        "fields": {
+          "title": "Titel der Umfrage",
+          "description": "Beschreibung (optional)",
+          "surveyType": "Umfragetyp",
+          "question": "Erste Frage",
+          "questionType": "Antworttyp",
+          "options": "Antwortmöglichkeiten",
+          "optionsPlaceholder": "Antworten durch Kommas trennen",
+          "anonymous": "Antworten anonym erfassen"
+        },
+        "types": {
+          "SATISFACTION": "Zufriedenheit",
+          "NPS": "Net Promoter Score",
+          "FEEDBACK": "Feedback",
+          "TESTIMONIAL": "Erfahrungsbericht",
+          "SERVICE_QUALITY": "Servicequalität"
+        },
+        "questionTypes": {
+          "text": "Freitext",
+          "rating": "Bewertung",
+          "multiple_choice": "Multiple Choice",
+          "yes_no": "Ja / Nein"
+        },
+        "toast": {
+          "loadError": "Umfragen konnten nicht geladen werden",
+          "created": "Umfrage erfolgreich erstellt",
+          "createError": "Umfrage konnte nicht erstellt werden",
+          "optionsRequired": "Geben Sie mindestens zwei durch Kommas getrennte Antwortmöglichkeiten ein."
+        }
       },
       "toast": {
         "fillAll": "Please fill in all fields",

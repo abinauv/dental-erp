@@ -83,6 +83,30 @@ test.describe('CRM Memberships', () => {
       await expect(dialog.getByText(/^Price/)).toBeVisible({ timeout: 5000 })
       await expect(dialog.getByText(/^Duration/)).toBeVisible()
     })
+
+    test('creates a plan with the selected duration', async ({ adminPage: page }) => {
+      const name = `QA Membership ${Date.now()}`
+      await page.goto('/crm/memberships')
+      await page
+        .getByRole('button', { name: /create|new|add/i })
+        .first()
+        .click()
+
+      const dialog = page.getByRole('dialog')
+      const inputs = dialog.locator('input')
+      await inputs.nth(0).fill(name)
+      await inputs.nth(1).fill('500')
+      await inputs.nth(2).fill('6')
+
+      const createRequest = page.waitForRequest(
+        (request) => request.url().endsWith('/api/memberships/plans') && request.method() === 'POST'
+      )
+      await dialog.getByRole('button', { name: /create plan/i }).click()
+
+      const request = await createRequest
+      expect(request.postDataJSON()).toMatchObject({ name, price: 500, duration: 6 })
+      await expect(page.getByText(name)).toBeVisible()
+    })
   })
 
   test.describe('Enroll Patient', () => {

@@ -1366,7 +1366,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                       )
                       return (
                         <TableRow key={invoice.id}>
-                          <TableCell className="font-medium">{invoice.invoiceNumber}</TableCell>
+                          <TableCell className="font-medium">{invoice.invoiceNo}</TableCell>
                           <TableCell>{fmt.formatDate(invoice.createdAt)}</TableCell>
                           <TableCell>{fmt.formatCurrency(invoice.totalAmount)}</TableCell>
                           <TableCell>{fmt.formatCurrency(totalPaid)}</TableCell>

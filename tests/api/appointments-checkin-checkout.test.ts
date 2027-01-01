@@ -59,6 +59,25 @@ describe('Appointments Check-in & Check-out API', () => {
       )
     })
 
+    it('measures the wait on the clinic’s clock, not the server’s', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T04:50:00Z') })
+      try {
+        // 10:20 in India, for a 10:00 appointment.
+        ;(prisma.appointment.findFirst as any).mockResolvedValue({
+          id: 'apt-1',
+          status: 'SCHEDULED',
+          scheduledDate: new Date('2027-01-15T00:00:00Z'),
+          scheduledTime: '10:00',
+          hospital: { timezone: 'Asia/Kolkata' },
+        })
+        ;(prisma.appointment.update as any).mockResolvedValue({ id: 'apt-1' })
+        await checkInModule.POST(makeRequest('POST'), ctx)
+        expect((prisma.appointment.update as any).mock.calls[0][0].data.waitTime).toBe(20)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('checks in a CONFIRMED appointment', async () => {
       ;(prisma.appointment.findFirst as any).mockResolvedValue({
         id: 'apt-1',

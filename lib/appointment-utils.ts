@@ -122,6 +122,13 @@ export function formatDateForApi(date: Date): string {
   return date.toISOString().split('T')[0]
 }
 
+/** Today as `YYYY-MM-DD` for date inputs: the user's own date, not UTC's. */
+export function todayForInput(): string {
+  const now = new Date()
+  const [month, day] = [now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0'))
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
 // Check if date is today
 export function isToday(date: Date | string): boolean {
   const d = new Date(date)
