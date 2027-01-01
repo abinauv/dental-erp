@@ -597,5 +597,9 @@
   "templateId is required": "templateId ist erforderlich",
   "token, orderId, paymentId are required": "token, orderId und paymentId sind erforderlich",
   "The clinic is closed on this day": "Die Praxis ist an diesem Tag geschlossen",
-  "The webhook secret must be at least {min} characters": "Das Webhook-Secret muss mindestens {min} Zeichen lang sein"
+  "The webhook secret must be at least {min} characters": "Das Webhook-Secret muss mindestens {min} Zeichen lang sein",
+  "AI features are turned off for this clinic. An admin can turn them on under Settings → AI.": "KI-Funktionen sind für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
+  "The AI chat is turned off for this clinic. An admin can turn it on under Settings → AI.": "Der KI-Chat ist für diese Praxis ausgeschaltet. Administratoren können ihn unter Einstellungen → KI einschalten.",
+  "The command bar is turned off for this clinic. An admin can turn it on under Settings → AI.": "Die Befehlsleiste ist für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
+  "This month’s AI budget is used up. An admin can raise it under Settings → AI.": "Das KI-Budget für diesen Monat ist aufgebraucht. Administratoren können es unter Einstellungen → KI erhöhen."
 }

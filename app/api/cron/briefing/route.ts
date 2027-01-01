@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { getAISettings } from '@/lib/ai/settings'
+import { runAsAuditActor } from '@/lib/audit-context'
 
 /**
  * GET /api/cron/briefing
@@ -25,6 +27,12 @@ export async function GET(req: Request) {
 
   for (const hospital of hospitals) {
     try {
+      const settings = await getAISettings(hospital.id)
+      if (!settings.enabled || !settings.morningBriefing) {
+        results.push({ hospitalId: hospital.id, status: 'off' })
+        continue
+      }
+
       const today = new Date()
       const todayStr = today.toISOString().split('T')[0]
 
@@ -90,14 +98,16 @@ export async function GET(req: Request) {
         })),
       }
 
-      const { content } = await complete(
-        [
-          {
-            role: 'system',
-            content: `Generate a concise daily briefing for ${hospital.name} based on the data below. Use clear formatting with emojis.\n\nDATA:\n${JSON.stringify(dataPayload, null, 2)}\n\nStructure: Schedule → Revenue → Overdue → Stock → Clinical Flags → Top Priority. Under 250 words.`,
-          },
-        ],
-        getModelByTier('reports')
+      const { content } = await runAsAuditActor({ hospitalId: hospital.id }, () =>
+        complete(
+          [
+            {
+              role: 'system',
+              content: `Generate a concise daily briefing for ${hospital.name} based on the data below. Use clear formatting with emojis.\n\nDATA:\n${JSON.stringify(dataPayload, null, 2)}\n\nStructure: Schedule → Revenue → Overdue → Stock → Clinical Flags → Top Priority. Under 250 words.`,
+            },
+          ],
+          getModelByTier('reports')
+        )
       )
 
       // Save as insight

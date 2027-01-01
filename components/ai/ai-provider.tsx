@@ -39,7 +39,15 @@ export interface CommandResult {
 // ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
+/** Which parts of the assistant the clinic has switched on. */
+export interface AIFeatures {
+  chat: boolean
+  commandBar: boolean
+}
+
 interface AIContextType {
+  features: AIFeatures
+
   // Chat
   chatMessages: ChatMsg[]
   chatLoading: boolean
@@ -73,7 +81,15 @@ const AIContext = createContext<AIContextType | null>(null)
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
-export function AIProvider({ children }: { children: React.ReactNode }) {
+const ALL_ON: AIFeatures = { chat: true, commandBar: true }
+
+export function AIProvider({
+  children,
+  features = ALL_ON,
+}: {
+  children: React.ReactNode
+  features?: AIFeatures
+}) {
   const t = useTranslations('ai.provider')
   const [chatMessages, setChatMessages] = useState<ChatMsg[]>([])
   const [chatLoading, setChatLoading] = useState(false)
@@ -247,6 +263,7 @@ export function AIProvider({ children }: { children: React.ReactNode }) {
   return (
     <AIContext.Provider
       value={{
+        features,
         chatMessages,
         chatLoading,
         sendChat,

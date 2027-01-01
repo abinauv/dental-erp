@@ -136,7 +136,7 @@ export default function ChatPage() {
   const [input, setInput] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { chatMessages, chatLoading, sendChat, clearChat } = useAI()
+  const { features, chatMessages, chatLoading, sendChat, clearChat } = useAI()
   const isVoiceRequest = useRef(false)
   const prevMsgCountRef = useRef(0)
 
@@ -235,6 +235,15 @@ export default function ChatPage() {
   const orbState = chatLoading && isVoiceRequest.current ? 'processing' : voice.state
 
   const hasMessages = chatMessages.length > 0
+
+  if (!features.chat) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
+        <p className="text-sm font-medium">{t('offTitle')}</p>
+        <p className="text-sm text-muted-foreground">{t('offDescription')}</p>
+      </div>
+    )
+  }
 
   return (
     <div className="-m-4 md:-m-6 flex flex-col h-[calc(100%+2rem)] md:h-[calc(100%+3rem)]">

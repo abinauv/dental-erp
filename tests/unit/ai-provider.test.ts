@@ -1,6 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { resolveClaudeModel } from '@/lib/ai/models'
 
+// Claude refuses a conversation that doesn't start with the user.
+describe('startWithUser', () => {
+  const system = { role: 'system', content: 'Write the briefing.' } as const
+  const user = (content: string) => ({ role: 'user', content }) as const
+  const assistant = (content: string) => ({ role: 'assistant', content }) as const
+
+  it('asks for the work when there are only instructions', async () => {
+    const { startWithUser } = await import('@/lib/ai/provider')
+    expect(startWithUser([system])).toEqual([system, user(expect.stringMatching(/./) as any)])
+  })
+
+  it('drops answers left over at the start of a shortened chat', async () => {
+    const { startWithUser } = await import('@/lib/ai/provider')
+    const rest = [user('b'), assistant('B'), user('c')]
+    expect(startWithUser([system, assistant('A'), ...rest])).toEqual([system, ...rest])
+  })
+
+  it('leaves a proper conversation alone', async () => {
+    const { startWithUser } = await import('@/lib/ai/provider')
+    const chat = [system, user('a'), assistant('A'), user('b')]
+    expect(startWithUser(chat)).toEqual(chat)
+  })
+})
+
 describe('AI provider registry', () => {
   beforeEach(() => {
     vi.resetModules()

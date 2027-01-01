@@ -15,9 +15,7 @@ interface AISettings {
   ai_enabled: boolean
   ai_chat_enabled: boolean
   ai_command_bar_enabled: boolean
-  ai_auto_reminders: boolean
   ai_morning_briefing: boolean
-  ai_risk_scoring_enabled: boolean
   ai_model_preference: 'balanced' | 'quality' | 'economy'
   ai_financial_approval_limit: number
   ai_monthly_budget: number
@@ -27,9 +25,7 @@ const DEFAULTS: AISettings = {
   ai_enabled: true,
   ai_chat_enabled: true,
   ai_command_bar_enabled: true,
-  ai_auto_reminders: true,
   ai_morning_briefing: true,
-  ai_risk_scoring_enabled: true,
   ai_model_preference: 'balanced',
   ai_financial_approval_limit: 5000,
   ai_monthly_budget: 10000,
@@ -42,6 +38,7 @@ export default function AISettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [apiKeyStatus, setApiKeyStatus] = useState<'unknown' | 'configured' | 'missing'>('unknown')
 
   useEffect(() => {
@@ -51,8 +48,8 @@ export default function AISettingsPage() {
       .then((data) => {
         // Merge AI settings from the key-value store
         const merged = { ...DEFAULTS }
-        if (data.settings) {
-          for (const s of data.settings) {
+        if (Array.isArray(data.data)) {
+          for (const s of data.data) {
             if (s.key in merged) {
               const val = s.value
               if (typeof (merged as any)[s.key] === 'boolean')
@@ -85,6 +82,7 @@ export default function AISettingsPage() {
   const save = async () => {
     setSaving(true)
     setSaved(false)
+    setSaveFailed(false)
     try {
       // Convert to settings array
       const settingsArr = Object.entries(settings).map(([key, value]) => ({
@@ -92,14 +90,15 @@ export default function AISettingsPage() {
         value: String(value),
         category: 'ai',
       }))
-      await fetch('/api/settings', {
+      const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ settings: settingsArr }),
       })
-      setSaved(true)
+      setSaved(res.ok)
+      setSaveFailed(!res.ok)
     } catch {
-      // show error
+      setSaveFailed(true)
     } finally {
       setSaving(false)
     }
@@ -175,19 +174,9 @@ export default function AISettingsPage() {
             desc: t('feat.commandDesc'),
           },
           {
-            key: 'ai_auto_reminders' as const,
-            label: t('feat.remindersLabel'),
-            desc: t('feat.remindersDesc'),
-          },
-          {
             key: 'ai_morning_briefing' as const,
             label: t('feat.briefingLabel'),
             desc: t('feat.briefingDesc'),
-          },
-          {
-            key: 'ai_risk_scoring_enabled' as const,
-            label: t('feat.riskLabel'),
-            desc: t('feat.riskDesc'),
           },
         ].map(({ key, label, desc }) => (
           <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
@@ -280,6 +269,7 @@ export default function AISettingsPage() {
           {saving ? t('saving') : t('saveSettings')}
         </button>
         {saved && <span className="text-xs text-emerald-600 font-medium">{t('savedCheck')}</span>}
+        {saveFailed && <span className="text-xs text-destructive">{t('saveFailed')}</span>}
       </div>
     </div>
   )

@@ -7,6 +7,7 @@
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { getTaxProvider } from '@/lib/tax'
+import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -552,7 +553,19 @@ export async function execShowTreatments(params: Record<string, string>, hospita
 // 4. BILLING & PAYMENTS
 // ---------------------------------------------------------------------------
 
-export async function execCreateInvoice(params: Record<string, string>, hospitalId: string) {
+/** What the assistant says about an amount over the clinic's limit for it. */
+function overLimit(amount: number, limit: number) {
+  return {
+    success: false,
+    message: `The amount (${amount.toFixed(2)}) is above the clinic's limit for AI transactions (${limit}). Please do this one yourself under Billing. An admin can change the limit under Settings → AI.`,
+  }
+}
+
+export async function execCreateInvoice(
+  params: Record<string, string>,
+  hospitalId: string,
+  limit = Infinity
+) {
   const patient = await findPatient(hospitalId, params.query || params.patientName)
   if (!patient)
     return { success: false, message: `Patient "${params.query || params.patientName}" not found.` }
@@ -586,6 +599,8 @@ export async function execCreateInvoice(params: Record<string, string>, hospital
   const cgstAmount = taxResult.components.find((c) => c.code === 'CGST')?.amount ?? 0
   const sgstAmount = taxResult.components.find((c) => c.code === 'SGST')?.amount ?? 0
   const totalAmount = subtotal + taxResult.totalTax
+
+  if (totalAmount > limit) return overLimit(totalAmount, limit)
 
   const invoiceNo = await nextNumber(hospitalId, 'invoice', 'INV')
 
@@ -623,7 +638,11 @@ export async function execCreateInvoice(params: Record<string, string>, hospital
   }
 }
 
-export async function execRecordPayment(params: Record<string, string>, hospitalId: string) {
+export async function execRecordPayment(
+  params: Record<string, string>,
+  hospitalId: string,
+  limit = Infinity
+) {
   if (!params.invoiceNo && !params.patientName) {
     return { success: false, message: 'Provide an invoice number or patient name.' }
   }
@@ -654,13 +673,16 @@ export async function execRecordPayment(params: Record<string, string>, hospital
   if (!invoice) return { success: false, message: 'No pending invoice found.' }
 
   const amount = params.amount ? parseFloat(params.amount) : Number(invoice.balanceAmount)
-  if (amount <= 0) return { success: false, message: 'Payment amount must be positive.' }
+  // Not `<= 0`: an amount that isn't a number has to be refused as well.
+  if (!(amount > 0)) return { success: false, message: 'Payment amount must be positive.' }
   if (amount > Number(invoice.balanceAmount)) {
     return {
       success: false,
       message: `Amount ₹${amount} exceeds balance ₹${Number(invoice.balanceAmount).toLocaleString('en-IN')}.`,
     }
   }
+
+  if (amount > limit) return overLimit(amount, limit)
 
   const paymentNo = await nextNumber(hospitalId, 'payment', 'PAY')
   const method = (params.method?.toUpperCase() || 'CASH') as any
@@ -1339,11 +1361,33 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
 // ---------------------------------------------------------------------------
 // Dispatcher — maps intent name to executor
 // ---------------------------------------------------------------------------
+
+/** The signed-in person an action runs for. */
+export interface IntentCaller {
+  hospitalId: string
+  role: string
+  /** The most it may bill or record at once (Settings → AI). */
+  financialLimit?: number
+}
+
+/**
+ * Runs an action the model picked, if the person asking may do it. Returns
+ * null for an action that doesn't exist.
+ */
 export async function executeIntent(
   intent: string,
   params: Record<string, string>,
-  hospitalId: string
+  { hospitalId, role, financialLimit }: IntentCaller
 ): Promise<any> {
+  if (!Object.hasOwn(INTENT_ROLES, intent)) return null
+  if (!mayRunIntent(intent, role)) {
+    return {
+      success: false,
+      notAllowed: true,
+      message: 'Your role does not have access to this in the app, so I cannot do it for you.',
+    }
+  }
+
   switch (intent) {
     // Patient
     case 'create_patient':
@@ -1377,11 +1421,11 @@ export async function executeIntent(
 
     // Billing
     case 'create_invoice':
-      return execCreateInvoice(params, hospitalId)
+      return execCreateInvoice(params, hospitalId, financialLimit)
     case 'generate_invoice':
-      return execCreateInvoice(params, hospitalId) // alias
+      return execCreateInvoice(params, hospitalId, financialLimit) // alias
     case 'record_payment':
-      return execRecordPayment(params, hospitalId)
+      return execRecordPayment(params, hospitalId, financialLimit)
     case 'show_invoices':
       return execShowInvoices(params, hospitalId)
     case 'check_overdue':

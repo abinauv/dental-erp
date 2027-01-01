@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { SIZE_MODELS, THINKING_TOKENS } from '@/lib/ai/models'
 import { complete, streamResponse, extractJSON, type ChatMessage } from '@/lib/ai/openrouter'
 
 // Mock prisma to avoid DB connection attempts during import resolution
@@ -95,7 +96,7 @@ describe('complete', () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'Test reply' } }],
       usage: { prompt_tokens: 5, completion_tokens: 10, total_tokens: 15 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     await complete(sampleMessages)
@@ -122,38 +123,38 @@ describe('complete', () => {
     expect(headers['HTTP-Referer']).toBe('http://localhost:3000')
   })
 
-  it('should use default model, maxTokens, and temperature when no config is provided', async () => {
+  it('should use the default model when no config is provided', async () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'default' } }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     await complete(sampleMessages)
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('google/gemini-2.5-pro')
-    expect(body.max_tokens).toBe(4096)
-    expect(body.temperature).toBe(0.7)
+    expect(body.model).toBe('anthropic/claude-sonnet-5.5')
+    expect(body.max_tokens).toBe(4096 + THINKING_TOKENS)
+    expect(body).not.toHaveProperty('temperature')
   })
 
   it('should use custom config values when provided', async () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'custom' } }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      model: 'anthropic/claude-opus-4-5-20251101',
+      model: 'google/gemini-2.5-flash-lite',
     })
 
     await complete(sampleMessages, {
-      model: 'anthropic/claude-opus-4-5-20251101',
+      model: 'google/gemini-2.5-flash-lite',
       maxTokens: 8192,
       temperature: 0.2,
     })
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('anthropic/claude-opus-4-5-20251101')
+    expect(body.model).toBe('google/gemini-2.5-flash-lite')
     expect(body.max_tokens).toBe(8192)
     expect(body.temperature).toBe(0.2)
   })
@@ -189,7 +190,7 @@ describe('complete', () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'A root canal is a dental procedure.' } }],
       usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-      model: 'google/gemini-2.5-pro',
+      model: 'anthropic/claude-sonnet-5.5',
     })
 
     const result = await complete(sampleMessages)
@@ -200,7 +201,7 @@ describe('complete', () => {
       completionTokens: 20,
       totalTokens: 30,
     })
-    expect(result.model).toBe('google/gemini-2.5-pro')
+    expect(result.model).toBe('anthropic/claude-sonnet-5.5')
   })
 
   it('should default content to empty string when choices are missing', async () => {
@@ -270,6 +271,29 @@ describe('complete', () => {
     await expect(complete(sampleMessages)).rejects.toThrow('OpenRouter [401]: Invalid API key')
   })
 
+  // They answer a request that sets a temperature with HTTP 400, and their
+  // thinking counts towards max_tokens.
+  it.each([
+    ['small', 'low'],
+    ['standard', 'medium'],
+    ['large', 'medium'],
+  ] as const)('sends no temperature to a Claude model (%s)', async (size, effort) => {
+    mockFetchSuccess({ choices: [{ message: { content: 'ok' } }] })
+    await complete(sampleMessages, {
+      model: SIZE_MODELS[size],
+      size,
+      maxTokens: 1000,
+      temperature: 0.1,
+    })
+    const [, options] = vi.mocked(global.fetch).mock.calls[0]
+    expect(JSON.parse((options as RequestInit).body as string)).toEqual({
+      model: SIZE_MODELS[size],
+      max_tokens: 1000 + THINKING_TOKENS,
+      reasoning: { effort },
+      messages: sampleMessages,
+    })
+  })
+
   it('should handle temperature of 0 correctly (not fallback to default)', async () => {
     mockFetchSuccess({
       choices: [{ message: { content: 'deterministic' } }],
@@ -277,7 +301,7 @@ describe('complete', () => {
       model: 'test',
     })
 
-    await complete(sampleMessages, { temperature: 0 })
+    await complete(sampleMessages, { model: 'google/gemini-2.5-flash-lite', temperature: 0 })
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
@@ -431,9 +455,9 @@ describe('streamResponse', () => {
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('google/gemini-2.5-pro')
-    expect(body.max_tokens).toBe(4096)
-    expect(body.temperature).toBe(0.7)
+    expect(body.model).toBe('anthropic/claude-sonnet-5.5')
+    expect(body.max_tokens).toBe(4096 + THINKING_TOKENS)
+    expect(body).not.toHaveProperty('temperature')
   })
 
   it('should use custom config values when provided', async () => {
@@ -449,14 +473,14 @@ describe('streamResponse', () => {
     } as unknown as Response)
 
     await streamResponse(sampleMessages, {
-      model: 'anthropic/claude-opus-4-5-20251101',
+      model: 'google/gemini-2.5-flash-lite',
       maxTokens: 8192,
       temperature: 0.2,
     })
 
     const [, options] = vi.mocked(global.fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('anthropic/claude-opus-4-5-20251101')
+    expect(body.model).toBe('google/gemini-2.5-flash-lite')
     expect(body.max_tokens).toBe(8192)
     expect(body.temperature).toBe(0.2)
   })

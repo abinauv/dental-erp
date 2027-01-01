@@ -7,6 +7,10 @@ import { NextRequest, NextResponse } from 'next/server'
 // ---------------------------------------------------------------------------
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    // No saved AI settings: the defaults apply.
+    setting: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     hospital: {
       findUnique: vi.fn(),
     },
@@ -56,6 +60,9 @@ vi.mock('@/lib/prisma', () => ({
       count: vi.fn(),
       aggregate: vi.fn(),
       findMany: vi.fn(),
+    },
+    aIUsage: {
+      aggregate: vi.fn(),
     },
     aIInsight: {
       findMany: vi.fn(),
@@ -125,6 +132,7 @@ import { POST as webhooksPOST } from '@/app/api/webhooks/route'
 
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { AIUnavailableError } from '@/lib/ai/settings'
 import { prisma } from '@/lib/prisma'
 import { complete, streamResponse } from '@/lib/ai/openrouter'
 import { dispatchEvent } from '@/lib/ai/event-dispatcher'
@@ -196,6 +204,41 @@ describe('POST /api/ai/chat', () => {
     expect(res.status).toBe(400)
     const data = await res.json()
     expect(data.error).toBe('Invalid JSON')
+  })
+
+  it('is off when the clinic switched the chat or all AI off', async () => {
+    for (const key of ['ai_enabled', 'ai_chat_enabled']) {
+      vi.mocked(prisma.setting.findMany).mockResolvedValueOnce([{ key, value: 'false' }] as any)
+      const res = await chatPOST(
+        new Request('http://localhost/api/ai/chat', {
+          method: 'POST',
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
+        })
+      )
+      expect(res.status).toBe(403)
+      expect((await res.json()).code).toBe('AI_DISABLED')
+    }
+    expect(complete).not.toHaveBeenCalled()
+    expect(streamResponse).not.toHaveBeenCalled()
+  })
+
+  it('does not run what the role cannot do in the app, and says so', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    vi.mocked(complete).mockResolvedValue({
+      content: '{"action":"show_invoices","params":{},"complexity":"simple"}',
+    } as any)
+    vi.mocked(streamResponse).mockResolvedValue(new Response('ok'))
+    await chatPOST(
+      new Request('http://localhost/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'show invoices' }] }),
+      })
+    )
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
+    const system = vi.mocked(streamResponse).mock.calls[0][0][0].content
+    expect(system).toContain('NOT carried out')
+    expect(system).not.toContain('ACTUALLY executed')
   })
 
   it('returns 400 when messages array is empty', async () => {
@@ -321,6 +364,49 @@ describe('POST /api/ai/command', () => {
     mockAuth()
     setupHospitalMock()
     vi.mocked(prisma.aISkillExecution.create).mockResolvedValue({ id: 'exec-1' } as any)
+  })
+
+  it('says so when the month’s AI budget is used up', async () => {
+    vi.mocked(complete).mockRejectedValueOnce(
+      new AIUnavailableError('The budget is used up', 'AI_BUDGET_REACHED', 429)
+    )
+    const res = await commandPOST(
+      new Request('http://localhost/api/ai/command', {
+        method: 'POST',
+        body: JSON.stringify({ command: 'show invoices' }),
+      })
+    )
+    expect(res.status).toBe(429)
+  })
+
+  it('is off when the clinic switched the command bar or all AI off', async () => {
+    for (const key of ['ai_enabled', 'ai_command_bar_enabled']) {
+      vi.mocked(prisma.setting.findMany).mockResolvedValueOnce([{ key, value: 'false' }] as any)
+      const res = await commandPOST(
+        new Request('http://localhost/api/ai/command', {
+          method: 'POST',
+          body: JSON.stringify({ command: 'show invoices' }),
+        })
+      )
+      expect(res.status).toBe(403)
+      expect((await res.json()).code).toBe('AI_DISABLED')
+    }
+    expect(complete).not.toHaveBeenCalled()
+  })
+
+  it('does not run what the role cannot do in the app', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    vi.mocked(complete).mockResolvedValue({
+      content: '{"intent":"show_invoices","params":{}}',
+    } as any)
+    const res = await commandPOST(
+      new Request('http://localhost/api/ai/command', {
+        method: 'POST',
+        body: JSON.stringify({ command: 'show invoices' }),
+      })
+    )
+    expect((await res.json()).result).toMatchObject({ success: false, notAllowed: true })
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
   })
 
   it('returns 401 when unauthenticated', async () => {
@@ -838,9 +924,16 @@ describe('GET /api/ai/usage', () => {
     vi.mocked(prisma.aIInsight.count).mockResolvedValue(25)
 
     // Aggregates
-    vi.mocked(prisma.aISkillExecution.aggregate)
-      .mockResolvedValueOnce({ _sum: { cost: 120.5, tokensUsed: 500000 } } as any) // all-time
-      .mockResolvedValueOnce({ _sum: { cost: 30.0, tokensUsed: 100000 } } as any) // month
+    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
+      currency: 'USD',
+      timezone: 'UTC',
+    } as any)
+    vi.mocked(prisma.aIUsage.aggregate)
+      .mockResolvedValueOnce({
+        _sum: { costUsd: 120.5, inputTokens: 400000, outputTokens: 100000 },
+      } as any) // all-time
+      .mockResolvedValueOnce({ _sum: { inputTokens: 80000, outputTokens: 20000 } } as any) // month
+      .mockResolvedValueOnce({ _sum: { costUsd: 30 } } as any) // the month's spend
 
     // Skill breakdown
     vi.mocked(prisma.aISkillExecution.findMany).mockResolvedValue([
@@ -857,7 +950,9 @@ describe('GET /api/ai/usage', () => {
     expect(data.allTime.executions).toBe(300)
     expect(data.allTime.insights).toBe(25)
     expect(data.allTime.tokens).toBe(500000)
-    expect(data.allTime.costINR).toBe(120.5)
+    expect(data.allTime.cost).toBe(120.5)
+    expect(data.thisMonth.cost).toBe(30)
+    expect(data.budget).toBe(10000)
     expect(data.thisMonth.executions).toBe(45)
     expect(data.thisMonth.tokens).toBe(100000)
     expect(data.skillBreakdown).toBeDefined()
@@ -872,6 +967,18 @@ describe('POST /api/ai/clinical', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAuth()
+  })
+
+  it('keeps the audit log to admins', async () => {
+    mockAuth({ user: { id: 'u5', name: 'Lab', role: 'LAB_TECH' } })
+    const res = await clinicalPOST(
+      new NextRequest('http://localhost/api/ai/clinical', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'audit_analysis' }),
+      })
+    )
+    expect(res.status).toBe(403)
+    expect(prisma.auditLog.findMany).not.toHaveBeenCalled()
   })
 
   it('returns 400 for unknown clinical type', async () => {
