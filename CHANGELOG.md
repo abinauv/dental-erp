@@ -49,6 +49,8 @@ before it are not itemized here; see the git history and the
   on file**, a code works once, and the answer no longer says whether a number
   belongs to a patient. Switching the portal off, or changing a patient's number,
   ends the sessions opened with it. Online booking checks its input the same way.
+- **After signing in, the app only goes on to its own pages**, and the demo login is
+  shown in development only.
 
 ### Fixed
 

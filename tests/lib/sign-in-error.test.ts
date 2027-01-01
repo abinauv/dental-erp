@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { signInFailure, ACCOUNT_INACTIVE } from '@/lib/sign-in-error'
+import { localPath, signInFailure, ACCOUNT_INACTIVE } from '@/lib/sign-in-error'
 import { extraTrustedOrigins } from '@/lib/trusted-origins'
 
 describe('signInFailure', () => {
@@ -19,6 +19,38 @@ describe('signInFailure', () => {
     [null, 'unavailable'],
   ])('%j → %s', (error, expected) => {
     expect(signInFailure(error)).toBe(expected)
+  })
+})
+
+describe('localPath', () => {
+  it.each(['/', '/patients', '/patients/p1?tab=notes#top', '/reports?next=https://example.com'])(
+    'follows a path on this site: %s',
+    (path) => {
+      expect(localPath(path)).toBe(path)
+    }
+  )
+
+  it.each([
+    'https://example.com',
+    'https:example.com',
+    '//example.com',
+    '/\\example.com',
+    '\\\\example.com',
+    '/patients\\x',
+    '/\t/example.com',
+    '/\n/example.com',
+    'javascript:void(0)',
+    'patients',
+    ' /patients',
+    '',
+    null,
+    undefined,
+  ])('goes to the dashboard instead of %j', (wanted) => {
+    expect(localPath(wanted)).toBe('/dashboard')
+  })
+
+  it('goes to another page when one is given for that case', () => {
+    expect(localPath('//example.com', '/portal')).toBe('/portal')
   })
 })
 
