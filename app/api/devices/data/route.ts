@@ -1,9 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import { verifyDeviceApiKey } from '@/lib/device-auth'
+import { hashDeviceApiKey } from '@/lib/device-auth'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+
+/** Who is sending a reading, and which devices they may send one for. */
+async function readingSender(
+  request: NextRequest
+): Promise<{ error: NextResponse } | { mayWriteTo: Prisma.DeviceWhereInput }> {
+  const key = request.headers.get('authorization')?.match(/^Bearer (derp_.+)$/)?.[1]
+  if (!key) {
+    const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+    return error ? { error } : { mayWriteTo: { hospitalId: hospitalId! } }
+  }
+  const device = await prisma.device.findUnique({
+    where: { apiKeyHash: hashDeviceApiKey(key) },
+    select: { id: true },
+  })
+  if (!device) {
+    return {
+      error: NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 }),
+    }
+  }
+  return { mayWriteTo: { id: device.id } }
+}
 
 /**
  * POST /api/devices/data — Receive sensor data from a device
@@ -13,6 +35,9 @@ import { translateError } from '@/lib/i18n/api-messages'
  */
 export async function POST(request: NextRequest) {
   try {
+    const sender = await readingSender(request)
+    if ('error' in sender) return sender.error
+
     const body = await request.json()
     const { deviceId, data, eventType } = body
 
@@ -23,30 +48,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const bearer = request.headers.get('authorization')?.match(/^Bearer (derp_.+)$/)?.[1]
-    if (bearer) {
-      const device = await prisma.device.findUnique({
-        where: { id: String(deviceId) },
-        select: { apiKeyHash: true },
-      })
-      // The same answer for an unknown device and a wrong key, so a caller
-      // can't find out which device ids exist.
-      if (!device || !verifyDeviceApiKey(bearer, device.apiKeyHash)) {
-        return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
-      }
-    } else {
-      const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
-      if (error) return error
-      const device = await prisma.device.findFirst({
-        where: { id: String(deviceId), hospitalId: hospitalId! },
-        select: { id: true },
-      })
-      if (!device) {
-        return NextResponse.json(
-          { error: await translateError('Device not found') },
-          { status: 404 }
-        )
-      }
+    const device = await prisma.device.findFirst({
+      where: { AND: [{ id: String(deviceId) }, sender.mayWriteTo] },
+      select: { id: true },
+    })
+    if (!device) {
+      return NextResponse.json({ error: await translateError('Device not found') }, { status: 404 })
     }
 
     // Record data log

@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger'
 // GET /api/integrations/outlook-calendar/callback — OAuth callback
 export async function GET(req: NextRequest) {
   try {
+    const { error, user, hospitalId } = await requireAuthAndRole()
     const code = req.nextUrl.searchParams.get('code')
     const state = req.nextUrl.searchParams.get('state')
     const errorParam = req.nextUrl.searchParams.get('error')
@@ -23,7 +24,6 @@ export async function GET(req: NextRequest) {
 
     // The calendar goes to whoever is signed in, and only if they're the one who
     // started connecting it. Nothing in the URL decides whose account it is.
-    const { error, user, hospitalId } = await requireAuthAndRole()
     if (error || !user || !hospitalId || !isCalendarStateValid(state, user.id, 'OUTLOOK')) {
       return NextResponse.redirect(new URL('/settings/integrations?error=invalid_state', req.url))
     }

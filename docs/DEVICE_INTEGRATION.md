@@ -19,8 +19,8 @@ Content-Type: application/json
 
 - `eventType` is optional: `READING` (the default), `ALERT`, `STATUS_CHANGE` or
   `ERROR`. `ERROR` also marks the device as faulty.
-- The answer is `201` when the reading was recorded, and `401` when the key is
-  missing, wrong, or another device's.
+- The answer is `201` when the reading was recorded, `401` when the key is missing
+  or wrong, and `404` when the key isn't this device's.
 - Creating a new key stops the old one straight away. Do this when a key is lost
   or may have leaked. From a script, signed in as an admin: `PUT
 /api/devices/status` with `{ "id": "<device id>", "rotateApiKey": true }`.
