@@ -103,6 +103,7 @@ vi.mock('@/hooks/use-toast', () => ({
 
 vi.mock('@/components/ai/ai-provider', () => ({
   useAI: () => ({
+    features: { chat: true, commandBar: true },
     messages: [],
     chatMessages: [],
     chatLoading: false,

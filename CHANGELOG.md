@@ -11,6 +11,12 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.1] - 2027-01-01
+
+Fixes for the AI features: they follow each person's role, use models that still
+exist, and obey Settings → AI. If you use AI, please update soon. One database
+migration.
+
 ### Security
 
 - **The AI chat and command bar ignored roles.** Any signed-in staff member could
@@ -39,7 +45,8 @@ before it are not itemized here; see the git history and the
 
 ### Upgrading
 
-- One migration adds a table for AI usage (`AIUsage`).
+- One migration, applied automatically by the Docker image:
+  `20270103120000_ai_usage`. It adds a table.
 - **Check Settings → AI.** What was saved there starts to apply. Where nothing was
   saved, the values the page shows apply: a limit of 5,000 per AI transaction and
   a budget of 10,000 a month, in your currency.
