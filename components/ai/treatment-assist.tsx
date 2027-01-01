@@ -115,6 +115,7 @@ export function TreatmentAssist({
       <div className="flex border-b">
         {TABS.map((tab) => (
           <button
+            type="button"
             key={tab.id}
             onClick={() => handleTab(tab.id)}
             className={cn(
@@ -228,6 +229,7 @@ function DrugCheck({
           className="flex-1 rounded-md border px-3 py-1.5 text-sm outline-hidden focus:ring-2 focus:ring-primary"
         />
         <button
+          type="button"
           onClick={onCheck}
           disabled={loading || !drugInput.trim()}
           className="rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-xs font-medium disabled:opacity-40"
@@ -303,7 +305,7 @@ function CostEstimate({
   return (
     <div className="space-y-3">
       {!result.lineItems && !loading && (
-        <button onClick={onRetry} className="text-xs text-primary hover:underline">
+        <button type="button" onClick={onRetry} className="text-xs text-primary hover:underline">
           {t('generateEstimate')}
         </button>
       )}
@@ -408,6 +410,7 @@ function ConsentForm({
           <option value="Hindi">{t('langHindi')}</option>
         </select>
         <button
+          type="button"
           onClick={onGenerate}
           disabled={loading}
           className="ml-auto text-xs text-primary hover:underline disabled:opacity-40"
@@ -463,6 +466,7 @@ function ConsentForm({
             )}
           </div>
           <button
+            type="button"
             onClick={downloadText}
             className="text-xs text-muted-foreground hover:text-primary transition-colors"
           >
@@ -492,6 +496,7 @@ function ClinicalNotes({
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">{t('notesPrompt')}</p>
         <button
+          type="button"
           onClick={onExpand}
           disabled={loading}
           className="text-xs text-primary hover:underline disabled:opacity-40"
