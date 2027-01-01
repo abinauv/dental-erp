@@ -35,6 +35,26 @@ describe('Settings Backup API', () => {
 
   // ─── GET /api/settings/backup ─────────────────────────
   describe('GET /api/settings/backup', () => {
+    it('leaves saved passwords and keys out of the export', async () => {
+      ;(prisma.setting.findMany as any).mockResolvedValue([
+        { key: 'email.smtp.host', value: 'mail.example.com' },
+        { key: 'email.smtp.password', value: 'mail-password' },
+        { key: 'sms.apiKey', value: 'sms-key' },
+        {
+          key: 'email_settings',
+          value: JSON.stringify({ smtp_host: 'mail.example.com', smtp_password: 'mail-password' }),
+        },
+        { key: 'sms_settings', value: JSON.stringify({ gateway: 'MSG91', apiKey: 'sms-key' }) },
+      ])
+      ;(prisma.hospital.findUnique as any).mockResolvedValue({ name: 'My Clinic' })
+      ;(prisma.holiday.findMany as any).mockResolvedValue([])
+
+      const text = await (await backupModule.GET(makeRequest({ type: 'settings' }))).text()
+      expect(text).toContain('mail.example.com')
+      expect(text).not.toContain('mail-password')
+      expect(text).not.toContain('sms-key')
+    })
+
     it('exports full backup with all entity types', async () => {
       ;(prisma.patient.findMany as any).mockResolvedValue([{ id: 'p1', firstName: 'John' }])
       ;(prisma.appointment.findMany as any).mockResolvedValue([{ id: 'a1' }])

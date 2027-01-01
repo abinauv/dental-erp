@@ -11,6 +11,23 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Security
+
+- **Mail, SMS and other clinic settings are for admins only.** Reading and
+  changing the saved settings (Settings → Communications and the settings API) now
+  needs the admin role on the server too, not only in the menu.
+- **The saved mail password and SMS key are never sent to the browser.** Settings →
+  Communications says that one is saved; leave the field blank to keep it.
+  Changing the mail server or the username asks for the password again. The JSON
+  export under System Settings → Backup & Export leaves both out as well.
+
+### Upgrading
+
+- **If anyone besides admins uses your DentalERP, change your mail password and SMS
+  key** at your mail and SMS provider, then enter the new ones in Settings →
+  Communications. Reports → Audit Log shows who changed a setting, from 3.2.0 on:
+  look for changes to mail or SMS settings by someone who isn't an admin.
+
 ## [3.3.1] - 2027-01-01
 
 Fixes for the AI features: they follow each person's role, use models that still
