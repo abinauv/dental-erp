@@ -234,6 +234,15 @@ database. A migration that dropped or rewrote a column cannot be undone by
 running older code against it; that is what the backup you took first is for.
 Release notes call out migrations that are not backward compatible.
 
+**Security updates.** The sidebar shows the version you run. When that version has
+a known security problem, admins see a notice on the dashboard with the version to
+update to. For this the app reads DentalERP's published security advisories on
+GitHub (`api.github.com`) twice a day. Nothing about your clinic is sent. To turn
+it off, set `UPDATE_CHECK="false"` in `.env`. To hear about updates by email
+instead, choose **Watch → Custom** on the
+[GitHub page](https://github.com/abinauv/dental-erp) and tick **Releases** and
+**Security alerts**.
+
 ## 7. Health checks
 
 Two endpoints, and the difference matters:

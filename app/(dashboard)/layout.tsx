@@ -3,6 +3,7 @@ import { getServerSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { ClinicLocaleProvider } from '@/components/i18n/clinic-locale-provider'
+import { version } from '@/package.json'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession()
@@ -67,7 +68,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       country={hospital?.country}
       region={hospital?.state ?? undefined}
     >
-      <DashboardShell user={user} hospital={hospitalInfo}>
+      <DashboardShell user={user} hospital={hospitalInfo} version={version}>
         {children}
       </DashboardShell>
     </ClinicLocaleProvider>

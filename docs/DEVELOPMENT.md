@@ -199,3 +199,19 @@ tests, so push from PowerShell too.
 - [docs/LOCALIZATION.md](LOCALIZATION.md): adding UI text and API messages in
   every language.
 - [docs/STORAGE.md](STORAGE.md): the local and S3 storage drivers.
+
+## Releasing a security fix
+
+Installed copies (3.3.0 and later) learn about a security problem from the
+repository's published security advisories (`lib/services/security-updates.ts`),
+not from the release notes. So after releasing the fix, publish an advisory on
+GitHub with:
+
+- **Affected versions** as a range of full version numbers, such as
+  `>= 2.0.0, <= 3.2.2`. Use one entry per range. A range in any other form is
+  ignored.
+- **Patched version** as a full version number, such as `3.2.3`. Without one, no
+  notice is shown.
+
+Admins of affected copies see the advisory's title on their dashboard within half
+a day. Write it for them, not for developers.

@@ -11,6 +11,20 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Added
+
+- **Security update notices.** When the installed version has a known security
+  problem, admins see it on the dashboard, with the version to update to. Twice a
+  day the app reads DentalERP's published security advisories on GitHub and
+  compares them with its own version. Nothing about the clinic is sent, and
+  `UPDATE_CHECK="false"` turns it off.
+- Admins are told on the dashboard when Razorpay is on but has no webhook secret.
+  Without one, payment notifications are refused since 3.2.3.
+
+### Fixed
+
+- The sidebar said "v1.0" whatever version was installed. It shows the real one.
+
 ## [3.2.3] - 2027-01-01
 
 A security release: please update soon, above all if your clinic takes payments

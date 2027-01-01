@@ -16,9 +16,10 @@ interface SidebarProps {
   hospitalName?: string
   hospitalLogo?: string | null
   plan?: string
+  version?: string
 }
 
-export function Sidebar({ role, hospitalName, hospitalLogo, plan }: SidebarProps) {
+export function Sidebar({ role, hospitalName, hospitalLogo, plan, version }: SidebarProps) {
   const t = useTranslations('layout')
   const tNav = useTranslations('nav')
   const tPlan = useTranslations('settings.subscription.planBadge')
@@ -182,11 +183,13 @@ export function Sidebar({ role, hospitalName, hospitalLogo, plan }: SidebarProps
         </ScrollArea>
 
         {/* Footer */}
-        <div className={cn('border-t py-3 text-center', isCollapsed ? 'px-2' : 'px-4')}>
-          <p className="text-[10px] text-muted-foreground">
-            {isCollapsed ? 'v1.0' : 'Dental ERP v1.0'}
-          </p>
-        </div>
+        {version && (
+          <div className={cn('border-t py-3 text-center', isCollapsed ? 'px-2' : 'px-4')}>
+            <p className="text-[10px] text-muted-foreground">
+              {isCollapsed ? `v${version}` : `DentalERP v${version}`}
+            </p>
+          </div>
+        )}
       </div>
     </TooltipProvider>
   )
