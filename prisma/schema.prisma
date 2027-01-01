@@ -1369,7 +1369,7 @@ model PaymentGatewayConfig {
   paytmMerchantKey String? // Encrypted at rest
   paytmWebsite     String? // WEBSTAGING or DEFAULT
 
-  webhookSecret String? // For verifying incoming webhooks
+  webhookSecret String?  @db.Text // Razorpay webhook secret. Encrypted at rest
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -2901,6 +2901,7 @@ enum SterilizationResult {
 model Device {
   id              String       @id @default(cuid())
   hospitalId      String
+  apiKeyHash      String?      @unique @db.Char(64) // SHA-256 of the key the device sends
   name            String
   type            String // DENTAL_CHAIR, PULSE_OXIMETER, BP_MONITOR, AUTOCLAVE, XRAY, COMPRESSOR
   serialNumber    String?

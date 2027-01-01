@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { createDeviceApiKey, withoutKeyHash } from '@/lib/device-auth'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
       maintenance: devices.filter((d) => d.status === 'MAINTENANCE').length,
     }
 
-    return NextResponse.json({ devices, summary })
+    return NextResponse.json({ devices: devices.map(withoutKeyHash), summary })
   } catch (err) {
     logger.error({ err }, 'Device status error:')
     return NextResponse.json(
@@ -74,6 +75,9 @@ export async function GET(request: NextRequest) {
 
 /**
  * PUT /api/devices/status — Update a device's status or details
+ *
+ * `rotateApiKey: true` gives the device a new API key, returned this once. The
+ * old key stops working.
  */
 export async function PUT(request: NextRequest) {
   try {
@@ -81,8 +85,18 @@ export async function PUT(request: NextRequest) {
     if (error) return error
 
     const body = await request.json()
-    const { id, name, type, location, status, serialNumber, ipAddress, firmwareVersion, metadata } =
-      body
+    const {
+      id,
+      name,
+      type,
+      location,
+      status,
+      serialNumber,
+      ipAddress,
+      firmwareVersion,
+      metadata,
+      rotateApiKey,
+    } = body
 
     if (!id) {
       return NextResponse.json(
@@ -107,13 +121,18 @@ export async function PUT(request: NextRequest) {
     if (ipAddress !== undefined) updateData.ipAddress = ipAddress
     if (firmwareVersion !== undefined) updateData.firmwareVersion = firmwareVersion
     if (metadata !== undefined) updateData.metadata = metadata
+    const issued = rotateApiKey === true ? createDeviceApiKey() : null
+    if (issued) updateData.apiKeyHash = issued.apiKeyHash
 
     const updated = await prisma.device.update({
       where: { id },
       data: updateData,
     })
 
-    return NextResponse.json(updated)
+    return NextResponse.json({
+      ...withoutKeyHash(updated),
+      ...(issued ? { apiKey: issued.apiKey } : {}),
+    })
   } catch (err) {
     logger.error({ err }, 'Device update error:')
     return NextResponse.json(

@@ -30,6 +30,7 @@ interface GatewayConfig {
   paytmMid: string | null
   paytmMerchantKey: string | null
   paytmWebsite: string | null
+  webhookSecret: string | null
   webhookUrl: string | null
 }
 
@@ -47,6 +48,7 @@ export function GatewaySettings() {
   // Razorpay
   const [razorpayKeyId, setRazorpayKeyId] = useState('')
   const [razorpayKeySecret, setRazorpayKeySecret] = useState('')
+  const [webhookSecret, setWebhookSecret] = useState('')
 
   // PhonePe
   const [phonepeMerchantId, setPhonepeMerchantId] = useState('')
@@ -78,6 +80,7 @@ export function GatewaySettings() {
         setIsLiveMode(c.isLiveMode)
         setRazorpayKeyId(c.razorpayKeyId || '')
         setRazorpayKeySecret(c.razorpayKeySecret || '')
+        setWebhookSecret(c.webhookSecret || '')
         setPhonepeMerchantId(c.phonepeMerchantId || '')
         setPhonepeSaltKey(c.phonepeSaltKey || '')
         setPhonepeSaltIndex(c.phonepeSaltIndex || '1')
@@ -114,6 +117,7 @@ export function GatewaySettings() {
           isLiveMode,
           razorpayKeyId,
           razorpayKeySecret,
+          webhookSecret,
           phonepeMerchantId,
           phonepeSaltKey,
           phonepeSaltIndex,
@@ -263,6 +267,21 @@ export function GatewaySettings() {
                   placeholder={t('enterKeySecret')}
                 />
                 <p className="text-xs text-muted-foreground mt-1">{t('encryptedNote')}</p>
+              </div>
+              <div className="md:col-span-2">
+                <Label htmlFor="rzp-webhook-secret">
+                  {t('webhookSecret')}
+                  <Shield className="h-3 w-3 inline ml-1 text-muted-foreground" />
+                </Label>
+                <Input
+                  id="rzp-webhook-secret"
+                  type="password"
+                  autoComplete="off"
+                  value={webhookSecret}
+                  onChange={(e) => setWebhookSecret(e.target.value)}
+                  placeholder={t('enterWebhookSecret')}
+                />
+                <p className="text-xs text-muted-foreground mt-1">{t('webhookSecretHint')}</p>
               </div>
             </div>
           </div>

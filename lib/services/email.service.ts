@@ -372,10 +372,10 @@ class EmailService {
     })
   }
 
-  async generateEmailHTML(content: string): Promise<string> {
-    // Load email signature from settings
+  async generateEmailHTML(content: string, hospitalId: string): Promise<string> {
+    // This clinic's signature: every clinic has its own setting under this key.
     const signatureSetting = await prisma.setting.findFirst({
-      where: { key: 'email.signature' },
+      where: { hospitalId, key: 'email.signature' },
     })
 
     const signature = signatureSetting?.value || ''

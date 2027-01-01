@@ -705,6 +705,9 @@
       "keySecret": "Key Secret",
       "enterKeySecret": "Enter key secret",
       "encryptedNote": "Stored encrypted. Leave unchanged to keep existing.",
+      "webhookSecret": "Webhook Secret",
+      "enterWebhookSecret": "Enter webhook secret",
+      "webhookSecretHint": "Make up a long random value and enter the same one in Razorpay when you add the webhook URL below. Without it, payment notifications from Razorpay are ignored.",
       "phonepeCreds": "PhonePe PG Credentials",
       "phonepeDashboard": "PhonePe Business Dashboard",
       "merchantId": "Merchant ID",
@@ -3796,7 +3799,8 @@
                 "Toggle \"Test Mode\" ON for testing first, then switch to OFF for live payments",
                 "Toggle \"Enable Online Payments\" ON",
                 "Click \"Save Gateway Settings\"",
-                "Copy the Webhook URL shown and paste it in Razorpay Dashboard → Webhooks → Add Webhook"
+                "Copy the Webhook URL shown and paste it in Razorpay Dashboard → Webhooks → Add Webhook",
+                "Enter a long random Secret there (events: payment.captured and order.paid), and the same value as \"Webhook Secret\" in DentalERP"
               ],
               "tips": [
                 "Always test with Test Mode ON first — use Razorpay test cards to verify",
@@ -4188,8 +4192,8 @@
                 "Enter the Device Name (e.g., \"Chair 1 — Room 2\")",
                 "Select the Device Type (e.g., Dental Chair, Sensor, Monitor)",
                 "Enter the Device Serial Number (found on the device or its documentation)",
-                "Enter the Device API Key or Connection Token (provided by the device manufacturer)",
                 "Click \"Register\"",
+                "Copy the API key and Device ID shown into the device. The key is shown only once; the key button in the device list creates a new one",
                 "The device will appear in the dashboard with a \"Pending\" status until it sends its first data"
               ],
               "tips": [
@@ -5495,10 +5499,18 @@
     "hoursAgo": "{h}h ago",
     "apiTitle": "Device Integration API",
     "apiIntro": "Connected devices can push data using these endpoints:",
-    "apiRegister": "Register new device",
     "apiPush": "Push sensor readings",
-    "apiStatus": "Get device statuses",
     "payloadExample": "Payload example for",
+    "createKey": "Create API key",
+    "newKeyTitle": "New API key",
+    "newKeyDesc": "Create a new API key for {name}? The current key stops working straight away.",
+    "newKeyConfirm": "Create key",
+    "newKeyFailed": "Failed to create an API key",
+    "apiKeyTitle": "Device API key",
+    "apiKeyNotice": "Copy both into the device now. The key can't be shown again.",
+    "apiKeyLabel": "API key",
+    "deviceIdLabel": "Device ID (deviceId)",
+    "apiKeyHeader": "Each device sends its own API key with every request:",
     "type": {
       "DENTAL_CHAIR": "Dental Chair",
       "PULSE_OXIMETER": "Pulse Oximeter",

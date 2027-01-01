@@ -99,6 +99,23 @@ export async function POST(
     }
 
     const { gateway, credentials } = gatewayResult
+
+    // The signature below is checked the way the clinic's own gateway signs, but
+    // the order and its outcome were read from the payload the way the URL says.
+    // Unless both are the same gateway, the signed part isn't the part we read.
+    if (credentials.provider.toLowerCase() !== provider) {
+      logger.error({ gatewayOrderId, provider }, "Webhook: not from the clinic's payment gateway")
+      return NextResponse.json({ status: 'invalid_signature' })
+    }
+
+    if (provider === 'razorpay' && !credentials.webhookSecret) {
+      logger.error(
+        { gatewayOrderId },
+        'Webhook: ignored, no Razorpay webhook secret is saved (Settings → Billing)'
+      )
+      return NextResponse.json({ status: 'invalid_signature' })
+    }
+
     const verified = gateway.verifyWebhook(rawBody, signature, credentials.webhookSecret || '')
     if (!verified) {
       logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')

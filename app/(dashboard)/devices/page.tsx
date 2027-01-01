@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -41,6 +42,7 @@ import {
   Monitor,
   Activity,
   Cpu,
+  KeyRound,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
@@ -55,6 +57,7 @@ interface Device {
   lastPingAt: string | null
   ipAddress: string | null
   firmwareVersion: string | null
+  hasApiKey: boolean
   metadata: Record<string, unknown> | null
   createdAt: string
   dataLogs: { id: string; data: Record<string, unknown>; eventType: string; timestamp: string }[]
@@ -103,6 +106,7 @@ export default function DevicesPage() {
   })
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [issuedKey, setIssuedKey] = useState<{ id: string; apiKey: string } | null>(null)
   const [filterType, setFilterType] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
   const { toast } = useToast()
@@ -161,6 +165,7 @@ export default function DevicesPage() {
         const err = await res.json()
         throw new Error(err.error)
       }
+      setIssuedKey(await res.json())
       toast({ title: t('successTitle'), description: t('registered') })
       setDialogOpen(false)
       resetForm()
@@ -188,6 +193,29 @@ export default function DevicesPage() {
       fetchDevices()
     } catch {
       toast({ title: t('errorTitle'), description: t('removeFailed'), variant: 'destructive' })
+    }
+  }
+
+  const handleNewApiKey = async (device: Device) => {
+    if (device.hasApiKey) {
+      const ok = await confirm({
+        title: t('newKeyTitle'),
+        description: t('newKeyDesc', { name: device.name }),
+        confirmLabel: t('newKeyConfirm'),
+      })
+      if (!ok) return
+    }
+    try {
+      const res = await fetch('/api/devices/status', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: device.id, rotateApiKey: true }),
+      })
+      if (!res.ok) throw new Error()
+      setIssuedKey(await res.json())
+      fetchDevices()
+    } catch {
+      toast({ title: t('errorTitle'), description: t('newKeyFailed'), variant: 'destructive' })
     }
   }
 
@@ -483,6 +511,16 @@ export default function DevicesPage() {
                         <Button
                           variant="ghost"
                           size="icon"
+                          className="h-8 w-8"
+                          title={t(device.hasApiKey ? 'newKeyTitle' : 'createKey')}
+                          aria-label={t(device.hasApiKey ? 'newKeyTitle' : 'createKey')}
+                          onClick={() => handleNewApiKey(device)}
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
                           className="h-8 w-8 text-red-500"
                           onClick={() => handleDelete(device.id)}
                         >
@@ -507,18 +545,14 @@ export default function DevicesPage() {
           <p>{t('apiIntro')}</p>
           <div className="bg-muted/50 p-3 rounded-md font-mono text-xs space-y-1">
             <p>
-              <span className="text-green-600 font-semibold">POST</span> /api/devices/register —{' '}
-              {t('apiRegister')}
-            </p>
-            <p>
               <span className="text-blue-600 font-semibold">POST</span> /api/devices/data —{' '}
               {t('apiPush')}
             </p>
-            <p>
-              <span className="text-purple-600 font-semibold">GET</span> /api/devices/status —{' '}
-              {t('apiStatus')}
-            </p>
           </div>
+          <p>
+            {t('apiKeyHeader')}{' '}
+            <code className="text-xs bg-muted px-1 rounded">Authorization: Bearer derp_…</code>
+          </p>
           <p>
             {t('payloadExample')}{' '}
             <code className="text-xs bg-muted px-1 rounded">/api/devices/data</code>:
@@ -537,6 +571,29 @@ export default function DevicesPage() {
           </pre>
         </CardContent>
       </Card>
+
+      <Dialog open={issuedKey !== null} onOpenChange={(open) => !open && setIssuedKey(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('apiKeyTitle')}</DialogTitle>
+            <DialogDescription>{t('apiKeyNotice')}</DialogDescription>
+          </DialogHeader>
+          {(['apiKey', 'id'] as const).map((field) => (
+            <div key={field} className="space-y-2">
+              <Label htmlFor={`device-${field}`}>
+                {t(field === 'id' ? 'deviceIdLabel' : 'apiKeyLabel')}
+              </Label>
+              <Input
+                id={`device-${field}`}
+                value={issuedKey?.[field] ?? ''}
+                readOnly
+                className="font-mono text-xs"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </div>
+          ))}
+        </DialogContent>
+      </Dialog>
 
       {ConfirmDialogComponent}
     </div>

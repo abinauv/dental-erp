@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { createDeviceApiKey, withoutKeyHash } from '@/lib/device-auth'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
 /**
  * POST /api/devices/register — Register a new IoT device
+ *
+ * The answer holds the device's API key. Only its hash is stored, so this is
+ * the one time it can be read.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -56,9 +60,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const { apiKey, apiKeyHash } = createDeviceApiKey()
     const device = await prisma.device.create({
       data: {
         hospitalId: hospitalId!,
+        apiKeyHash,
         name,
         type,
         serialNumber: serialNumber || null,
@@ -70,7 +76,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json(device, { status: 201 })
+    return NextResponse.json({ ...withoutKeyHash(device), apiKey }, { status: 201 })
   } catch (err) {
     logger.error({ err }, 'Device registration error:')
     return NextResponse.json(

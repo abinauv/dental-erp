@@ -72,6 +72,8 @@ describe('CommunicationTriggersService', () => {
       expect(mockSmsService.sendSMS).toHaveBeenCalledWith(
         expect.objectContaining({ hospitalId: 'h1', phone: '9876543210', patientId: 'pat-1' })
       )
+      // With this clinic's signature.
+      expect(mockEmailService.generateEmailHTML).toHaveBeenCalledWith(expect.anything(), 'h1')
       expect(mockEmailService.sendEmail).toHaveBeenCalledWith(
         expect.objectContaining({ hospitalId: 'h1', to: 'john@test.com', patientId: 'pat-1' })
       )

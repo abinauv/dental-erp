@@ -61,7 +61,7 @@ const IGNORED_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
 }
 
 /** Field names that hold secrets, and Setting keys whose value is one. */
-const SECRET_FIELD = /(password|secret|token|apikey|saltkey|merchantkey|privatekey)$/i
+const SECRET_FIELD = /(password|secret|token|apikey|apikeyhash|saltkey|merchantkey|privatekey)$/i
 const SECRET_SETTING = /(password|secret|token|api_?key|salt|merchantkey|privatekey)/i
 /**
  * Keys inside a JSON value that hold secrets. Settings → Communications saves

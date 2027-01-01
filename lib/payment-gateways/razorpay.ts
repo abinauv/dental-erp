@@ -96,6 +96,9 @@ export class RazorpayGateway implements PaymentGateway {
   }
 
   verifyWebhook(body: string, signature: string, secret: string): boolean {
+    // Without a secret there is nothing to check against. An HMAC keyed with ''
+    // is one anybody can compute, so it must never count as a signature.
+    if (!secret) return false
     const expectedSignature = createHmac('sha256', secret).update(body).digest('hex')
     return signaturesMatch(expectedSignature, signature)
   }

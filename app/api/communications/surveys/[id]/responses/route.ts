@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
@@ -12,14 +13,22 @@ const submitResponseSchema = z.object({
 
 // POST /api/communications/surveys/[id]/responses - Submit survey response
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { error, hospitalId } = await requireAuthAndRole()
+
+  if (error || !hospitalId) {
+    return (
+      error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    )
+  }
+
   try {
     const { id } = await params
     const body = await req.json()
     const data = submitResponseSchema.parse(body)
 
     // Check if survey exists and is active
-    const survey = await prisma.survey.findUnique({
-      where: { id },
+    const survey = await prisma.survey.findFirst({
+      where: { id, hospitalId },
     })
 
     if (!survey) {
@@ -39,6 +48,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         { error: await translateError('Survey has expired') },
         { status: 400 }
       )
+    }
+
+    // patientId has no foreign key, so check it's one of this clinic's patients.
+    if (data.patientId) {
+      const patient = await prisma.patient.findFirst({
+        where: { id: data.patientId, hospitalId },
+        select: { id: true },
+      })
+      if (!patient) {
+        return NextResponse.json(
+          { error: await translateError('Patient not found') },
+          { status: 404 }
+        )
+      }
     }
 
     // Determine sentiment based on rating
@@ -84,13 +107,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
 // GET /api/communications/surveys/[id]/responses - Get survey responses
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { error, hospitalId } = await requireAuthAndRole()
+
+  if (error || !hospitalId) {
+    return (
+      error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    )
+  }
+
   try {
     const { id } = await params
-    // This endpoint requires authentication
-    // const session = await auth();
-    // if (!session?.user) {
-    //   return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 });
-    // }
+
+    const survey = await prisma.survey.findFirst({
+      where: { id, hospitalId },
+      select: { id: true },
+    })
+    if (!survey) {
+      return NextResponse.json({ error: await translateError('Survey not found') }, { status: 404 })
+    }
 
     const searchParams = req.nextUrl.searchParams
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 100

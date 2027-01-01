@@ -11,6 +11,44 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Security
+
+- **Anyone could mark an invoice as paid, on clinics using Razorpay.** Payment
+  notifications (webhooks) from Razorpay were checked against an empty key,
+  because there was no way to save the webhook secret, so a forged one was
+  accepted. Settings → Billing now has a **Webhook Secret** field, and
+  notifications are refused until it's filled in. Genuine ones failed the same
+  check, so they work for the first time. PhonePe and Paytm sign with their own
+  key and weren't affected by this; they now also refuse a notification sent to
+  another gateway's address.
+- Survey answers, with the patient's id and IP address, could be read and
+  submitted without signing in by anyone who had the survey's id.
+- Anyone who had a device's id could record readings for it. Each device now has
+  its own API key, based on @Vishal2Sharma's work in #143.
+- Connecting a Google or Outlook calendar trusted an unsigned value in the web
+  address to say whose account it was for, so a calendar could be attached to
+  another user. It's now signed, expires after ten minutes, and has to match the
+  signed-in user.
+- Appointment reminder emails could carry another clinic's signature on
+  installations with more than one clinic.
+
+### Upgrading
+
+- One migration, applied automatically by the Docker image:
+  `20270102120000_device_api_keys`.
+- **If you use Razorpay:** open Settings → Billing, make up a long random Webhook
+  Secret, save it, and enter the same value in Razorpay (Dashboard → Webhooks,
+  with the events `payment.captured` and `order.paid`). Payments confirmed on the
+  checkout page don't depend on it.
+- **If you use Razorpay, check your records:** compare online payments marked as
+  paid with your Razorpay dashboard. Those whose note ends in "(webhook)" were
+  settled by a notification. Before this version a genuine Razorpay notification
+  couldn't pass the check, unless someone had put the webhook secret into the
+  database by hand.
+- **If you have connected devices:** they're refused until they send a key. On the
+  Devices page, use the key button to create one per device. See
+  [docs/DEVICE_INTEGRATION.md](docs/DEVICE_INTEGRATION.md).
+
 ## [3.2.2] - 2026-12-23
 
 Fixes sign-in being refused with "Invalid email or password" when the password

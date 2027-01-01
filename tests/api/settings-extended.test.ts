@@ -255,7 +255,62 @@ describe('PUT /api/settings/billing/gateway', () => {
     const upsertCall = vi.mocked(prisma.paymentGatewayConfig.upsert).mock.calls[0][0] as any
     expect(upsertCall.update.razorpayKeyId).toBeNull()
     expect(upsertCall.update.razorpayKeySecret).toBeNull()
+    expect(upsertCall.update.webhookSecret).toBeNull()
     expect(upsertCall.update.phonepeMerchantId).toBeNull()
+  })
+
+  describe('Razorpay webhook secret', () => {
+    async function save(webhookSecret: unknown) {
+      mockAuth()
+      vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue({
+        provider: 'RAZORPAY',
+        razorpayKeySecret: 'enc_key',
+        webhookSecret: 'enc_before',
+      } as any)
+      vi.mocked(prisma.paymentGatewayConfig.upsert).mockResolvedValue({
+        provider: 'RAZORPAY',
+      } as any)
+      const res = await gatewayPUT(
+        makeReq('/api/settings/billing/gateway', 'PUT', {
+          provider: 'RAZORPAY',
+          razorpayKeyId: 'rzp_test_123',
+          webhookSecret,
+        })
+      )
+      const call = vi.mocked(prisma.paymentGatewayConfig.upsert).mock.calls[0]?.[0] as any
+      return { res, update: call?.update }
+    }
+
+    it('is stored encrypted, without surrounding spaces', async () => {
+      const { update } = await save('  a-long-random-value ')
+      expect(update.webhookSecret).toBe('enc_a-long-random-value')
+    })
+
+    it.each(['********', undefined])('is left alone when sent as %j', async (value) => {
+      const { update } = await save(value)
+      expect(update).not.toHaveProperty('webhookSecret')
+    })
+
+    it('is removed when emptied', async () => {
+      const { update } = await save('')
+      expect(update.webhookSecret).toBeNull()
+    })
+
+    it('is refused when short enough to guess', async () => {
+      const { res } = await save('1234567')
+      expect(res.status).toBe(400)
+      expect(prisma.paymentGatewayConfig.upsert).not.toHaveBeenCalled()
+    })
+
+    it('is never returned, not even in part', async () => {
+      mockAuth()
+      vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue({
+        provider: 'RAZORPAY',
+        webhookSecret: 'enc_a-long-random-value',
+      } as any)
+      const body = await (await gatewayGET()).json()
+      expect(body.config.webhookSecret).toBe('********')
+    })
   })
 })
 

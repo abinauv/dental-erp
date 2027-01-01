@@ -32,7 +32,7 @@ export async function getGateway(hospitalId: string): Promise<{
   const credentials: GatewayCredentials = {
     provider: config.provider,
     isLiveMode: config.isLiveMode,
-    webhookSecret: config.webhookSecret || undefined,
+    webhookSecret: config.webhookSecret ? readWebhookSecret(config.webhookSecret) : undefined,
   }
 
   // Decrypt secrets based on provider
@@ -61,6 +61,15 @@ export async function getGateway(hospitalId: string): Promise<{
 
   const gateway = createGateway(credentials)
   return { gateway, credentials }
+}
+
+/**
+ * The settings page stores the webhook secret encrypted. Before 3.2.3 there was
+ * no field for it, so one that exists from then was put straight into the
+ * database as plain text, and still works.
+ */
+function readWebhookSecret(stored: string): string {
+  return /^[0-9a-f]{24}:[0-9a-f]+:[0-9a-f]{32}$/.test(stored) ? decrypt(stored) : stored
 }
 
 /**

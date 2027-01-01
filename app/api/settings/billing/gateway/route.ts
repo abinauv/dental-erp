@@ -4,6 +4,9 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { encrypt, decrypt } from '@/lib/encryption'
 import { translateError } from '@/lib/i18n/api-messages'
 
+// Short ones could be guessed, and it is all that protects the webhook.
+const MIN_WEBHOOK_SECRET = 8
+
 /**
  * GET: Fetch payment gateway configuration for the hospital.
  * Secrets are masked in response.
@@ -40,6 +43,8 @@ export async function GET() {
       paytmMid: config.paytmMid,
       paytmMerchantKey: config.paytmMerchantKey ? mask(decrypt(config.paytmMerchantKey)) : null,
       paytmWebsite: config.paytmWebsite,
+      // Chosen by the clinic, so possibly short: show none of it.
+      webhookSecret: config.webhookSecret ? '********' : null,
       webhookUrl: `${process.env.NEXTAUTH_URL}/api/webhooks/payment/${config.provider.toLowerCase()}`,
     },
   })
@@ -69,11 +74,28 @@ export async function PUT(req: NextRequest) {
     paytmMid,
     paytmMerchantKey,
     paytmWebsite,
+    webhookSecret,
   } = body
 
   if (!provider || !['RAZORPAY', 'PHONEPE', 'PAYTM'].includes(provider)) {
     return NextResponse.json(
       { error: await translateError('Valid provider is required (RAZORPAY, PHONEPE, PAYTM)') },
+      { status: 400 }
+    )
+  }
+
+  // A masked or missing value means "unchanged"; an empty one removes the secret.
+  const newWebhookSecret =
+    typeof webhookSecret === 'string' && !webhookSecret.startsWith('****')
+      ? webhookSecret.trim()
+      : undefined
+  if (newWebhookSecret && newWebhookSecret.length < MIN_WEBHOOK_SECRET) {
+    return NextResponse.json(
+      {
+        error: await translateError('The webhook secret must be at least {min} characters', {
+          min: MIN_WEBHOOK_SECRET,
+        }),
+      },
       { status: 400 }
     )
   }
@@ -98,6 +120,9 @@ export async function PUT(req: NextRequest) {
     } else if (existing?.provider === 'RAZORPAY') {
       data.razorpayKeySecret = existing.razorpayKeySecret
     }
+    if (newWebhookSecret !== undefined) {
+      data.webhookSecret = newWebhookSecret ? encrypt(newWebhookSecret) : null
+    }
     // Clear other provider fields
     data.phonepeMerchantId = null
     data.phonepeSaltKey = null
@@ -119,6 +144,7 @@ export async function PUT(req: NextRequest) {
     // Clear other provider fields
     data.razorpayKeyId = null
     data.razorpayKeySecret = null
+    data.webhookSecret = null
     data.paytmMid = null
     data.paytmMerchantKey = null
     data.paytmWebsite = null
@@ -136,6 +162,7 @@ export async function PUT(req: NextRequest) {
     // Clear other provider fields
     data.razorpayKeyId = null
     data.razorpayKeySecret = null
+    data.webhookSecret = null
     data.phonepeMerchantId = null
     data.phonepeSaltKey = null
     data.phonepeSaltIndex = null

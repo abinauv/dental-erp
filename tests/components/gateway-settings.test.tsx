@@ -301,6 +301,25 @@ describe('GatewaySettings', () => {
     // by selecting a provider first then testing save
   })
 
+  it('saves the Razorpay webhook secret', async () => {
+    const config = { provider: 'RAZORPAY', isEnabled: true, isLiveMode: false }
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ config: { ...config, webhookSecret: '********' } }),
+    })
+    render(<GatewaySettings />)
+    const field = await screen.findByPlaceholderText('Enter webhook secret')
+    expect(field).toHaveValue('********')
+    expect(field).toHaveAttribute('type', 'password')
+
+    fireEvent.change(field, { target: { value: 'a-long-random-value' } })
+    fireEvent.click(screen.getByText('Save Gateway Settings'))
+    await waitFor(() => expect(mockToast).toHaveBeenCalled())
+
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put[1].body).webhookSecret).toBe('a-long-random-value')
+  })
+
   it('saves config successfully', async () => {
     // First load with Razorpay config
     fetchMock

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getAuthUrl } from '@/lib/services/google-calendar'
+import { createCalendarState } from '@/lib/calendar-oauth-state'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // GET /api/integrations/google-calendar/auth — Redirect to Google OAuth
@@ -19,15 +20,7 @@ export async function GET(req: NextRequest) {
     )
   }
 
-  // State contains userId + hospitalId for the callback
-  const state = Buffer.from(
-    JSON.stringify({
-      userId: session.user.id,
-      hospitalId: session.user.hospitalId,
-    })
-  ).toString('base64url')
-
-  const authUrl = getAuthUrl(state)
+  const authUrl = getAuthUrl(createCalendarState(session.user.id, 'GOOGLE'))
 
   return NextResponse.json({ authUrl })
 }

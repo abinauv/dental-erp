@@ -1,15 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { hashDeviceApiKey } from '@/lib/device-auth'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
+/** Who is sending a reading, and which devices they may send one for. */
+async function readingSender(
+  request: NextRequest
+): Promise<{ error: NextResponse } | { mayWriteTo: Prisma.DeviceWhereInput }> {
+  const key = request.headers.get('authorization')?.match(/^Bearer (derp_.+)$/)?.[1]
+  if (!key) {
+    const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+    return error ? { error } : { mayWriteTo: { hospitalId: hospitalId! } }
+  }
+  const device = await prisma.device.findUnique({
+    where: { apiKeyHash: hashDeviceApiKey(key) },
+    select: { id: true },
+  })
+  if (!device) {
+    return {
+      error: NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 }),
+    }
+  }
+  return { mayWriteTo: { id: device.id } }
+}
+
 /**
  * POST /api/devices/data — Receive sensor data from a device
- * Also accepts device API key via Authorization header for machine-to-machine.
+ *
+ * The device sends its own key (`Authorization: Bearer derp_…`, issued on the
+ * Devices page). Signed-in admins and doctors can also record a reading.
  */
 export async function POST(request: NextRequest) {
   try {
+    const sender = await readingSender(request)
+    if ('error' in sender) return sender.error
+
     const body = await request.json()
     const { deviceId, data, eventType } = body
 
@@ -20,9 +48,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify device exists
-    const device = await prisma.device.findUnique({
-      where: { id: deviceId },
+    const device = await prisma.device.findFirst({
+      where: { AND: [{ id: String(deviceId) }, sender.mayWriteTo] },
+      select: { id: true },
     })
     if (!device) {
       return NextResponse.json({ error: await translateError('Device not found') }, { status: 404 })
