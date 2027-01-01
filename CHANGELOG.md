@@ -11,6 +11,12 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.0] - 2027-01-01
+
+Tells admins when their installation needs a security update. Please update to
+this version even if you already run 3.2.3: older ones can't show such a notice.
+No database migrations.
+
 ### Added
 
 - **Security update notices.** When the installed version has a known security
@@ -24,6 +30,20 @@ before it are not itemized here; see the git history and the
 ### Fixed
 
 - The sidebar said "v1.0" whatever version was installed. It shows the real one.
+
+### Changed
+
+- The [security policy](SECURITY.md) now says which versions get security fixes:
+  the latest 3.x release.
+
+### Upgrading
+
+- No migrations and no required configuration changes.
+- New and optional: `UPDATE_CHECK="false"` in `.env` stops the app from asking
+  GitHub (`api.github.com`) for security advisories.
+- Coming from 3.2.2 or older? Follow the steps for
+  [3.2.3](#323---2027-01-01) too. They cover Razorpay, connected devices and
+  invoices to patients in other states.
 
 ## [3.2.3] - 2027-01-01
 

@@ -2,9 +2,19 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.x     | :white_check_mark: |
+| Version            | Supported          |
+| ------------------ | ------------------ |
+| Latest 3.x release | :white_check_mark: |
+| Anything older     | :x:                |
+
+Security fixes come out as a new 3.x release. Older releases aren't fixed
+separately, so updating to the
+[latest one](https://github.com/abinauv/dental-erp/releases/latest) is how you get
+them.
+
+From 3.3.0 on, DentalERP tells admins on the dashboard when the version they run
+has a known security problem. Published problems are listed under
+[security advisories](https://github.com/abinauv/dental-erp/security/advisories).
 
 ## Reporting a Vulnerability
 
