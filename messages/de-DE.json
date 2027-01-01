@@ -4193,7 +4193,7 @@
                 "Select the Device Type (e.g., Dental Chair, Sensor, Monitor)",
                 "Enter the Device Serial Number (found on the device or its documentation)",
                 "Click \"Register\"",
-                "Copy the Device API key shown into the device. It is shown only once; the key button in the device list creates a new one",
+                "Copy the API key and Device ID shown into the device. The key is shown only once; the key button in the device list creates a new one",
                 "The device will appear in the dashboard with a \"Pending\" status until it sends its first data"
               ],
               "tips": [
@@ -5507,8 +5507,9 @@
     "newKeyConfirm": "Schlüssel erstellen",
     "newKeyFailed": "API-Schlüssel konnte nicht erstellt werden",
     "apiKeyTitle": "API-Schlüssel des Geräts",
-    "apiKeyNotice": "Übertragen Sie diesen Schlüssel jetzt auf das Gerät. Er kann nicht noch einmal angezeigt werden.",
+    "apiKeyNotice": "Übertragen Sie beides jetzt auf das Gerät. Der Schlüssel kann nicht noch einmal angezeigt werden.",
     "apiKeyLabel": "API-Schlüssel",
+    "deviceIdLabel": "Geräte-ID (deviceId)",
     "apiKeyHeader": "Jedes Gerät sendet bei jeder Anfrage seinen eigenen API-Schlüssel:",
     "type": {
       "DENTAL_CHAIR": "Dental Chair",

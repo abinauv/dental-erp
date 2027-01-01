@@ -2,8 +2,8 @@
 
 Devices send readings to `POST /api/devices/data`. Each device has its own API
 key. An admin gets it on the Devices page: when registering the device, or later
-with the key button in the device list. It's shown once; only a SHA-256 hash is
-stored.
+with the key button in the device list. The same dialog shows the device's ID. The
+key is shown once; only a SHA-256 hash is stored.
 
 ```http
 POST /api/devices/data

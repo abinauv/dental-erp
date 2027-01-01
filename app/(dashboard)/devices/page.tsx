@@ -106,7 +106,7 @@ export default function DevicesPage() {
   })
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null)
+  const [issuedKey, setIssuedKey] = useState<{ id: string; apiKey: string } | null>(null)
   const [filterType, setFilterType] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
   const { toast } = useToast()
@@ -165,7 +165,7 @@ export default function DevicesPage() {
         const err = await res.json()
         throw new Error(err.error)
       }
-      setIssuedApiKey((await res.json()).apiKey)
+      setIssuedKey(await res.json())
       toast({ title: t('successTitle'), description: t('registered') })
       setDialogOpen(false)
       resetForm()
@@ -212,7 +212,7 @@ export default function DevicesPage() {
         body: JSON.stringify({ id: device.id, rotateApiKey: true }),
       })
       if (!res.ok) throw new Error()
-      setIssuedApiKey((await res.json()).apiKey)
+      setIssuedKey(await res.json())
       fetchDevices()
     } catch {
       toast({ title: t('errorTitle'), description: t('newKeyFailed'), variant: 'destructive' })
@@ -572,20 +572,26 @@ export default function DevicesPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={issuedApiKey !== null} onOpenChange={(open) => !open && setIssuedApiKey(null)}>
+      <Dialog open={issuedKey !== null} onOpenChange={(open) => !open && setIssuedKey(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('apiKeyTitle')}</DialogTitle>
             <DialogDescription>{t('apiKeyNotice')}</DialogDescription>
           </DialogHeader>
-          <Label htmlFor="device-api-key">{t('apiKeyLabel')}</Label>
-          <Input
-            id="device-api-key"
-            value={issuedApiKey || ''}
-            readOnly
-            className="font-mono"
-            onFocus={(e) => e.currentTarget.select()}
-          />
+          {(['apiKey', 'id'] as const).map((field) => (
+            <div key={field} className="space-y-2">
+              <Label htmlFor={`device-${field}`}>
+                {t(field === 'id' ? 'deviceIdLabel' : 'apiKeyLabel')}
+              </Label>
+              <Input
+                id={`device-${field}`}
+                value={issuedKey?.[field] ?? ''}
+                readOnly
+                className="font-mono text-xs"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </div>
+          ))}
         </DialogContent>
       </Dialog>
 

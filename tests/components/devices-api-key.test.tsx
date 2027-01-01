@@ -42,6 +42,7 @@ describe('Devices page: API keys', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create API key' }))
 
     expect(await screen.findByLabelText('API key')).toHaveValue('derp_shown-once')
+    expect(screen.getByLabelText(/Device ID/)).toHaveValue('d1')
     expect(screen.getByText(/can't be shown again/)).toBeInTheDocument()
     expect(JSON.parse(puts()[0][1].body)).toEqual({ id: 'd1', rotateApiKey: true })
   })
