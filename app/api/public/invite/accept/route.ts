@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
@@ -11,6 +11,7 @@ import {
   getPasswordPolicy,
 } from '@/lib/password-policy.server'
 import { translateError } from '@/lib/i18n/api-messages'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1, 'Token is required'),
@@ -20,8 +21,16 @@ const acceptInviteSchema = z.object({
 })
 
 // Accept an invite and create user account
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const limit = await checkRateLimit(`invite-accept:${getClientIp(request)}`, 20, 10 * 60 * 1000)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: await translateError('Too many attempts. Please try again later.') },
+        { status: 429 }
+      )
+    }
+
     const body = await request.json()
     const validated = acceptInviteSchema.safeParse(body)
 

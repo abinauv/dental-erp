@@ -398,6 +398,7 @@
   "Name and type are required": "Name und Typ sind erforderlich",
   "Name, category, and base price are required": "Name, Kategorie und Grundpreis sind erforderlich",
   "Name, trigger, and action are required": "Name, Auslöser und Aktion sind erforderlich",
+  "New clinics cannot sign up on this server.": "Auf diesem Server können sich keine neuen Kliniken registrieren.",
   "No column headers detected in the file": "In der Datei wurden keine Spaltenüberschriften erkannt",
   "No column headers found in the first row.": "In der ersten Zeile wurden keine Spaltenüberschriften gefunden.",
   "No file provided": "Keine Datei übermittelt",

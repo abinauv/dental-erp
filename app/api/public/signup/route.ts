@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
@@ -8,17 +8,33 @@ import { sendVerificationEmail } from '@/lib/email-helpers'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { translateError } from '@/lib/i18n/api-messages'
+import { clinicSignupOpen } from '@/lib/clinic-signup'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 const signupSchema = z.object({
-  hospitalName: z.string().min(2, 'Hospital name must be at least 2 characters'),
-  adminName: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Please enter a valid email address'),
-  phone: z.string().min(10, 'Phone number must be at least 10 digits'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  hospitalName: z.string().min(2, 'Hospital name must be at least 2 characters').max(150),
+  adminName: z.string().min(2, 'Name must be at least 2 characters').max(150),
+  email: z.string().max(191).email('Please enter a valid email address'),
+  phone: z.string().min(10, 'Phone number must be at least 10 digits').max(30),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
 })
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const limit = await checkRateLimit(`signup:${getClientIp(request)}`, 5, 60 * 60 * 1000)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: await translateError('Too many attempts. Please try again later.') },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      )
+    }
+    if (!(await clinicSignupOpen())) {
+      return NextResponse.json(
+        { error: await translateError('New clinics cannot sign up on this server.') },
+        { status: 403 }
+      )
+    }
+
     const body = await request.json()
     const validated = signupSchema.safeParse(body)
 

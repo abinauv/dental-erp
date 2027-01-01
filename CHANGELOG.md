@@ -37,6 +37,10 @@ before it are not itemized here; see the git history and the
   filled into an email template are inserted as text, not as HTML.
 - **Names in invitation, verification and password-reset emails are plain text**,
   whatever was typed into them.
+- **Clinic sign-up closes once the server has a clinic.** Until now anyone who could
+  open the address could create a clinic, and an account with it, on your server.
+  Sign-up, invitations and email verification also limit how often one address can
+  try.
 
 ### Upgrading
 
@@ -44,6 +48,9 @@ before it are not itemized here; see the git history and the
   key** at your mail and SMS provider, then enter the new ones in Settings →
   Communications. Reports → Audit Log shows who changed a setting, from 3.2.0 on:
   look for changes to mail or SMS settings by someone who isn't an admin.
+- **Several clinics on one server?** To let new clinics sign up, set
+  `CLINIC_SIGNUP="open"` in `.env`. Clinics that exist already aren't affected, and
+  staff invitations work as before.
 
 ## [3.3.1] - 2027-01-01
 

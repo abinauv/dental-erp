@@ -62,7 +62,7 @@ vi.mock('next/link', () => ({
   ),
 }))
 
-import SignupPage from '@/app/(auth)/signup/page'
+import { SignupForm } from '@/components/auth/signup-form'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -72,7 +72,7 @@ import SignupPage from '@/app/(auth)/signup/page'
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('SignupPage', () => {
+describe('SignupForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ;(global.fetch as any) = vi.fn()
@@ -80,7 +80,7 @@ describe('SignupPage', () => {
 
   describe('Rendering', () => {
     it('renders the signup form with all fields', () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       expect(screen.getByText('Create your clinic')).toBeInTheDocument()
       expect(screen.getByPlaceholderText("Dr. Smith's Dental Clinic")).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Dr. John Smith')).toBeInTheDocument()
@@ -91,24 +91,24 @@ describe('SignupPage', () => {
     })
 
     it('renders Create Account submit button', () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       expect(screen.getByText('Create Account')).toBeInTheDocument()
     })
 
     it('renders link to login page', () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       expect(screen.getByText(/Already have an account/)).toBeInTheDocument()
     })
 
     it('renders terms of service notice', () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       expect(screen.getByText(/Terms of Service/)).toBeInTheDocument()
     })
   })
 
   describe('Validation — Hospital Name', () => {
     it('shows error when hospital name is empty', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.click(screen.getByText('Create Account'))
       await waitFor(() => {
         expect(screen.getByText('Hospital name must be at least 2 characters')).toBeInTheDocument()
@@ -116,7 +116,7 @@ describe('SignupPage', () => {
     })
 
     it('shows error when hospital name is too short (1 char)', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'A' },
       })
@@ -129,7 +129,7 @@ describe('SignupPage', () => {
 
   describe('Validation — Admin Name', () => {
     it('shows error when admin name is empty', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.click(screen.getByText('Create Account'))
       await waitFor(() => {
         expect(screen.getByText('Your name must be at least 2 characters')).toBeInTheDocument()
@@ -137,7 +137,7 @@ describe('SignupPage', () => {
     })
 
     it('shows error when admin name is 1 char', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.change(screen.getByPlaceholderText('Dr. John Smith'), { target: { value: 'X' } })
       fireEvent.click(screen.getByText('Create Account'))
       await waitFor(() => {
@@ -148,7 +148,7 @@ describe('SignupPage', () => {
 
   describe('Validation — Email', () => {
     it('does not submit with invalid email', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       // Fill all other fields to isolate email validation
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -180,7 +180,7 @@ describe('SignupPage', () => {
     })
 
     it('shows error for empty email on submit', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.click(screen.getByText('Create Account'))
       await waitFor(() => {
         // Email is required, so it should show some validation error
@@ -192,7 +192,7 @@ describe('SignupPage', () => {
 
   describe('Validation — Phone', () => {
     it('shows error when phone is too short', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.change(screen.getByPlaceholderText('9876543210'), { target: { value: '123' } })
       fireEvent.click(screen.getByText('Create Account'))
       await waitFor(() => {
@@ -203,7 +203,7 @@ describe('SignupPage', () => {
 
   describe('Validation — Password', () => {
     it('shows error when password is too short', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.change(screen.getByPlaceholderText('At least 8 characters'), {
         target: { value: '1234567' },
       })
@@ -214,7 +214,7 @@ describe('SignupPage', () => {
     })
 
     it('shows error when passwords do not match', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       // Fill all fields but mismatch passwords
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -249,7 +249,7 @@ describe('SignupPage', () => {
         json: async () => ({ success: true }),
       })
 
-      render(<SignupPage />)
+      render(<SignupForm />)
 
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -300,7 +300,7 @@ describe('SignupPage', () => {
         json: async () => ({ error: 'Email already exists' }),
       })
 
-      render(<SignupPage />)
+      render(<SignupForm />)
 
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -339,7 +339,7 @@ describe('SignupPage', () => {
     it('shows generic error toast on network failure', async () => {
       ;(global.fetch as any).mockRejectedValueOnce(new Error('Network error'))
 
-      render(<SignupPage />)
+      render(<SignupForm />)
 
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -375,7 +375,7 @@ describe('SignupPage', () => {
     })
 
     it('does not submit when validation fails', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.click(screen.getByText('Create Account'))
 
       await waitFor(() => {
@@ -389,7 +389,7 @@ describe('SignupPage', () => {
         json: async () => ({ success: true }),
       })
 
-      render(<SignupPage />)
+      render(<SignupForm />)
 
       fireEvent.change(screen.getByPlaceholderText("Dr. Smith's Dental Clinic"), {
         target: { value: 'Test Clinic' },
@@ -429,7 +429,7 @@ describe('SignupPage', () => {
 
   describe('Multiple validation errors', () => {
     it('shows all validation errors at once', async () => {
-      render(<SignupPage />)
+      render(<SignupForm />)
       fireEvent.click(screen.getByText('Create Account'))
 
       await waitFor(() => {
