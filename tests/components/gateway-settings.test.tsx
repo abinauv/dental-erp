@@ -150,16 +150,7 @@ describe('GatewaySettings', () => {
   it('renders description text', async () => {
     render(<GatewaySettings />)
     await waitFor(() => {
-      expect(screen.getByText(/Connect your own Razorpay, PhonePe, or Paytm/)).toBeInTheDocument()
-    })
-  })
-
-  it('renders provider select with three options', async () => {
-    render(<GatewaySettings />)
-    await waitFor(() => {
-      expect(screen.getByText('Razorpay')).toBeInTheDocument()
-      expect(screen.getByText('PhonePe')).toBeInTheDocument()
-      expect(screen.getByText('Paytm')).toBeInTheDocument()
+      expect(screen.getByText(/Connect your own Razorpay account/)).toBeInTheDocument()
     })
   })
 
@@ -206,7 +197,7 @@ describe('GatewaySettings', () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
-        config: { provider: 'PHONEPE', isEnabled: false, isLiveMode: false },
+        config: { provider: 'PHONEPE', isEnabled: true, isLiveMode: false },
       }),
     })
     render(<GatewaySettings />)
@@ -221,7 +212,7 @@ describe('GatewaySettings', () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
-        config: { provider: 'PAYTM', isEnabled: false, isLiveMode: false },
+        config: { provider: 'PAYTM', isEnabled: true, isLiveMode: false },
       }),
     })
     render(<GatewaySettings />)
@@ -230,6 +221,32 @@ describe('GatewaySettings', () => {
       expect(screen.getByPlaceholderText('YOUR_MID')).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Enter merchant key')).toBeInTheDocument()
     })
+  })
+
+  const show = async (config: object | null) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ config }) })
+    render(<GatewaySettings />)
+    await screen.findByText('Razorpay')
+  }
+
+  it.each([
+    ['nothing saved', null],
+    ['Razorpay', { provider: 'RAZORPAY', isEnabled: true, isLiveMode: false }],
+    ['PhonePe, switched off', { provider: 'PHONEPE', isEnabled: false, isLiveMode: false }],
+  ])('offers Razorpay only: %s', async (_name, config) => {
+    await show(config)
+    expect(screen.queryByText('PhonePe')).not.toBeInTheDocument()
+    expect(screen.queryByText('Paytm')).not.toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['PHONEPE', 'PhonePe', /aren't recorded automatically.*in your PhonePe dashboard/],
+    ['PAYTM', 'Paytm', /payment page may not open.*couldn't try it.*in your Paytm dashboard/],
+  ])('keeps %s for a clinic that uses it, and says to check it', async (provider, name, text) => {
+    await show({ provider, isEnabled: true, isLiveMode: false })
+    expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.getByRole('note').textContent).toMatch(text)
   })
 
   it('shows Active badge when enabled', async () => {

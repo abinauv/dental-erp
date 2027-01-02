@@ -236,27 +236,53 @@ describe('PUT /api/settings/billing/gateway', () => {
 
   it('clears other provider fields when switching provider', async () => {
     mockAuth()
-    vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue(null)
-    vi.mocked(prisma.paymentGatewayConfig.upsert).mockResolvedValue({
+    vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue({
       provider: 'PAYTM',
+      isEnabled: true,
+      paytmMid: 'MID123',
+    } as any)
+    vi.mocked(prisma.paymentGatewayConfig.upsert).mockResolvedValue({
+      provider: 'RAZORPAY',
       isEnabled: true,
       isLiveMode: false,
     } as any)
 
     await gatewayPUT(
       makeReq('/api/settings/billing/gateway', 'PUT', {
-        provider: 'PAYTM',
-        paytmMid: 'MID123',
-        paytmMerchantKey: 'key123',
-        paytmWebsite: 'WEBSTAGING',
+        provider: 'RAZORPAY',
+        razorpayKeyId: 'rzp_test_1',
+        razorpayKeySecret: 'secret123',
       })
     )
 
     const upsertCall = vi.mocked(prisma.paymentGatewayConfig.upsert).mock.calls[0][0] as any
-    expect(upsertCall.update.razorpayKeyId).toBeNull()
-    expect(upsertCall.update.razorpayKeySecret).toBeNull()
-    expect(upsertCall.update.webhookSecret).toBeNull()
+    expect(upsertCall.update.paytmMid).toBeNull()
+    expect(upsertCall.update.paytmMerchantKey).toBeNull()
     expect(upsertCall.update.phonepeMerchantId).toBeNull()
+  })
+
+  describe.each(['PHONEPE', 'PAYTM'])('%s, whose payments the app does not record', (provider) => {
+    const save = async (saved: object | null, body: object = {}) => {
+      mockAuth()
+      vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue(saved as any)
+      vi.mocked(prisma.paymentGatewayConfig.upsert).mockResolvedValue({ provider } as any)
+      const request = makeReq('/api/settings/billing/gateway', 'PUT', { provider, ...body })
+      return (await gatewayPUT(request)).status
+    }
+
+    it('stays as it is for a clinic that has it switched on', async () => {
+      expect(await save({ provider, isEnabled: true }, { isEnabled: true })).toBe(200)
+      expect(await save({ provider, isEnabled: true }, { isEnabled: false })).toBe(200)
+    })
+
+    it.each([
+      ['new', null],
+      ['switched off before', { provider, isEnabled: false }],
+      ['another gateway until now', { provider: 'RAZORPAY', isEnabled: true }],
+    ])('can’t be chosen: %s', async (_name, saved) => {
+      expect(await save(saved, { isEnabled: true })).toBe(400)
+      expect(prisma.paymentGatewayConfig.upsert).not.toHaveBeenCalled()
+    })
   })
 
   describe('Razorpay webhook secret', () => {

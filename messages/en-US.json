@@ -691,9 +691,20 @@
       "errGeneric": "Payment failed",
       "errVerify": "Payment verification failed"
     },
+    "unrecordedGateway": {
+      "PHONEPE": {
+        "title": "Payments through PhonePe aren't recorded automatically",
+        "text": "After a patient pays, the invoice here stays unpaid. Check the payments in your PhonePe dashboard, and record each one on its invoice."
+      },
+      "PAYTM": {
+        "title": "Check payments through Paytm yourself",
+        "text": "According to Paytm's documentation, Paytm doesn't accept the way DentalERP asks for a payment, so its payment page may not open. We couldn't try it with a Paytm account. If a patient has paid, you find the payment in your Paytm dashboard: record it on the invoice."
+      }
+    },
     "gateway": {
       "title": "Payment Gateway",
-      "description": "Connect your own Razorpay, PhonePe, or Paytm merchant account to accept online payments",
+      "description": "Connect your own Razorpay account to accept online payments",
+      "unrecordedOnceOff": "If you switch it off or choose Razorpay, it can't be switched on again for now.",
       "active": "Active",
       "live": "Live",
       "testMode": "Test Mode",
@@ -3797,7 +3808,7 @@
         },
         "payment-gateway": {
           "title": "Online Payment Gateway",
-          "description": "Accept online payments from patients via Razorpay, PhonePe, or Paytm",
+          "description": "Accept online payments from patients via Razorpay",
           "estimatedTime": "15-30 min",
           "guides": [
             {
@@ -3836,65 +3847,6 @@
                 {
                   "label": "Razorpay API Keys Guide",
                   "url": "https://razorpay.com/docs/payments/dashboard/account-settings/api-keys/"
-                }
-              ]
-            },
-            {
-              "title": "Set Up PhonePe Business",
-              "description": "Accept UPI, cards, and wallet payments through PhonePe for Business.",
-              "steps": [
-                "Create a PhonePe Business account at business.phonepe.com",
-                "Complete KYC and business verification",
-                "Once approved, go to PhonePe Business Dashboard → Developers → API Keys",
-                "Note your Merchant ID, Salt Key, and Salt Index",
-                "In DentalERP, go to Settings → Billing Settings → \"Payment Gateway\" tab",
-                "Select \"PhonePe\" as the gateway",
-                "Enter your Merchant ID, Salt Key, and Salt Index",
-                "Toggle Test/Live mode appropriately",
-                "Click \"Save Gateway Settings\""
-              ],
-              "tips": [
-                "PhonePe is popular for UPI payments in India",
-                "PhonePe charges ~1.5-2% per transaction",
-                "Make sure your business category is set correctly during KYC"
-              ],
-              "link": {
-                "label": "Go to Billing Settings",
-                "href": "/settings/billing"
-              },
-              "externalLinks": [
-                {
-                  "label": "PhonePe Business Signup",
-                  "url": "https://business.phonepe.com"
-                }
-              ]
-            },
-            {
-              "title": "Set Up Paytm Business",
-              "description": "Accept payments via Paytm wallet, UPI, cards, and net banking.",
-              "steps": [
-                "Create a Paytm for Business account at business.paytm.com",
-                "Complete your business KYC verification",
-                "Go to Paytm Business Dashboard → Developer Settings → API Keys",
-                "Note your Merchant ID (MID) and Merchant Key",
-                "In DentalERP, go to Settings → Billing Settings → \"Payment Gateway\" tab",
-                "Select \"Paytm\" as the gateway",
-                "Enter your Merchant ID and Merchant Key",
-                "Set Website to \"WEBSTAGING\" for testing or \"DEFAULT\" for live",
-                "Click \"Save Gateway Settings\""
-              ],
-              "tips": [
-                "Use \"WEBSTAGING\" website value for testing, switch to \"DEFAULT\" when going live",
-                "Paytm offers lower rates for small businesses — check their pricing page"
-              ],
-              "link": {
-                "label": "Go to Billing Settings",
-                "href": "/settings/billing"
-              },
-              "externalLinks": [
-                {
-                  "label": "Paytm Business Signup",
-                  "url": "https://business.paytm.com"
                 }
               ]
             }
