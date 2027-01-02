@@ -15,21 +15,7 @@ import {
   Package,
 } from 'lucide-react'
 import Link from 'next/link'
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from 'recharts'
+import { Charts } from '@/components/charts/charts'
 import { InsightsPanel } from '@/components/ai/insights-panel'
 import { CHART_COLORS } from '@/lib/chart-theme'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
@@ -269,36 +255,51 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="pl-2">
             {stats.charts.last7DaysRevenue && stats.charts.last7DaysRevenue.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart
-                  data={stats.charts.last7DaysRevenue.map((item: any) => ({
-                    date: formatDate(item.date, {
-                      year: undefined,
-                      day: '2-digit',
-                      month: 'short',
-                    }),
-                    revenue: Number(item.revenue),
-                  }))}
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" />
-                  <YAxis />
-                  <Tooltip
-                    formatter={(value) => (typeof value === 'number' ? formatCurrency(value) : '')}
-                    labelStyle={{ color: 'inherit' }}
-                  />
-                  <Legend />
-                  <Line
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke="hsl(var(--primary))"
-                    strokeWidth={2}
-                    activeDot={{ r: 8 }}
-                    name={t('revenue')}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <Charts height={300}>
+                {({
+                  LineChart,
+                  Line,
+                  XAxis,
+                  YAxis,
+                  CartesianGrid,
+                  Tooltip,
+                  Legend,
+                  ResponsiveContainer,
+                }) => (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <LineChart
+                      data={stats.charts.last7DaysRevenue.map((item: any) => ({
+                        date: formatDate(item.date, {
+                          year: undefined,
+                          day: '2-digit',
+                          month: 'short',
+                        }),
+                        revenue: Number(item.revenue),
+                      }))}
+                      margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="date" />
+                      <YAxis />
+                      <Tooltip
+                        formatter={(value) =>
+                          typeof value === 'number' ? formatCurrency(value) : ''
+                        }
+                        labelStyle={{ color: 'inherit' }}
+                      />
+                      <Legend />
+                      <Line
+                        type="monotone"
+                        dataKey="revenue"
+                        stroke="hsl(var(--primary))"
+                        strokeWidth={2}
+                        activeDot={{ r: 8 }}
+                        name={t('revenue')}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </Charts>
             ) : (
               <p className="text-muted-foreground text-center py-8">{t('noRevenueData')}</p>
             )}
@@ -348,34 +349,38 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {stats.charts.appointmentsByStatus && stats.charts.appointmentsByStatus.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={stats.charts.appointmentsByStatus.map((item: any) => ({
-                      name: tStatus.has(item.status) ? tStatus(item.status) : item.status,
-                      value: item.count,
-                    }))}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, percent }) =>
-                      `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
-                    }
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {stats.charts.appointmentsByStatus.map((_: unknown, index: number) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={CHART_COLORS[index % CHART_COLORS.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+              <Charts height={300}>
+                {({ PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer }) => (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={stats.charts.appointmentsByStatus.map((item: any) => ({
+                          name: tStatus.has(item.status) ? tStatus(item.status) : item.status,
+                          value: item.count,
+                        }))}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={({ name, percent }) =>
+                          `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
+                        }
+                        outerRadius={80}
+                        fill="#8884d8"
+                        dataKey="value"
+                      >
+                        {stats.charts.appointmentsByStatus.map((_: unknown, index: number) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={CHART_COLORS[index % CHART_COLORS.length]}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </Charts>
             ) : (
               <p className="text-muted-foreground text-center py-8">{t('noAppointmentData')}</p>
             )}
@@ -390,24 +395,39 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {stats.charts.last6MonthsRevenue && stats.charts.last6MonthsRevenue.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={stats.charts.last6MonthsRevenue.map((item: any) => ({
-                    month: item.month,
-                    revenue: Number(item.revenue),
-                  }))}
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip
-                    formatter={(value) => (typeof value === 'number' ? formatCurrency(value) : '')}
-                  />
-                  <Legend />
-                  <Bar dataKey="revenue" fill="hsl(var(--primary))" name={t('revenue')} />
-                </BarChart>
-              </ResponsiveContainer>
+              <Charts height={300}>
+                {({
+                  BarChart,
+                  Bar,
+                  XAxis,
+                  YAxis,
+                  CartesianGrid,
+                  Tooltip,
+                  Legend,
+                  ResponsiveContainer,
+                }) => (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <BarChart
+                      data={stats.charts.last6MonthsRevenue.map((item: any) => ({
+                        month: item.month,
+                        revenue: Number(item.revenue),
+                      }))}
+                      margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="month" />
+                      <YAxis />
+                      <Tooltip
+                        formatter={(value) =>
+                          typeof value === 'number' ? formatCurrency(value) : ''
+                        }
+                      />
+                      <Legend />
+                      <Bar dataKey="revenue" fill="hsl(var(--primary))" name={t('revenue')} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </Charts>
             ) : (
               <p className="text-muted-foreground text-center py-8">{t('noRevenueData')}</p>
             )}
@@ -425,39 +445,53 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {stats.charts.topProcedures && stats.charts.topProcedures.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={stats.charts.topProcedures.map((proc: any) => ({
-                    name: proc.name.length > 20 ? proc.name.substring(0, 20) + '...' : proc.name,
-                    count: Number(proc.count),
-                    revenue: Number(proc.revenue),
-                  }))}
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis yAxisId="left" orientation="left" stroke="hsl(var(--chart-1))" />
-                  <YAxis yAxisId="right" orientation="right" stroke="hsl(var(--chart-2))" />
-                  <Tooltip
-                    formatter={(value, _name, item) => {
-                      if (typeof value !== 'number') return ''
-                      // Match on dataKey, not name: the <Bar> sets a display
-                      // name ("Revenue (₹)"), and that is what recharts passes
-                      // as `name`, so comparing it to 'revenue' never matched.
-                      if (item?.dataKey === 'revenue') return formatCurrency(value)
-                      return value
-                    }}
-                  />
-                  <Legend />
-                  <Bar yAxisId="left" dataKey="count" fill="#8884d8" name={t('count')} />
-                  <Bar
-                    yAxisId="right"
-                    dataKey="revenue"
-                    fill="#82ca9d"
-                    name={t('revenueWithCurrency', { currency: currencySymbol })}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+              <Charts height={300}>
+                {({
+                  BarChart,
+                  Bar,
+                  XAxis,
+                  YAxis,
+                  CartesianGrid,
+                  Tooltip,
+                  Legend,
+                  ResponsiveContainer,
+                }) => (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <BarChart
+                      data={stats.charts.topProcedures.map((proc: any) => ({
+                        name:
+                          proc.name.length > 20 ? proc.name.substring(0, 20) + '...' : proc.name,
+                        count: Number(proc.count),
+                        revenue: Number(proc.revenue),
+                      }))}
+                      margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="name" />
+                      <YAxis yAxisId="left" orientation="left" stroke="hsl(var(--chart-1))" />
+                      <YAxis yAxisId="right" orientation="right" stroke="hsl(var(--chart-2))" />
+                      <Tooltip
+                        formatter={(value, _name, item) => {
+                          if (typeof value !== 'number') return ''
+                          // Match on dataKey, not name: the <Bar> sets a display
+                          // name ("Revenue (₹)"), and that is what recharts passes
+                          // as `name`, so comparing it to 'revenue' never matched.
+                          if (item?.dataKey === 'revenue') return formatCurrency(value)
+                          return value
+                        }}
+                      />
+                      <Legend />
+                      <Bar yAxisId="left" dataKey="count" fill="#8884d8" name={t('count')} />
+                      <Bar
+                        yAxisId="right"
+                        dataKey="revenue"
+                        fill="#82ca9d"
+                        name={t('revenueWithCurrency', { currency: currencySymbol })}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </Charts>
             ) : (
               <p className="text-muted-foreground text-center py-8">{t('noProcedureData')}</p>
             )}

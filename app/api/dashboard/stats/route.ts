@@ -40,27 +40,28 @@ export async function GET(req: NextRequest) {
     const monthEnd = endOfMonth(now)
     const last7DaysStart = subDays(now, 6)
     const last6MonthsStart = subMonths(monthStart, 5)
+    const prevMonthStart = subMonths(monthStart, 1)
+    const prevMonthEnd = subDays(monthStart, 1)
 
     // Fetch all statistics in parallel with error handling
     let results
     try {
       results = await Promise.all([
-        // Total patients
-        prisma.patient.count({
-          where: { isActive: true, hospitalId },
-        }),
-
-        // New patients this month
-        prisma.patient.count({
-          where: {
-            isActive: true,
-            hospitalId,
-            createdAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
-          },
-        }),
+        // Patients: all of them, new this month, new last month.
+        //
+        // This and the payment totals below are one pass over an index that
+        // holds all they need. The hint matters: MySQL underrates such an index
+        // and would read every row instead. Should the index be missing, MySQL
+        // ignores the hint.
+        prisma.$queryRaw<{ total: unknown; thisMonth: unknown; prevMonth: unknown }[]>`
+        SELECT /*+ INDEX(\`Patient\` \`Patient_hospitalId_isActive_createdAt_idx\`) */
+          COUNT(*) as total,
+          SUM(createdAt >= ${monthStart} AND createdAt <= ${monthEnd}) as thisMonth,
+          SUM(createdAt >= ${prevMonthStart} AND createdAt <= ${prevMonthEnd}) as prevMonth
+        FROM \`Patient\`
+        WHERE hospitalId = ${hospitalId}
+        AND isActive = true
+      `,
 
         // Today's appointments
         prisma.appointment.count({
@@ -121,35 +122,19 @@ export async function GET(req: NextRequest) {
           },
         }),
 
-        // This month's revenue
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            createdAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
-
-        // Today's revenue
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            createdAt: {
-              gte: todayStart,
-              lte: todayEnd,
-            },
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
+        // Revenue: all time, this month, today, last month
+        prisma.$queryRaw<
+          { total: unknown; thisMonth: unknown; today: unknown; prevMonth: unknown }[]
+        >`
+        SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
+          SUM(amount) as total,
+          SUM(IF(createdAt >= ${monthStart} AND createdAt <= ${monthEnd}, amount, 0)) as thisMonth,
+          SUM(IF(createdAt >= ${todayStart} AND createdAt <= ${todayEnd}, amount, 0)) as today,
+          SUM(IF(createdAt >= ${prevMonthStart} AND createdAt <= ${prevMonthEnd}, amount, 0)) as prevMonth
+        FROM \`Payment\`
+        WHERE hospitalId = ${hospitalId}
+        AND status = 'COMPLETED'
+      `,
 
         // Pending payments
         prisma.invoice.aggregate({
@@ -162,20 +147,9 @@ export async function GET(req: NextRequest) {
           },
         }),
 
-        // Total revenue (all time)
-        prisma.payment.aggregate({
-          where: {
-            hospitalId,
-            status: 'COMPLETED',
-          },
-          _sum: {
-            amount: true,
-          },
-        }),
-
         // Last 7 days revenue (daily breakdown)
         prisma.$queryRaw`
-        SELECT
+        SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
           DATE(createdAt) as date,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
         FROM \`Payment\`
@@ -188,7 +162,7 @@ export async function GET(req: NextRequest) {
 
         // Last 6 months revenue (monthly breakdown)
         prisma.$queryRaw`
-        SELECT
+        SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
           DATE_FORMAT(createdAt, '%Y-%m') as month,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
         FROM \`Payment\`
@@ -273,6 +247,17 @@ export async function GET(req: NextRequest) {
         ORDER BY (minimumStock - currentStock) DESC
         LIMIT 10
       `,
+
+        // Last month's appointments
+        prisma.appointment.count({
+          where: {
+            hospitalId,
+            scheduledDate: {
+              gte: prevMonthStart,
+              lte: prevMonthEnd,
+            },
+          },
+        }),
       ])
     } catch (queryError: any) {
       logger.error(
@@ -284,24 +269,29 @@ export async function GET(req: NextRequest) {
 
     // Destructure results and convert BigInt values
     const [
-      totalPatients,
-      newPatientsThisMonth,
+      [patientCounts],
       todayAppointments,
       thisMonthAppointments,
       pendingAppointments,
       completedAppointmentsToday,
       pendingAppointmentsToday,
-      thisMonthRevenue,
-      todayRevenue,
+      [revenue],
       pendingPayments,
-      totalRevenue,
       rawLast7DaysRevenue,
       rawLast6MonthsRevenue,
       appointmentsByStatus,
       rawTopProcedures,
       recentAppointments,
       rawLowStockItems,
+      prevMonthAppointments,
     ] = results
+
+    // SUM() over no rows is null.
+    const totalPatients = Number(patientCounts?.total ?? 0)
+    const newPatientsThisMonth = Number(patientCounts?.thisMonth ?? 0)
+    const prevMonthPatients = Number(patientCounts?.prevMonth ?? 0)
+    const thisMonthRevenue = Number(revenue?.thisMonth ?? 0)
+    const prevMonthRevenue = Number(revenue?.prevMonth ?? 0)
 
     // Convert BigInt values from raw SQL queries
     const last7DaysRevenue = convertBigIntToNumber(rawLast7DaysRevenue)
@@ -310,48 +300,8 @@ export async function GET(req: NextRequest) {
     const lowStockItems = convertBigIntToNumber(rawLowStockItems)
 
     // Calculate growth percentages
-    const prevMonthStart = subMonths(monthStart, 1)
-    const prevMonthEnd = subDays(monthStart, 1)
-
-    const [prevMonthRevenue, prevMonthPatients, prevMonthAppointments] = await Promise.all([
-      prisma.payment.aggregate({
-        where: {
-          hospitalId,
-          createdAt: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-          status: 'COMPLETED',
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-      prisma.patient.count({
-        where: {
-          isActive: true,
-          hospitalId,
-          createdAt: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-        },
-      }),
-      prisma.appointment.count({
-        where: {
-          hospitalId,
-          scheduledDate: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
-        },
-      }),
-    ])
-
-    const revenueGrowth = prevMonthRevenue._sum.amount
-      ? ((Number(thisMonthRevenue._sum.amount || 0) - Number(prevMonthRevenue._sum.amount)) /
-          Number(prevMonthRevenue._sum.amount)) *
-        100
+    const revenueGrowth = prevMonthRevenue
+      ? ((thisMonthRevenue - prevMonthRevenue) / prevMonthRevenue) * 100
       : 0
 
     const patientGrowth = prevMonthPatients
@@ -374,11 +324,11 @@ export async function GET(req: NextRequest) {
         pendingAppointments,
         completedAppointmentsToday,
         pendingAppointmentsToday,
-        thisMonthRevenue: Number(thisMonthRevenue._sum.amount || 0),
-        todayRevenue: Number(todayRevenue._sum.amount || 0),
+        thisMonthRevenue,
+        todayRevenue: Number(revenue?.today ?? 0),
         revenueGrowth: parseFloat(revenueGrowth.toFixed(1)),
         pendingPayments: Number(pendingPayments._sum.totalAmount || 0),
-        totalRevenue: Number(totalRevenue._sum.amount || 0),
+        totalRevenue: Number(revenue?.total ?? 0),
       },
       charts: {
         last7DaysRevenue,
