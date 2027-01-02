@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { Prisma, SupplierStatus } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 const SUPPLIER_STATUSES = Object.values(SupplierStatus) as string[]
 
@@ -15,7 +16,7 @@ function parseStatus(value: string): SupplierStatus | null {
 
 // GET - Fetch all suppliers
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search') || ''
     const status = searchParams.get('status') || 'all'
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limit = listLimit(searchParams, 50)
     const skip = (page - 1) * limit
 
     const where: Prisma.SupplierWhereInput = {
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching suppliers:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch suppliers'), details: error.message },
+      { error: await translateError('Failed to fetch suppliers') },
       { status: 500 }
     )
   }
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new supplier
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -184,7 +185,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error creating supplier:')
     return NextResponse.json(
-      { error: await translateError('Failed to create supplier'), details: error.message },
+      { error: await translateError('Failed to create supplier') },
       { status: 500 }
     )
   }
