@@ -168,6 +168,7 @@ describe('RBAC - Role-Based Access Control', () => {
         hospitalId: mockHospitalId,
         isHospitalAdmin: role === 'ADMIN',
         isActive: true,
+        hospital: { isActive: true },
         mustChangePassword: false,
       } as any)
 
