@@ -19,7 +19,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ArrowLeft, Calendar, Clock, User, Search, Check, Loader2, Video } from 'lucide-react'
 import { formatTime, todayForInput } from '@/lib/appointment-utils'
-import { usePatientSearch, type PatientOption } from '@/hooks/use-patient-search'
+import {
+  fetchPatientOption,
+  usePatientSearch,
+  type PatientOption,
+} from '@/hooks/use-patient-search'
 
 interface Doctor {
   id: string
@@ -72,18 +76,12 @@ export default function NewAppointmentPage() {
     const fetchData = async () => {
       setLoading(true)
       try {
-        const [patientRes, doctorsRes] = await Promise.all([
-          preselectedPatientId
-            ? fetch(`/api/patients/${encodeURIComponent(preselectedPatientId)}`)
-            : null,
+        const [patient, doctorsRes] = await Promise.all([
+          preselectedPatientId ? fetchPatientOption(preselectedPatientId) : null,
           fetch('/api/staff/doctors'),
         ])
 
-        if (patientRes?.ok) {
-          const { patient } = await patientRes.json()
-          // As in the list to pick from: not someone who was archived.
-          if (patient?.isActive) setSelectedPatient(patient)
-        }
+        if (patient) setSelectedPatient(patient)
 
         if (doctorsRes.ok) {
           const data = await doctorsRes.json()

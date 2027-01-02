@@ -8,7 +8,6 @@ export interface PatientOption {
   firstName: string
   lastName: string
   phone: string
-  email: string | null
 }
 
 /**
@@ -16,13 +15,15 @@ export interface PatientOption {
  * newest ones while the box is empty. The server searches: a clinic may have
  * tens of thousands of patients, too many to send to the browser.
  *
- * `patients` is null until the first answer.
+ * The list is null until the first answer. Pass null as `search` while there is
+ * nothing to pick, for example because a patient is chosen: nothing is asked.
  */
-export function usePatientSearch(search: string, limit = 5) {
+export function usePatientSearch(search: string | null, limit = 5) {
   const [patients, setPatients] = useState<PatientOption[] | null>(null)
-  const query = search.trim()
+  const query = search?.trim() ?? null
 
   useEffect(() => {
+    if (query === null) return
     // Only the answer to the latest text counts.
     const request = new AbortController()
     const load = async () => {
@@ -48,4 +49,12 @@ export function usePatientSearch(search: string, limit = 5) {
   }, [query, limit])
 
   return patients
+}
+
+/** The patient a form was opened for (`?patientId=`). Null if archived, as in the search. */
+export async function fetchPatientOption(id: string): Promise<PatientOption | null> {
+  const response = await fetch(`/api/patients/${encodeURIComponent(id)}`)
+  if (!response.ok) return null
+  const { patient } = await response.json()
+  return patient?.isActive ? patient : null
 }
