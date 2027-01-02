@@ -11,7 +11,7 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
-## [3.3.2] - 2027-01-01
+## [3.3.2] - 2027-01-02
 
 A security release: please update as soon as you can. It closes two ways in which
 anyone with a login, whatever their role, could get at passwords and keys. No
@@ -35,16 +35,21 @@ database migration.
 ### Upgrading
 
 - No migrations and no configuration changes.
-- **Does anyone besides people you fully trust have a login, or can people sign up
-  on your server? Then replace these after updating**, because updating doesn't undo
-  a leak:
-  1. Your mail password and SMS key, at the provider, then in Settings →
+- **Has anyone you don't fully trust had a login, or can your server be reached from
+  the internet? Then replace these after updating**, because updating doesn't undo a
+  leak. The
+  [security advisories](https://github.com/abinauv/dental-erp/security/advisories)
+  have the exact steps and ways to look for misuse.
+  1. `NEXTAUTH_SECRET` in `.env`. Everyone has to sign in again.
+  2. Your mail password and SMS key, at the provider, then in Settings →
      Communications.
-  2. `NEXTAUTH_SECRET` in `.env`. Everyone has to sign in again.
-  3. The database password.
-  4. Payment gateway keys, at the provider, then in Settings → Billing.
-- Reports → Audit Log shows who changed a setting, from 3.2.0 on: look for changes
-  to mail or SMS settings by someone who isn't an admin.
+  3. The database passwords: in MySQL first, then in `.env`. Changing only `.env`
+     locks the app out of its database.
+  4. Payment gateway keys, at the provider. Put a new `ENCRYPTION_KEY` in `.env`
+     at the same time, then enter the new keys in Settings → Billing: the saved
+     ones can't be read after that change.
+  5. Any other password or key in `.env`, such as those for AI, file storage and
+     single sign-on.
 
 ## [3.3.1] - 2027-01-01
 
