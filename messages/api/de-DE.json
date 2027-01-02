@@ -48,6 +48,7 @@
   "Cannot complete treatment with status: {status}": "Eine Behandlung mit dem Status {status} kann nicht abgeschlossen werden",
   "Cannot create payment plan for a paid or cancelled invoice": "Für eine bezahlte oder stornierte Rechnung kann kein Zahlungsplan erstellt werden",
   "Cannot delete a completed payment. Use refund instead.": "Eine abgeschlossene Zahlung kann nicht gelöscht werden. Verwenden Sie stattdessen eine Erstattung.",
+  "Cannot delete an appointment once the patient has checked in": "Ein Termin kann nicht mehr gelöscht werden, sobald der Patient eingecheckt ist",
   "Cannot delete appointment with linked treatments. Cancel it instead.": "Ein Termin mit verknüpften Behandlungen kann nicht gelöscht werden. Sagen Sie ihn stattdessen ab.",
   "Cannot delete lab order that is in progress. Please cancel it first.": "Ein laufender Laborauftrag kann nicht gelöscht werden. Bitte stornieren Sie ihn zuerst.",
   "Cannot delete treatment plan with active or completed items": "Ein Behandlungsplan mit aktiven oder abgeschlossenen Positionen kann nicht gelöscht werden",

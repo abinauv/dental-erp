@@ -158,7 +158,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -188,6 +188,10 @@ export async function DELETE(
     const permanent = searchParams.get('permanent') === 'true'
 
     if (permanent) {
+      if (user.role !== 'ADMIN') {
+        return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+      }
+
       // Remove the bytes before the row. Deletes are idempotent by driver
       // contract, so a file that is already gone is not an error — which is
       // what the previous existsSync guard was really for. It also meant a

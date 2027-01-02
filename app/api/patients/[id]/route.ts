@@ -179,9 +179,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 }
 
-// DELETE /api/patients/[id] - Soft delete a patient
+// DELETE /api/patients/[id] - Soft delete a patient. For admins, like the other
+// deletions: it cancels the patient's appointments and no screen undoes it.
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (

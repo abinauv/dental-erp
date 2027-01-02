@@ -223,7 +223,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
 
   if (error || !hospitalId) {
     return (
@@ -253,6 +253,18 @@ export async function DELETE(
         {
           error: await translateError(
             'Cannot delete appointment with linked treatments. Cancel it instead.'
+          ),
+        },
+        { status: 400 }
+      )
+    }
+
+    // From check-in on, the visit is part of the patient's record
+    if (['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(appointment.status)) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'Cannot delete an appointment once the patient has checked in'
           ),
         },
         { status: 400 }
