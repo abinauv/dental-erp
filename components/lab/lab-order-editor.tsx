@@ -79,6 +79,9 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
   const { currency } = useClinicFormatters()
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
+  // The patient in the address, until the form has them: the allergies line is
+  // there from the start instead of pushing the page down later.
+  const [opening, setOpening] = useState(preselectedPatientId)
   const { toast } = useToast()
 
   const [vendors, setVendors] = useState<LabVendor[]>([])
@@ -123,6 +126,8 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
         }
       } catch (error) {
         console.error('Error fetching data:', error)
+      } finally {
+        setOpening(null)
       }
     }
 
@@ -257,7 +262,7 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
 
       {loadError && <p className="text-destructive">{tEdit('loadError')}</p>}
 
-      <PatientAllergies patientId={selectedPatient?.id} />
+      <PatientAllergies patientId={selectedPatient?.id ?? opening} />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Patient Selection */}

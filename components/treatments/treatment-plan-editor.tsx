@@ -81,6 +81,9 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
   const fmt = useClinicFormatters()
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
+  // The patient in the address, until the form has them: the allergies line is
+  // there from the start instead of pushing the page down later.
+  const [opening, setOpening] = useState(preselectedPatientId)
 
   const [procedures, setProcedures] = useState<Procedure[]>([])
   const [loading, setLoading] = useState(false)
@@ -156,6 +159,8 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
         }
       } catch (error) {
         console.error('Error fetching data:', error)
+      } finally {
+        setOpening(null)
       }
     }
 
@@ -330,7 +335,7 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
         </div>
       </div>
 
-      <PatientAllergies patientId={selectedPatient?.id} />
+      <PatientAllergies patientId={selectedPatient?.id ?? opening} />
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">

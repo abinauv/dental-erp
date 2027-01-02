@@ -221,7 +221,7 @@ describe('the allergy label', () => {
       fireEvent.change(await screen.findByPlaceholderText(searchField), { target: { value: name } })
       fireEvent.click(await screen.findByText(new RegExp(`${name}\\s+X`), {}, { timeout: 3000 }))
     }
-    expect(label()).toBeEmptyDOMElement()
+    await waitFor(() => expect(label()).toBeEmptyDOMElement())
     await choose('Kavya')
     expect(label()).toHaveTextContent('p1')
     expect(label().closest('form')).toBeNull()
@@ -236,10 +236,34 @@ describe('the allergy label', () => {
     ['a treatment', () => <TreatmentEditor />],
     ['a treatment plan', () => <TreatmentPlanEditor />],
     ['a lab order', () => <LabOrderEditor />],
-  ])('is there at once for a patient who comes with the link to %s', async (_, page) => {
+    ['an appointment', () => <NewAppointmentPage />],
+  ])('is there from the start for a patient who comes with the link to %s', async (_, page) => {
     nav.query = 'patientId=p101'
+    let answer
+    const others = global.fetch
+    global.fetch = vi.fn((url) =>
+      String(url).endsWith('/p101') ? new Promise((resolve) => (answer = resolve)) : others(url)
+    )
     await show(page())
-    await waitFor(() => expect(label()).toHaveTextContent('p101'))
+    // The server hasn't said anything about the patient yet
+    expect(screen.queryByText(/Meera/)).toBeNull()
+    const first = label()
+    expect(first).toHaveTextContent('p101')
+    await act(async () => answer(await others('/api/patients/p101')))
+    expect(await screen.findByText(/Meera/)).toBeInTheDocument()
+    // Still the same one: a new one would ask the server again
+    expect(label()).toBe(first)
+    expect(first).toHaveTextContent('p101')
+  })
+
+  it('goes again when that patient does not exist', async () => {
+    nav.query = 'patientId=gone'
+    const others = global.fetch
+    global.fetch = vi.fn((url) =>
+      String(url).endsWith('/gone') ? Promise.resolve({ ok: false, status: 404 }) : others(url)
+    )
+    await show(<TreatmentEditor />)
+    await waitFor(() => expect(label()).toBeEmptyDOMElement())
   })
 })
 

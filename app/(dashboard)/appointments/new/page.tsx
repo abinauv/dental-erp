@@ -46,6 +46,9 @@ export default function NewAppointmentPage() {
   const tPriority = useTranslations('appointments.priority')
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
+  // The patient in the address, until the form has them: the allergies line is
+  // there from the start instead of pushing the page down later.
+  const [opening, setOpening] = useState(preselectedPatientId)
 
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -92,6 +95,7 @@ export default function NewAppointmentPage() {
         console.error('Error fetching data:', err)
       } finally {
         setLoading(false)
+        setOpening(null)
       }
     }
 
@@ -193,6 +197,8 @@ export default function NewAppointmentPage() {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
+        {/* In the same place as on the finished page, so that it stays and asks once */}
+        <PatientAllergies patientId={opening} />
         <Card>
           <CardContent className="pt-6">
             <div className="space-y-4">
@@ -221,7 +227,7 @@ export default function NewAppointmentPage() {
         </div>
       </div>
 
-      <PatientAllergies patientId={selectedPatient?.id} />
+      <PatientAllergies patientId={selectedPatient?.id ?? opening} />
 
       <form onSubmit={handleSubmit}>
         <div className="grid gap-6 md:grid-cols-2">

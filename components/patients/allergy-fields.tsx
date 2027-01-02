@@ -51,7 +51,7 @@ export function AllergyFields({ value, onChange, problem }: AllergyFieldsProps) 
         {STATUSES.map((status) => (
           <div key={status} className="flex items-center gap-2">
             <RadioGroupItem value={status} id={`allergies-${status}`} />
-            <Label htmlFor={`allergies-${status}`} className="py-1 font-normal">
+            <Label htmlFor={`allergies-${status}`} className="py-1 font-normal leading-snug">
               {t(`answer.${status}`)}
             </Label>
           </div>
@@ -90,7 +90,7 @@ export function AllergyFields({ value, onChange, problem }: AllergyFieldsProps) 
                 )
               }
             />
-            <Label htmlFor="allergies-unknown" className="py-1 font-normal">
+            <Label htmlFor="allergies-unknown" className="py-1 font-normal leading-snug">
               {t('substanceUnknown')}
             </Label>
           </div>
