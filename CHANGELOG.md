@@ -11,6 +11,8 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.5.0] - 2027-01-02
+
 Makes the app faster, above all for clinics with years of records. One database
 migration, which only adds indexes.
 
