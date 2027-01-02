@@ -50,6 +50,12 @@ const mockPrismaClient = {
     deleteMany: vi.fn(async () => ({ count: 0 })),
   },
 
+  // MedicalHistory
+  medicalHistory: {
+    findUnique: vi.fn(),
+    upsert: vi.fn(),
+  },
+
   // Patient
   patient: {
     findUnique: vi.fn(),

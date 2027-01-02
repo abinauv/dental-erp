@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole, checkPatientLimit } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { allergyColumns, allergyProblem } from '@/lib/allergies'
 
 // Generate unique patient ID for the hospital
 async function generatePatientId(hospitalId: string): Promise<string> {
@@ -157,6 +158,7 @@ export async function POST(request: NextRequest) {
       emergencyContactPhone,
       emergencyContactRelation,
       medicalHistory,
+      allergies,
     } = body
 
     // Validate required fields
@@ -166,6 +168,16 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    if (allergies && allergyProblem(allergies)) {
+      return NextResponse.json(
+        { error: await translateError('Name what the patient is allergic to') },
+        { status: 400 }
+      )
+    }
+
+    // "Not asked yet" leaves nothing behind: nothing is known then.
+    const asked = !!allergies && allergies.status !== 'NOT_RECORDED'
 
     // Check for duplicate phone within this hospital
     const existingPatient = await prisma.patient.findFirst({
@@ -206,11 +218,12 @@ export async function POST(request: NextRequest) {
         emergencyContactPhone,
         emergencyContactRelation,
         hospitalId,
-        medicalHistory: medicalHistory
-          ? {
-              create: medicalHistory,
-            }
-          : undefined,
+        medicalHistory:
+          medicalHistory || asked
+            ? {
+                create: { ...medicalHistory, ...(asked && allergyColumns(allergies)) },
+              }
+            : undefined,
       },
       include: {
         medicalHistory: true,
