@@ -71,7 +71,17 @@ const procedure = {
 const at = '2027-01-05T00:00:00.000Z'
 
 const answers = {
-  '/api/patients/p101': { patient: { ...person('p101', 'Meera'), isActive: true } },
+  '/api/patients/p101': {
+    patient: {
+      ...person('p101', 'Meera'),
+      isActive: true,
+      appointments: [],
+      treatments: [],
+      invoices: [],
+      documents: [],
+      _count: { appointments: 0, treatments: 0, invoices: 0, documents: 0 },
+    },
+  },
   '/api/patients/p1/timeline': { timeline: [] },
   '/api/patients/p1': {
     patient: {
@@ -237,6 +247,7 @@ describe('the allergy label', () => {
     ['a treatment plan', () => <TreatmentPlanEditor />],
     ['a lab order', () => <LabOrderEditor />],
     ['an appointment', () => <NewAppointmentPage />],
+    ['the patient’s own page', () => <PatientPage params={params('p101')} />],
   ])('is there from the start for a patient who comes with the link to %s', async (_, page) => {
     nav.query = 'patientId=p101'
     let answer
@@ -246,11 +257,11 @@ describe('the allergy label', () => {
     )
     await show(page())
     // The server hasn't said anything about the patient yet
-    expect(screen.queryByText(/Meera/)).toBeNull()
+    expect(screen.queryAllByText(/Meera/)).toHaveLength(0)
     const first = label()
     expect(first).toHaveTextContent('p101')
     await act(async () => answer(await others('/api/patients/p101')))
-    expect(await screen.findByText(/Meera/)).toBeInTheDocument()
+    expect((await screen.findAllByText(/Meera/))[0]).toBeInTheDocument()
     // Still the same one: a new one would ask the server again
     expect(label()).toBe(first)
     expect(first).toHaveTextContent('p101')

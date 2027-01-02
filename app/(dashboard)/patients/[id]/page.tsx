@@ -428,6 +428,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <Skeleton className="h-4 w-32" />
           </div>
         </div>
+        {/* Asked for together with the patient. In the same place as on the finished
+            page, so that it stays and asks once. */}
+        <PatientAllergies patientId={resolvedParams.id} />
         <Skeleton className="h-[400px] w-full" />
       </div>
     )
@@ -488,7 +491,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      <PatientAllergies patientId={patient.id} />
+      <PatientAllergies patientId={resolvedParams.id} />
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
