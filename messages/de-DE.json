@@ -1194,10 +1194,9 @@
       "relation": "Relation",
       "noEmergencyContact": "No emergency contact on file",
       "medicalHistory": "Krankengeschichte",
-      "allergies": "Allergien",
       "chronicConditions": "Vorerkrankungen",
       "currentMedications": "Aktuelle Medikamente",
-      "noMedicalHistory": "Keine Krankengeschichte erfasst",
+      "noIllnesses": "Keine Erkrankungen oder Medikamente eingetragen",
       "timelineTitle": "Patient Timeline",
       "timelineDesc": "Complete history of appointments, treatments, payments, and documents",
       "filterByType": "Filter by type",
@@ -1279,12 +1278,6 @@
       "colInvoice": "Invoice #",
       "colAmount": "Amount",
       "colPaid": "Paid",
-      "allergiesNoted": "Allergien vermerkt, nicht näher angegeben",
-      "allergyKind": {
-        "drug": "Medikamente",
-        "food": "Lebensmittel",
-        "material": "Materialien"
-      },
       "condition": {
         "diabetes": "Diabetes",
         "hypertension": "Bluthochdruck",
@@ -1297,6 +1290,52 @@
         "epilepsy": "Epilepsie",
         "pregnant": "Schwanger"
       }
+    },
+    "allergies": {
+      "title": "Allergien",
+      "question": "Hat der Patient Allergien?",
+      "answer": {
+        "ALLERGIC": "Ja, der Patient ist allergisch",
+        "NONE_KNOWN": "Keine bekannten Allergien (Patient wurde gefragt)",
+        "NOT_RECORDED": "Noch nicht gefragt"
+      },
+      "field": {
+        "drug": "Medikamente",
+        "material": "Dentalmaterialien, Latex",
+        "food": "Lebensmittel und anderes"
+      },
+      "placeholder": {
+        "drug": "z. B. Penicillin, Ibuprofen",
+        "material": "z. B. Latex, Nickel",
+        "food": "z. B. Erdnüsse"
+      },
+      "kind": {
+        "drug": "Medikament",
+        "material": "Material",
+        "food": "Lebensmittel oder anderes"
+      },
+      "substanceUnknown": "Der Patient weiß nicht, was die Allergie auslöst",
+      "problem": {
+        "substanceMissing": "Bitte eintragen, wogegen der Patient allergisch ist, oder ankreuzen, dass es nicht bekannt ist.",
+        "tooLong": "Dieser Text ist zu lang.",
+        "invalid": "Bitte eine der Antworten wählen."
+      },
+      "removes": "Beim Speichern wird entfernt, was eingetragen ist: {substances}.",
+      "conflict": "Jemand hat die Allergien inzwischen geändert. Das Formular zeigt jetzt den gespeicherten Stand. Bitte noch einmal prüfen.",
+      "saveFailed": "Nicht gespeichert. Bitte erneut versuchen.",
+      "save": "Allergien speichern",
+      "allergicTo": "Allergisch gegen:",
+      "state": {
+        "ALLERGIC": "Allergisch, Auslöser nicht eingetragen",
+        "NONE_KNOWN": "Keine bekannten Allergien",
+        "NOT_RECORDED": "Allergien nicht eingetragen. Bitte den Patienten fragen.",
+        "failed": "Allergien konnten nicht geladen werden. Bitte nicht davon ausgehen, dass es keine gibt.",
+        "loading": "Allergien werden geprüft…"
+      },
+      "askedOn": "(gefragt am {date})",
+      "retry": "Erneut versuchen",
+      "record": "Eintragen",
+      "change": "Ändern"
     }
   },
   "appointments": {
@@ -1445,11 +1484,9 @@
       "reason": "Grund: {reason}",
       "patientInfo": "Patienteninformationen",
       "medicalAlerts": "Medizinische Warnhinweise",
-      "allergies": "Allergien",
       "diabetes": "Diabetes",
       "hypertension": "Bluthochdruck",
       "heartDisease": "Herzerkrankung",
-      "drugAllergies": "Arzneimittelallergien: {allergies}",
       "currentMedications": "Aktuelle Medikamente: {medications}",
       "viewProfile": "Vollständiges Patientenprofil anzeigen",
       "doctor": "Arzt",
@@ -2135,7 +2172,6 @@
       "subtitle": "Create a new e-prescription for a patient",
       "patient": "Patient",
       "patientDesc": "Select the patient for this prescription",
-      "allergiesLabel": "Allergies: {allergies}",
       "change": "Change",
       "patientSearchPlaceholder": "Search patient by name, ID, or phone...",
       "searching": "Searching...",
@@ -2185,7 +2221,6 @@
       "ageOnly": "{age} yrs",
       "ageGender": "{age} yrs / {gender}",
       "phoneLabel": "Phone: ",
-      "allergiesLabel": "Allergies: {allergies}",
       "diagnosisLabel": "Diagnosis: ",
       "colNum": "#",
       "colMedication": "Medication",

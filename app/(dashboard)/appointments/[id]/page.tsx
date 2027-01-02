@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -76,8 +77,6 @@ interface Appointment {
     address: string | null
     city: string | null
     medicalHistory: {
-      hasAllergies: boolean
-      drugAllergies: string | null
       hasDiabetes: boolean
       hasHypertension: boolean
       hasHeartDisease: boolean
@@ -352,6 +351,8 @@ export default function AppointmentDetailsPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
+      <PatientAllergies patientId={appointment.patient.id} />
+
       <div className="grid gap-6 md:grid-cols-2">
         {/* Appointment Details */}
         <Card>
@@ -498,15 +499,15 @@ export default function AppointmentDetailsPage({ params }: { params: Promise<{ i
               )}
             </div>
 
-            {appointment.patient.medicalHistory && (
+            {(appointment.patient.medicalHistory?.hasDiabetes ||
+              appointment.patient.medicalHistory?.hasHypertension ||
+              appointment.patient.medicalHistory?.hasHeartDisease ||
+              appointment.patient.medicalHistory?.currentMedications) && (
               <>
                 <Separator />
                 <div>
                   <h4 className="font-medium mb-2">{t('medicalAlerts')}</h4>
                   <div className="flex flex-wrap gap-2">
-                    {appointment.patient.medicalHistory.hasAllergies && (
-                      <Badge variant="destructive">{t('allergies')}</Badge>
-                    )}
                     {appointment.patient.medicalHistory.hasDiabetes && (
                       <Badge variant="secondary">{t('diabetes')}</Badge>
                     )}
@@ -517,13 +518,6 @@ export default function AppointmentDetailsPage({ params }: { params: Promise<{ i
                       <Badge variant="destructive">{t('heartDisease')}</Badge>
                     )}
                   </div>
-                  {appointment.patient.medicalHistory.drugAllergies && (
-                    <p className="text-sm text-red-600 mt-2">
-                      {t('drugAllergies', {
-                        allergies: appointment.patient.medicalHistory.drugAllergies,
-                      })}
-                    </p>
-                  )}
                   {appointment.patient.medicalHistory.currentMedications && (
                     <p className="text-sm text-muted-foreground mt-2">
                       {t('currentMedications', {

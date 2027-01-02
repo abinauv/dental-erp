@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -242,6 +243,8 @@ export default function NewAppointmentPage() {
           <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
+
+      <PatientAllergies patientId={selectedPatient?.id} />
 
       <form onSubmit={handleSubmit}>
         <div className="grid gap-6 md:grid-cols-2">

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -108,10 +109,6 @@ interface Patient {
   emergencyContactRelation?: string
   // The MedicalHistory record, as the API sends it.
   medicalHistory?: {
-    hasAllergies: boolean
-    drugAllergies: string | null
-    foodAllergies: string | null
-    materialAllergies: string | null
     hasDiabetes: boolean
     diabetesType: string | null
     hasHypertension: boolean
@@ -503,6 +500,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      <PatientAllergies patientId={patient.id} />
+
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-9">
@@ -662,15 +661,6 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
               <CardContent>
                 {(() => {
                   const history = patient.medicalHistory
-                  const allergies = history
-                    ? (
-                        [
-                          ['drug', history.drugAllergies],
-                          ['food', history.foodAllergies],
-                          ['material', history.materialAllergies],
-                        ] as const
-                      ).filter(([, value]) => value?.trim())
-                    : []
                   const conditions = history
                     ? (
                         [
@@ -687,34 +677,16 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                         ] as const
                       ).filter(([, present]) => present)
                     : []
-                  const hasAllergies = !!history?.hasAllergies || allergies.length > 0
                   if (
                     !history ||
-                    (!hasAllergies &&
-                      conditions.length === 0 &&
+                    (conditions.length === 0 &&
                       !history.otherConditions?.trim() &&
                       !history.currentMedications?.trim())
                   ) {
-                    return <p className="text-muted-foreground">{t('noMedicalHistory')}</p>
+                    return <p className="text-muted-foreground">{t('noIllnesses')}</p>
                   }
                   return (
                     <div className="space-y-3">
-                      {hasAllergies && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">{t('allergies')}</p>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {allergies.length > 0 ? (
-                              allergies.map(([kind, value]) => (
-                                <Badge key={kind} variant="destructive">
-                                  {t(`allergyKind.${kind}`)}: {value}
-                                </Badge>
-                              ))
-                            ) : (
-                              <Badge variant="destructive">{t('allergiesNoted')}</Badge>
-                            )}
-                          </div>
-                        </div>
-                      )}
                       {(conditions.length > 0 || history.otherConditions?.trim()) && (
                         <div>
                           <p className="text-sm text-muted-foreground">{t('chronicConditions')}</p>

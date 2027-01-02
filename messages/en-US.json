@@ -1194,10 +1194,9 @@
       "relation": "Relation",
       "noEmergencyContact": "No emergency contact on file",
       "medicalHistory": "Medical History",
-      "allergies": "Allergies",
       "chronicConditions": "Chronic Conditions",
       "currentMedications": "Current Medications",
-      "noMedicalHistory": "No medical history recorded",
+      "noIllnesses": "No illnesses or medicines recorded",
       "timelineTitle": "Patient Timeline",
       "timelineDesc": "Complete history of appointments, treatments, payments, and documents",
       "filterByType": "Filter by type",
@@ -1279,12 +1278,6 @@
       "colInvoice": "Invoice #",
       "colAmount": "Amount",
       "colPaid": "Paid",
-      "allergiesNoted": "Allergies noted, not specified",
-      "allergyKind": {
-        "drug": "Drugs",
-        "food": "Food",
-        "material": "Materials"
-      },
       "condition": {
         "diabetes": "Diabetes",
         "hypertension": "Hypertension",
@@ -1297,6 +1290,52 @@
         "epilepsy": "Epilepsy",
         "pregnant": "Pregnant"
       }
+    },
+    "allergies": {
+      "title": "Allergies",
+      "question": "Does the patient have allergies?",
+      "answer": {
+        "ALLERGIC": "Yes, the patient is allergic",
+        "NONE_KNOWN": "No known allergies (the patient was asked)",
+        "NOT_RECORDED": "Not asked yet"
+      },
+      "field": {
+        "drug": "Medicines",
+        "material": "Dental materials, latex",
+        "food": "Food and other"
+      },
+      "placeholder": {
+        "drug": "e.g. penicillin, ibuprofen",
+        "material": "e.g. latex, nickel",
+        "food": "e.g. peanuts"
+      },
+      "kind": {
+        "drug": "medicine",
+        "material": "material",
+        "food": "food or other"
+      },
+      "substanceUnknown": "The patient does not know what causes it",
+      "problem": {
+        "substanceMissing": "Write down what the patient is allergic to, or tick that it is not known.",
+        "tooLong": "This text is too long.",
+        "invalid": "Choose one of the answers."
+      },
+      "removes": "Saving removes what is recorded: {substances}.",
+      "conflict": "Somebody changed the allergies in the meantime. The form now shows what is recorded. Please check it again.",
+      "saveFailed": "Not saved. Please try again.",
+      "save": "Save allergies",
+      "allergicTo": "Allergic to:",
+      "state": {
+        "ALLERGIC": "Allergic, substance not recorded",
+        "NONE_KNOWN": "No known allergies",
+        "NOT_RECORDED": "Allergies not recorded. Ask the patient.",
+        "failed": "Allergies could not be loaded. Do not assume there are none.",
+        "loading": "Checking allergies…"
+      },
+      "askedOn": "(asked on {date})",
+      "retry": "Try again",
+      "record": "Record",
+      "change": "Change"
     }
   },
   "appointments": {
@@ -1445,11 +1484,9 @@
       "reason": "Reason: {reason}",
       "patientInfo": "Patient Information",
       "medicalAlerts": "Medical Alerts",
-      "allergies": "Allergies",
       "diabetes": "Diabetes",
       "hypertension": "Hypertension",
       "heartDisease": "Heart Disease",
-      "drugAllergies": "Drug Allergies: {allergies}",
       "currentMedications": "Current Medications: {medications}",
       "viewProfile": "View Full Patient Profile",
       "doctor": "Doctor",
@@ -2135,7 +2172,6 @@
       "subtitle": "Create a new e-prescription for a patient",
       "patient": "Patient",
       "patientDesc": "Select the patient for this prescription",
-      "allergiesLabel": "Allergies: {allergies}",
       "change": "Change",
       "patientSearchPlaceholder": "Search patient by name, ID, or phone...",
       "searching": "Searching...",
@@ -2185,7 +2221,6 @@
       "ageOnly": "{age} yrs",
       "ageGender": "{age} yrs / {gender}",
       "phoneLabel": "Phone: ",
-      "allergiesLabel": "Allergies: {allergies}",
       "diagnosisLabel": "Diagnosis: ",
       "colNum": "#",
       "colMedication": "Medication",

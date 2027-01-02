@@ -6,6 +6,7 @@ import { useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter, useParams } from 'next/navigation'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
@@ -30,7 +31,6 @@ interface PrescriptionDetail {
     gender: string | null
     address: string | null
     city: string | null
-    allergies: string | null
   }
   doctor: { id: string; name: string; specialization: string | null; registrationNo: string | null }
   medications: {
@@ -156,6 +156,8 @@ export default function PrescriptionDetailPage() {
             </Button>
           </div>
         </div>
+        {/* On screen only: the printed sheet goes to the pharmacy. */}
+        <PatientAllergies patientId={prescription.patient.id} />
       </div>
 
       {/* Printable prescription */}
@@ -230,11 +232,6 @@ export default function PrescriptionDetailPage() {
                 <span className="text-muted-foreground">{t('phoneLabel')}</span>
                 <span>{prescription.patient.phone}</span>
               </div>
-              {prescription.patient.allergies && (
-                <div className="col-span-2 text-destructive font-medium">
-                  {t('allergiesLabel', { allergies: prescription.patient.allergies })}
-                </div>
-              )}
             </div>
 
             {prescription.diagnosis && (

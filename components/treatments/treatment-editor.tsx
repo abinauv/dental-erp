@@ -23,6 +23,7 @@ import { DentalChart } from '@/components/treatments/dental-chart'
 import { procedureCategoryConfig } from '@/lib/treatment-utils'
 import { TreatmentAssist } from '@/components/ai/treatment-assist'
 import { VoiceInput } from '@/components/clinical/voice-input'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 
 interface Patient {
   id: string
@@ -321,6 +322,8 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
           <p className="text-muted-foreground">{editing ? tEdit('subtitle') : t('subtitle')}</p>
         </div>
       </div>
+
+      <PatientAllergies patientId={formData.patientId} />
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">

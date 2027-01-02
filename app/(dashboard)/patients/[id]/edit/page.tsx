@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import {
   Select,
   SelectContent,
@@ -195,6 +196,9 @@ export default function EditPatientPage() {
           <p className="text-muted-foreground">{tEdit('subtitle')}</p>
         </div>
       </div>
+
+      {/* Saved on its own, so an old record without the substance can still be edited. */}
+      <PatientAllergies patientId={patientId} />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Personal Information */}

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import {
   Select,
   SelectContent,
@@ -347,6 +348,8 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
           <p className="text-muted-foreground">{editing ? tEdit('subtitle') : t('subtitle')}</p>
         </div>
       </div>
+
+      <PatientAllergies patientId={selectedPatient?.id} />
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">
