@@ -20,10 +20,28 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const appointment = await prisma.appointment.findFirst({
       where: { id, hospitalId },
+      // What the appointment page shows. The patient's own page has the rest.
       include: {
         patient: {
-          include: {
-            medicalHistory: true,
+          select: {
+            id: true,
+            patientId: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            email: true,
+            address: true,
+            city: true,
+            medicalHistory: {
+              select: {
+                hasAllergies: true,
+                drugAllergies: true,
+                hasDiabetes: true,
+                hasHypertension: true,
+                hasHeartDisease: true,
+                currentMedications: true,
+              },
+            },
           },
         },
         doctor: {
@@ -36,11 +54,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           },
         },
         treatments: {
-          include: {
-            procedure: true,
+          select: {
+            id: true,
+            treatmentNo: true,
+            status: true,
+            procedure: { select: { name: true, code: true } },
           },
         },
-        reminders: true,
+        reminders: {
+          select: {
+            id: true,
+            reminderType: true,
+            status: true,
+            scheduledFor: true,
+            sentAt: true,
+          },
+        },
       },
     })
 
@@ -97,6 +126,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         { error: await translateError('Appointment not found') },
         { status: 404 }
       )
+    }
+
+    // A new doctor must work at this clinic
+    if (doctorId !== undefined && doctorId !== existingAppointment.doctorId) {
+      const doctor = await prisma.staff.findFirst({
+        where: { id: String(doctorId), hospitalId },
+        select: { id: true },
+      })
+      if (!doctor) {
+        return NextResponse.json(
+          { error: await translateError('Doctor not found') },
+          { status: 404 }
+        )
+      }
     }
 
     // Build update data

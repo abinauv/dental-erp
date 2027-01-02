@@ -183,7 +183,7 @@ describe('Forms API', () => {
         template: { name: 'General Consent', type: 'CONSENT' },
       })
 
-      ;(prisma.patient.findUnique as any).mockResolvedValue({
+      ;(prisma.patient.findFirst as any).mockResolvedValue({
         firstName: 'John',
         lastName: 'Doe',
       })

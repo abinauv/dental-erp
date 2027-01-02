@@ -131,7 +131,8 @@ interface Patient {
   } | null
   appointments: any[]
   treatments: any[]
-  invoices: any[]
+  // Left out for a role that doesn't see charges
+  invoices?: any[]
   documents: Document[]
   _count: {
     appointments: number
@@ -533,10 +534,12 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <Stethoscope className="h-4 w-4" />
             <span className="hidden sm:inline">{t('tabs.treatments')}</span>
           </TabsTrigger>
-          <TabsTrigger value="billing" className="gap-2">
-            <CreditCard className="h-4 w-4" />
-            <span className="hidden sm:inline">{t('tabs.billing')}</span>
-          </TabsTrigger>
+          {patient.invoices && (
+            <TabsTrigger value="billing" className="gap-2">
+              <CreditCard className="h-4 w-4" />
+              <span className="hidden sm:inline">{t('tabs.billing')}</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="forms" className="gap-2">
             <FileCheck className="h-4 w-4" />
             <span className="hidden sm:inline">{t('tabs.forms')}</span>
@@ -768,7 +771,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                   <SelectItem value="all">{t('filter.all')}</SelectItem>
                   <SelectItem value="appointment">{t('filter.appointment')}</SelectItem>
                   <SelectItem value="treatment">{t('filter.treatment')}</SelectItem>
-                  <SelectItem value="payment">{t('filter.payment')}</SelectItem>
+                  {patient.invoices && (
+                    <SelectItem value="payment">{t('filter.payment')}</SelectItem>
+                  )}
                   <SelectItem value="document">{t('filter.document')}</SelectItem>
                   <SelectItem value="prescription">{t('filter.prescription')}</SelectItem>
                   <SelectItem value="lab_order">{t('filter.labOrder')}</SelectItem>
@@ -1342,7 +1347,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
               <CardDescription>{t('billingHistoryDesc')}</CardDescription>
             </CardHeader>
             <CardContent>
-              {patient.invoices.length === 0 ? (
+              {!patient.invoices?.length ? (
                 <div className="flex flex-col items-center justify-center h-[200px]">
                   <CreditCard className="h-12 w-12 text-muted-foreground mb-4" />
                   <p className="text-muted-foreground">{t('noInvoices')}</p>

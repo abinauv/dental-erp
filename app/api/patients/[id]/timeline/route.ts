@@ -3,6 +3,8 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
+import { seesCharges } from '@/lib/patient-privacy'
 
 interface TimelineEvent {
   id: string
@@ -16,7 +18,7 @@ interface TimelineEvent {
 
 // GET /api/patients/[id]/timeline - Get patient timeline events
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -41,13 +43,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const { searchParams } = new URL(req.url)
-    const limitParam = searchParams.get('limit')
     const offsetParam = searchParams.get('offset')
     const typeFilter = searchParams.get('type')
 
-    const limit = limitParam ? parseInt(limitParam) : 50
+    const limit = listLimit(searchParams, 50)
     const offset = offsetParam ? parseInt(offsetParam) : 0
 
+    const withCharges = seesCharges(user.role)
     const events: TimelineEvent[] = []
 
     // Fetch appointments
@@ -109,15 +111,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           metadata: {
             category: treatment.procedure.category,
             toothNumbers: treatment.toothNumbers,
-            cost: treatment.cost,
+            cost: withCharges ? treatment.cost : undefined,
             diagnosis: treatment.diagnosis,
           },
         })
       })
     }
 
-    // Fetch payments
-    if (!typeFilter || typeFilter === 'payment') {
+    // Fetch payments, for the roles that see them
+    if (withCharges && (!typeFilter || typeFilter === 'payment')) {
       const invoices = await prisma.invoice.findMany({
         where: { patientId: id, hospitalId },
         select: {
@@ -269,7 +271,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching patient timeline:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to fetch timeline') },
+      { error: await translateError('Failed to fetch timeline') },
       { status: 500 }
     )
   }

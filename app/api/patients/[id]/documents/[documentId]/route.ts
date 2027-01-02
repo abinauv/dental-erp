@@ -81,7 +81,7 @@ export async function GET(
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to fetch document') },
+      { error: await translateError('Failed to fetch document') },
       { status: 500 }
     )
   }
@@ -132,6 +132,19 @@ export async function PATCH(
     }
 
     if (treatmentId !== undefined) {
+      // The treatment must be this patient's own, as when uploading.
+      if (treatmentId) {
+        const treatment = await prisma.treatment.findFirst({
+          where: { id: String(treatmentId), hospitalId, patientId: id },
+          select: { id: true },
+        })
+        if (!treatment) {
+          return NextResponse.json(
+            { error: await translateError('Treatment not found') },
+            { status: 404 }
+          )
+        }
+      }
       updateData.treatmentId = treatmentId || null
     }
 
@@ -147,7 +160,7 @@ export async function PATCH(
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update document') },
+      { error: await translateError('Failed to update document') },
       { status: 500 }
     )
   }
@@ -223,7 +236,7 @@ export async function DELETE(
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete document') },
+      { error: await translateError('Failed to delete document') },
       { status: 500 }
     )
   }
