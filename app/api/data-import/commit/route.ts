@@ -10,6 +10,7 @@ import { randomBytes } from 'crypto'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { translateError } from '@/lib/i18n/api-messages'
+import { RowProblem, writeRows, type ImportRow, type RowError } from '@/lib/import/write-rows'
 
 export async function POST(req: NextRequest) {
   const { error, session, hospitalId } = await requireAuthAndRole(['ADMIN'])
@@ -260,20 +261,20 @@ async function generateId(
 // Entity-specific import functions
 // ---------------------------------------------------------------------------
 
-async function importPatients(
+function importPatients(
   hospitalId: string,
-  rows: Record<string, any>[],
+  rows: ImportRow[],
   skipErrors: boolean,
-  errors: { row: number; message: string }[]
+  errors: RowError[]
 ) {
-  let successCount = 0,
-    errorCount = 0
-
-  for (const row of rows) {
-    try {
-      const patientId =
-        row.patientId || (await generateId(hospitalId, 'patient', 'PAT', 'patientId'))
-
+  return writeRows({
+    hospitalId,
+    model: 'patient',
+    number: { field: 'patientId', prefix: 'PAT' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
       // Handle name splitting: if firstName contains space and no lastName, split it
       let firstName = row.firstName || ''
       let lastName = row.lastName || ''
@@ -284,50 +285,35 @@ async function importPatients(
       }
 
       if (!firstName || !row.phone) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: 'Missing required: firstName or phone' })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Missing firstName or phone`)
+        throw new RowProblem(
+          'Missing required: firstName or phone',
+          `Row ${row._rowNum}: Missing firstName or phone`
+        )
       }
 
-      await prisma.patient.create({
-        data: {
-          hospitalId,
-          patientId,
-          firstName,
-          lastName: lastName || '.',
-          phone: row.phone,
-          email: row.email || undefined,
-          dateOfBirth: row.dateOfBirth || undefined,
-          age: row.age || undefined,
-          gender: row.gender || undefined,
-          bloodGroup: row.bloodGroup || undefined,
-          address: row.address || undefined,
-          city: row.city || undefined,
-          state: row.state || undefined,
-          pincode: row.pincode || undefined,
-          occupation: row.occupation || undefined,
-          referredBy: row.referredBy || undefined,
-          alternatePhone: row.alternatePhone || undefined,
-          aadharNumber: row.aadharNumber || undefined,
-          emergencyContactName: row.emergencyContactName || undefined,
-          emergencyContactPhone: row.emergencyContactPhone || undefined,
-          emergencyContactRelation: row.emergencyContactRelation || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
+      return {
+        firstName,
+        lastName: lastName || '.',
+        phone: row.phone,
+        email: row.email || undefined,
+        dateOfBirth: row.dateOfBirth || undefined,
+        age: row.age || undefined,
+        gender: row.gender || undefined,
+        bloodGroup: row.bloodGroup || undefined,
+        address: row.address || undefined,
+        city: row.city || undefined,
+        state: row.state || undefined,
+        pincode: row.pincode || undefined,
+        occupation: row.occupation || undefined,
+        referredBy: row.referredBy || undefined,
+        alternatePhone: row.alternatePhone || undefined,
+        aadharNumber: row.aadharNumber || undefined,
+        emergencyContactName: row.emergencyContactName || undefined,
+        emergencyContactPhone: row.emergencyContactPhone || undefined,
+        emergencyContactRelation: row.emergencyContactRelation || undefined,
       }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
 
 interface StaffCredential {
@@ -357,6 +343,18 @@ async function importStaff(
 ) {
   let successCount = 0,
     errorCount = 0
+
+  // Each password takes the processor tens of milliseconds to hash. Four at once
+  // is as many as Node works on, and leaves no one signing in waiting long.
+  const passwords: { plain: string; hash: string }[] = []
+  const newPasswords = () =>
+    Promise.all(
+      Array.from({ length: 4 }, async () => {
+        // 72 random bits, URL-safe so it survives copy and paste.
+        const plain = randomBytes(9).toString('base64url')
+        return { plain, hash: await hashPassword(plain) }
+      })
+    )
 
   for (const row of rows) {
     try {
@@ -390,9 +388,8 @@ async function importStaff(
 
       const employeeId =
         row.employeeId || (await generateId(hospitalId, 'staff', 'EMP', 'employeeId'))
-      // 72 random bits, URL-safe so it survives copy and paste.
-      const tempPassword = randomBytes(9).toString('base64url')
-      const hashedPassword = await hashPassword(tempPassword)
+      if (passwords.length === 0) passwords.push(...(await newPasswords()))
+      const { plain: tempPassword, hash: hashedPassword } = passwords.pop()!
       const role = normalizeStaffRole(row.role)
 
       await prisma.$transaction(async (tx) => {
@@ -452,435 +449,324 @@ async function importStaff(
   return { successCount, errorCount }
 }
 
-async function importAppointments(
-  hospitalId: string,
-  rows: Record<string, any>[],
-  skipErrors: boolean,
-  errors: { row: number; message: string }[]
-) {
-  let successCount = 0,
-    errorCount = 0
+/** Finds a record from what the file calls it. */
+type Lookup = (reference: any) => string | undefined
 
-  // Pre-load lookups
+function lookup(map: Map<string, string>): Lookup {
+  return (reference) => map.get(reference) || map.get(reference?.toLowerCase?.())
+}
+
+async function patientLookup(hospitalId: string): Promise<Lookup> {
   const patients = await prisma.patient.findMany({
     where: { hospitalId },
     select: { id: true, patientId: true, phone: true, firstName: true, lastName: true },
   })
-  const patientLookup = new Map<string, string>()
+  const map = new Map<string, string>()
   patients.forEach((p) => {
-    patientLookup.set(p.patientId, p.id)
-    patientLookup.set(p.phone, p.id)
-    patientLookup.set(`${p.firstName} ${p.lastName}`.toLowerCase(), p.id)
+    map.set(p.patientId, p.id)
+    map.set(p.phone, p.id)
+    map.set(`${p.firstName} ${p.lastName}`.toLowerCase(), p.id)
   })
+  return lookup(map)
+}
 
+async function staffLookup(hospitalId: string): Promise<Lookup> {
   const staff = await prisma.staff.findMany({
     where: { hospitalId },
     select: { id: true, employeeId: true, firstName: true, lastName: true },
   })
-  const staffLookup = new Map<string, string>()
+  const map = new Map<string, string>()
   staff.forEach((s) => {
-    staffLookup.set(s.employeeId, s.id)
-    staffLookup.set(`${s.firstName} ${s.lastName}`.toLowerCase(), s.id)
-    staffLookup.set(s.firstName.toLowerCase(), s.id)
+    map.set(s.employeeId, s.id)
+    map.set(`${s.firstName} ${s.lastName}`.toLowerCase(), s.id)
+    map.set(s.firstName.toLowerCase(), s.id)
   })
+  return lookup(map)
+}
 
-  for (const row of rows) {
-    try {
-      const patientId =
-        patientLookup.get(row.patientRef) || patientLookup.get(row.patientRef?.toLowerCase?.())
+async function importAppointments(
+  hospitalId: string,
+  rows: ImportRow[],
+  skipErrors: boolean,
+  errors: RowError[]
+) {
+  const findPatient = await patientLookup(hospitalId)
+  const findStaff = await staffLookup(hospitalId)
+
+  return writeRows({
+    hospitalId,
+    model: 'appointment',
+    number: { field: 'appointmentNo', prefix: 'APT' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
+      const patientId = findPatient(row.patientRef)
       if (!patientId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Patient "${row.patientRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Patient "${row.patientRef}" not found`)
+        throw new RowProblem(
+          `Patient "${row.patientRef}" not found`,
+          `Row ${row._rowNum}: Patient "${row.patientRef}" not found`
+        )
       }
-
-      const doctorId =
-        staffLookup.get(row.doctorRef) || staffLookup.get(row.doctorRef?.toLowerCase?.())
+      const doctorId = findStaff(row.doctorRef)
       if (!doctorId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Doctor "${row.doctorRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Doctor "${row.doctorRef}" not found`)
+        throw new RowProblem(
+          `Doctor "${row.doctorRef}" not found`,
+          `Row ${row._rowNum}: Doctor "${row.doctorRef}" not found`
+        )
       }
-
       if (!row.scheduledDate || !row.scheduledTime) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: 'Missing scheduledDate or scheduledTime' })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Missing scheduledDate or scheduledTime`)
+        throw new RowProblem(
+          'Missing scheduledDate or scheduledTime',
+          `Row ${row._rowNum}: Missing scheduledDate or scheduledTime`
+        )
       }
 
-      const appointmentNo =
-        row.appointmentNo || (await generateId(hospitalId, 'appointment', 'APT', 'appointmentNo'))
-
-      await prisma.appointment.create({
-        data: {
-          hospitalId,
-          appointmentNo,
-          patientId,
-          doctorId,
-          scheduledDate: row.scheduledDate,
-          scheduledTime: row.scheduledTime,
-          duration: row.duration || 30,
-          appointmentType: row.appointmentType || undefined,
-          status: row.status || 'COMPLETED',
-          chiefComplaint: row.chiefComplaint || undefined,
-          notes: row.notes || undefined,
-          chairNumber: row.chairNumber || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
+      return {
+        patientId,
+        doctorId,
+        scheduledDate: row.scheduledDate,
+        scheduledTime: row.scheduledTime,
+        duration: row.duration || 30,
+        appointmentType: row.appointmentType || undefined,
+        status: row.status || 'COMPLETED',
+        chiefComplaint: row.chiefComplaint || undefined,
+        notes: row.notes || undefined,
+        chairNumber: row.chairNumber || undefined,
       }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
 
 async function importTreatments(
   hospitalId: string,
-  rows: Record<string, any>[],
+  rows: ImportRow[],
   skipErrors: boolean,
-  errors: { row: number; message: string }[]
+  errors: RowError[]
 ) {
-  let successCount = 0,
-    errorCount = 0
-
-  // Pre-load lookups
-  const patients = await prisma.patient.findMany({
-    where: { hospitalId },
-    select: { id: true, patientId: true, phone: true, firstName: true, lastName: true },
-  })
-  const patientLookup = new Map<string, string>()
-  patients.forEach((p) => {
-    patientLookup.set(p.patientId, p.id)
-    patientLookup.set(p.phone, p.id)
-    patientLookup.set(`${p.firstName} ${p.lastName}`.toLowerCase(), p.id)
-  })
-
-  const staffList = await prisma.staff.findMany({
-    where: { hospitalId },
-    select: { id: true, employeeId: true, firstName: true, lastName: true },
-  })
-  const staffLookup = new Map<string, string>()
-  staffList.forEach((s) => {
-    staffLookup.set(s.employeeId, s.id)
-    staffLookup.set(`${s.firstName} ${s.lastName}`.toLowerCase(), s.id)
-    staffLookup.set(s.firstName.toLowerCase(), s.id)
-  })
+  const findPatient = await patientLookup(hospitalId)
+  const findStaff = await staffLookup(hospitalId)
 
   const procedures = await prisma.procedure.findMany({
     where: { hospitalId },
     select: { id: true, name: true, code: true },
   })
-  const procLookup = new Map<string, string>()
+  const procedureIds = new Map<string, string>()
   procedures.forEach((p) => {
-    procLookup.set(p.name.toLowerCase(), p.id)
-    if (p.code) procLookup.set(p.code.toLowerCase(), p.id)
+    procedureIds.set(p.name.toLowerCase(), p.id)
+    if (p.code) procedureIds.set(p.code.toLowerCase(), p.id)
   })
 
-  for (const row of rows) {
-    try {
-      const patientId =
-        patientLookup.get(row.patientRef) || patientLookup.get(row.patientRef?.toLowerCase?.())
+  return writeRows({
+    hospitalId,
+    model: 'treatment',
+    number: { field: 'treatmentNo', prefix: 'TRT' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
+      const patientId = findPatient(row.patientRef)
       if (!patientId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Patient "${row.patientRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Patient not found`)
+        throw new RowProblem(
+          `Patient "${row.patientRef}" not found`,
+          `Row ${row._rowNum}: Patient not found`
+        )
       }
-
-      const doctorId =
-        staffLookup.get(row.doctorRef) || staffLookup.get(row.doctorRef?.toLowerCase?.())
+      const doctorId = findStaff(row.doctorRef)
       if (!doctorId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Doctor "${row.doctorRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Doctor not found`)
+        throw new RowProblem(
+          `Doctor "${row.doctorRef}" not found`,
+          `Row ${row._rowNum}: Doctor not found`
+        )
       }
-
-      const procedureId = procLookup.get(row.procedureRef?.toLowerCase?.())
+      const procedureId = procedureIds.get(row.procedureRef?.toLowerCase?.())
       if (!procedureId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Procedure "${row.procedureRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Procedure not found`)
+        throw new RowProblem(
+          `Procedure "${row.procedureRef}" not found`,
+          `Row ${row._rowNum}: Procedure not found`
+        )
       }
-
       if (row.cost === null || row.cost === undefined) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: 'Cost is required' })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Cost is required`)
+        throw new RowProblem('Cost is required', `Row ${row._rowNum}: Cost is required`)
       }
 
-      const treatmentNo =
-        row.treatmentNo || (await generateId(hospitalId, 'treatment', 'TRT', 'treatmentNo'))
-
-      await prisma.treatment.create({
-        data: {
-          hospitalId,
-          treatmentNo,
-          patientId,
-          doctorId,
-          procedureId,
-          cost: row.cost,
-          toothNumbers: row.toothNumbers || undefined,
-          diagnosis: row.diagnosis || undefined,
-          findings: row.findings || undefined,
-          procedureNotes: row.procedureNotes || undefined,
-          status: row.status || 'COMPLETED',
-          startTime: row.startTime || undefined,
-          endTime: row.endTime || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
+      return {
+        patientId,
+        doctorId,
+        procedureId,
+        cost: row.cost,
+        toothNumbers: row.toothNumbers || undefined,
+        diagnosis: row.diagnosis || undefined,
+        findings: row.findings || undefined,
+        procedureNotes: row.procedureNotes || undefined,
+        status: row.status || 'COMPLETED',
+        startTime: row.startTime || undefined,
+        endTime: row.endTime || undefined,
       }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
 
 async function importInvoices(
   hospitalId: string,
-  rows: Record<string, any>[],
+  rows: ImportRow[],
   skipErrors: boolean,
-  errors: { row: number; message: string }[]
+  errors: RowError[]
 ) {
-  let successCount = 0,
-    errorCount = 0
+  const findPatient = await patientLookup(hospitalId)
 
-  const patients = await prisma.patient.findMany({
-    where: { hospitalId },
-    select: { id: true, patientId: true, phone: true, firstName: true, lastName: true },
-  })
-  const patientLookup = new Map<string, string>()
-  patients.forEach((p) => {
-    patientLookup.set(p.patientId, p.id)
-    patientLookup.set(p.phone, p.id)
-    patientLookup.set(`${p.firstName} ${p.lastName}`.toLowerCase(), p.id)
-  })
-
-  for (const row of rows) {
-    try {
-      const patientId =
-        patientLookup.get(row.patientRef) || patientLookup.get(row.patientRef?.toLowerCase?.())
+  return writeRows({
+    hospitalId,
+    model: 'invoice',
+    number: { field: 'invoiceNo', prefix: 'INV' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
+      const patientId = findPatient(row.patientRef)
       if (!patientId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Patient "${row.patientRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Patient not found`)
+        throw new RowProblem(
+          `Patient "${row.patientRef}" not found`,
+          `Row ${row._rowNum}: Patient not found`
+        )
       }
 
-      const invoiceNo =
-        row.invoiceNo || (await generateId(hospitalId, 'invoice', 'INV', 'invoiceNo'))
       const subtotal = row.subtotal ?? 0
       const totalAmount = row.totalAmount ?? subtotal
       const paidAmount = row.paidAmount ?? 0
-      const balanceAmount = row.balanceAmount ?? totalAmount - paidAmount
-      const taxableAmount = row.taxableAmount ?? subtotal
       const cgstAmount = row.cgstAmount ?? 0
       const sgstAmount = row.sgstAmount ?? 0
-      // Scalar tax total for the country-agnostic model; imported rows are
-      // historical GST, so derive it from the legacy columns.
-      const taxAmount = Math.round((Number(cgstAmount) + Number(sgstAmount)) * 100) / 100
 
-      await prisma.invoice.create({
-        data: {
-          hospitalId,
-          invoiceNo,
-          patientId,
-          subtotal,
-          totalAmount,
-          paidAmount,
-          balanceAmount,
-          taxableAmount,
-          cgstAmount,
-          sgstAmount,
-          taxAmount,
-          discountAmount: row.discountAmount || 0,
-          status:
-            row.status ||
-            (paidAmount >= totalAmount ? 'PAID' : paidAmount > 0 ? 'PARTIALLY_PAID' : 'PENDING'),
-          dueDate: row.dueDate || undefined,
-          notes: row.notes || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
+      return {
+        patientId,
+        subtotal,
+        totalAmount,
+        paidAmount,
+        balanceAmount: row.balanceAmount ?? totalAmount - paidAmount,
+        taxableAmount: row.taxableAmount ?? subtotal,
+        cgstAmount,
+        sgstAmount,
+        // Scalar tax total for the country-agnostic model; imported rows are
+        // historical GST, so derive it from the legacy columns.
+        taxAmount: Math.round((Number(cgstAmount) + Number(sgstAmount)) * 100) / 100,
+        discountAmount: row.discountAmount || 0,
+        status:
+          row.status ||
+          (paidAmount >= totalAmount ? 'PAID' : paidAmount > 0 ? 'PARTIALLY_PAID' : 'PENDING'),
+        dueDate: row.dueDate || undefined,
+        notes: row.notes || undefined,
       }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
 
 async function importPayments(
   hospitalId: string,
-  rows: Record<string, any>[],
+  rows: ImportRow[],
   skipErrors: boolean,
-  errors: { row: number; message: string }[]
+  errors: RowError[]
 ) {
-  let successCount = 0,
-    errorCount = 0
-
   const invoices = await prisma.invoice.findMany({
     where: { hospitalId },
     select: { id: true, invoiceNo: true },
   })
-  const invoiceLookup = new Map<string, string>()
+  const map = new Map<string, string>()
   invoices.forEach((inv) => {
-    invoiceLookup.set(inv.invoiceNo, inv.id)
-    invoiceLookup.set(inv.invoiceNo.toLowerCase(), inv.id)
+    map.set(inv.invoiceNo, inv.id)
+    map.set(inv.invoiceNo.toLowerCase(), inv.id)
   })
+  const findInvoice = lookup(map)
 
-  for (const row of rows) {
-    try {
-      const invoiceId =
-        invoiceLookup.get(row.invoiceRef) || invoiceLookup.get(row.invoiceRef?.toLowerCase?.())
+  return writeRows({
+    hospitalId,
+    model: 'payment',
+    number: { field: 'paymentNo', prefix: 'PAY' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
+      const invoiceId = findInvoice(row.invoiceRef)
       if (!invoiceId) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `Invoice "${row.invoiceRef}" not found` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Invoice not found`)
+        throw new RowProblem(
+          `Invoice "${row.invoiceRef}" not found`,
+          `Row ${row._rowNum}: Invoice not found`
+        )
       }
-
       if (!row.amount || !row.paymentMethod) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: 'Amount and paymentMethod are required' })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: Amount and paymentMethod are required`)
+        throw new RowProblem(
+          'Amount and paymentMethod are required',
+          `Row ${row._rowNum}: Amount and paymentMethod are required`
+        )
       }
 
-      const paymentNo =
-        row.paymentNo || (await generateId(hospitalId, 'payment', 'PAY', 'paymentNo'))
-
-      await prisma.payment.create({
-        data: {
-          hospitalId,
-          paymentNo,
-          invoiceId,
-          amount: row.amount,
-          paymentMethod: row.paymentMethod,
-          paymentDate: row.paymentDate || new Date(),
-          transactionId: row.transactionId || undefined,
-          bankName: row.bankName || undefined,
-          chequeNumber: row.chequeNumber || undefined,
-          upiId: row.upiId || undefined,
-          status: row.status || 'COMPLETED',
-          notes: row.notes || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
+      return {
+        invoiceId,
+        amount: row.amount,
+        paymentMethod: row.paymentMethod,
+        paymentDate: row.paymentDate || new Date(),
+        transactionId: row.transactionId || undefined,
+        bankName: row.bankName || undefined,
+        chequeNumber: row.chequeNumber || undefined,
+        upiId: row.upiId || undefined,
+        status: row.status || 'COMPLETED',
+        notes: row.notes || undefined,
       }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
 
 async function importInventory(
   hospitalId: string,
-  rows: Record<string, any>[],
+  rows: ImportRow[],
   skipErrors: boolean,
-  errors: { row: number; message: string }[]
+  errors: RowError[]
 ) {
-  let successCount = 0,
-    errorCount = 0
+  const items = await prisma.inventoryItem.findMany({
+    where: { hospitalId },
+    select: { sku: true },
+  })
+  // SKUs in use, including those earlier in the file. Upper and lower case are
+  // the same SKU to the database.
+  const skus = new Set(items.map((item) => item.sku.toLowerCase()))
 
-  for (const row of rows) {
-    try {
+  return writeRows({
+    hospitalId,
+    model: 'inventoryItem',
+    number: { field: 'sku', prefix: 'SKU' },
+    rows,
+    skipErrors,
+    errors,
+    prepare: (row) => {
       if (!row.name || !row.unit || row.purchasePrice === null || row.purchasePrice === undefined) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: 'name, unit, and purchasePrice are required' })
-          continue
+        throw new RowProblem(
+          'name, unit, and purchasePrice are required',
+          `Row ${row._rowNum}: name, unit, and purchasePrice are required`
+        )
+      }
+      if (row.sku) {
+        const sku = String(row.sku).toLowerCase()
+        if (skus.has(sku)) {
+          throw new RowProblem(
+            `SKU "${row.sku}" already exists`,
+            `Row ${row._rowNum}: SKU "${row.sku}" already exists`
+          )
         }
-        throw new Error(`Row ${row._rowNum}: name, unit, and purchasePrice are required`)
+        skus.add(sku)
       }
 
-      const sku = row.sku || (await generateId(hospitalId, 'inventoryItem', 'SKU', 'sku'))
-
-      // Check for duplicate SKU
-      const existing = await prisma.inventoryItem.findFirst({
-        where: { hospitalId, sku },
-      })
-      if (existing) {
-        if (skipErrors) {
-          errorCount++
-          errors.push({ row: row._rowNum, message: `SKU "${sku}" already exists` })
-          continue
-        }
-        throw new Error(`Row ${row._rowNum}: SKU "${sku}" already exists`)
+      return {
+        name: row.name,
+        unit: row.unit,
+        purchasePrice: row.purchasePrice,
+        sellingPrice: row.sellingPrice || undefined,
+        currentStock: row.currentStock ?? 0,
+        minimumStock: row.minimumStock ?? 10,
+        reorderLevel: row.reorderLevel ?? 20,
+        manufacturer: row.manufacturer || undefined,
+        description: row.description || undefined,
+        storageLocation: row.storageLocation || undefined,
+        storageConditions: row.storageConditions || undefined,
       }
-
-      await prisma.inventoryItem.create({
-        data: {
-          hospitalId,
-          sku,
-          name: row.name,
-          unit: row.unit,
-          purchasePrice: row.purchasePrice,
-          sellingPrice: row.sellingPrice || undefined,
-          currentStock: row.currentStock ?? 0,
-          minimumStock: row.minimumStock ?? 10,
-          reorderLevel: row.reorderLevel ?? 20,
-          manufacturer: row.manufacturer || undefined,
-          description: row.description || undefined,
-          storageLocation: row.storageLocation || undefined,
-          storageConditions: row.storageConditions || undefined,
-        },
-      })
-      successCount++
-    } catch (err: any) {
-      if (skipErrors) {
-        errorCount++
-        errors.push({ row: row._rowNum, message: err.message })
-      } else {
-        throw err
-      }
-    }
-  }
-  return { successCount, errorCount }
+    },
+  })
 }
