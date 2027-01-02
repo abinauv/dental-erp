@@ -36,6 +36,10 @@ const publicRoutes = [
   '/invite/accept',
   '/portal',
   '/pay',
+  // The app's icons and the manifest that names them. A browser asks for these
+  // without signing in, and got the login page instead.
+  '/icon',
+  '/manifest.json',
 ]
 
 // Read the full session (incl. role) for role-gated prefixes. getSessionCookie

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { readFileSync } from 'fs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Mock NextResponse
@@ -59,6 +60,22 @@ describe('proxy', () => {
       expect(mockNext).toHaveBeenCalled()
     })
   }
+
+  // A browser asks for these without signing in
+  it('serves the manifest and the icons it names without auth', async () => {
+    const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'))
+    const icons = manifest.icons.map((icon: { src: string }) => icon.src)
+    expect(icons).toEqual(['/icon-192.png', '/icon-512.png'])
+    for (const path of ['/manifest.json', '/icon.svg', ...icons]) {
+      await middleware(makeRequest(path, { loggedIn: false }))
+    }
+    expect(mockRedirect).not.toHaveBeenCalled()
+    for (const { src, sizes } of manifest.icons) {
+      // A PNG says its size in bytes 16 to 23
+      const png = readFileSync(`public${src}`)
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(sizes)
+    }
+  })
 
   // API routes pass through
   it('allows all API routes through', async () => {
