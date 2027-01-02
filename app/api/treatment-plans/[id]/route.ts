@@ -6,7 +6,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET - Get single treatment plan with all details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
 
   if (error || !hospitalId) {
     return (
@@ -136,12 +136,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Update items if provided
+    let newItems: any[] | null = null
     if (body.items !== undefined) {
-      // Delete existing items
-      await prisma.treatmentPlanItem.deleteMany({
-        where: { treatmentPlanId: id },
-      })
-
       // Calculate new estimated cost and duration
       let estimatedCost = 0
       let estimatedDuration = 0
@@ -155,6 +151,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         })
 
         const procedureMap = new Map(procedures.map((p) => [p.id, p]))
+        if (body.items.some((item: any) => !procedureMap.has(item.procedureId))) {
+          return NextResponse.json(
+            { error: await translateError('One or more procedures not found') },
+            { status: 404 }
+          )
+        }
 
         body.items.forEach((item: any) => {
           const proc = procedureMap.get(item.procedureId)
@@ -168,49 +170,53 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       updateData.estimatedCost = estimatedCost
       updateData.estimatedDuration = estimatedDuration
 
-      // Create new items
-      await prisma.treatmentPlanItem.createMany({
-        data: body.items.map((item: any, index: number) => ({
-          treatmentPlanId: id,
-          procedureId: item.procedureId,
-          toothNumbers: item.toothNumbers || null,
-          priority: item.priority || index + 1,
-          estimatedCost: item.estimatedCost || 0,
-          notes: item.notes || null,
-          status: item.status || 'PENDING',
-        })),
-      })
+      newItems = body.items.map((item: any, index: number) => ({
+        treatmentPlanId: id,
+        procedureId: item.procedureId,
+        toothNumbers: item.toothNumbers || null,
+        priority: item.priority || index + 1,
+        estimatedCost: item.estimatedCost || 0,
+        notes: item.notes || null,
+        status: item.status || 'PENDING',
+      }))
     }
 
-    const treatmentPlan = await prisma.treatmentPlan.update({
-      where: { id },
-      data: updateData,
-      include: {
-        patient: {
-          select: {
-            id: true,
-            patientId: true,
-            firstName: true,
-            lastName: true,
-          },
-        },
-        items: {
-          include: {
-            procedure: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                category: true,
-                basePrice: true,
-              },
+    // The items are replaced together with the plan, or not at all
+    const treatmentPlan = await prisma.$transaction(async (tx) => {
+      if (newItems) {
+        await tx.treatmentPlanItem.deleteMany({ where: { treatmentPlanId: id } })
+        await tx.treatmentPlanItem.createMany({ data: newItems })
+      }
+      return tx.treatmentPlan.update({
+        where: { id },
+        data: updateData,
+        include: {
+          patient: {
+            select: {
+              id: true,
+              patientId: true,
+              firstName: true,
+              lastName: true,
             },
           },
-          orderBy: {
-            priority: 'asc',
+          items: {
+            include: {
+              procedure: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  category: true,
+                  basePrice: true,
+                },
+              },
+            },
+            orderBy: {
+              priority: 'asc',
+            },
           },
         },
-      },
+      })
     })
 
     return NextResponse.json(treatmentPlan)
