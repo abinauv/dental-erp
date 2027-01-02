@@ -11,6 +11,48 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+The medical history is shown by role, cancelling an invoice keeps it, and online
+payments are offered through Razorpay only. No database migration.
+
+### Security
+
+- **Who sees a patient's medical history depends on their role.** Admins, doctors and
+  receptionists see all of it. Lab technicians see allergies and infection risks
+  (hepatitis, HIV), now on the lab order too. Accountants see none of it. The same goes
+  for the forms patients fill in, a dentist's notes in the timeline, the AI summary and
+  the AI chat. Whoever sees less reads that it isn't shown to their role, so that nobody
+  takes it for "nothing recorded".
+
+### Changed
+
+- **Online payments are offered through Razorpay only.** Payments through PhonePe and
+  Paytm aren't recorded automatically, so both are hidden. If you have one of them
+  switched on, it stays, and Settings → Billing and Billing → Payments tell you to check
+  the payments in its dashboard.
+
+### Fixed
+
+- **Cancelling an invoice keeps it.** "Cancel Invoice" used to erase an invoice without
+  payments, and with it its refunds and any checkout that was still open: money paid in
+  one of them didn't show up anywhere. The invoice now stays as cancelled, with its
+  number and its payments. Its payment plan ends, and its treatments can be billed again.
+- Reports leave cancelled invoices out of what was billed.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- **Accountants and lab technicians see less of a patient's record now.** If someone
+  needs the whole history for their work, an admin can change their role under Staff.
+- **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your
+  invoices, and record the missing ones on the invoice. Once you switch it off, it can't
+  be switched on again for now.
+- Treatments on invoices that were cancelled earlier show up as unbilled again.
+- Tools or apps of your own: an answer about a patient says in `medicalAccess` what was
+  left out (`full`, `alerts` or `none`). If `medicalHistory` is missing, it isn't shown;
+  only `null` means that nothing is recorded.
+
+## [3.4.1]
+
 Fixes for payments, installments, refunds and the patient portal, and for six everyday
 problems. No database migration.
 
