@@ -9,8 +9,12 @@ export function seesCharges(role: string): boolean {
 }
 
 /** The ID number is for those who register patients; everyone else goes without. */
+export function seesIdNumber(role: string): boolean {
+  return role === 'ADMIN' || role === 'RECEPTIONIST'
+}
+
 export function redactPatient<T extends object>(patient: T, role: string): T {
-  if (role === 'ADMIN' || role === 'RECEPTIONIST') return patient
+  if (seesIdNumber(role)) return patient
   const copy = { ...patient } as Record<string, unknown>
   delete copy.aadharNumber
   return copy as T

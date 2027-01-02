@@ -114,6 +114,18 @@ describe('proxy', () => {
     expect(mockRedirect).not.toHaveBeenCalled()
   })
 
+  it('opens everyone’s own profile, and nothing else under /settings', async () => {
+    for (const role of ['DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH']) {
+      mockNext.mockClear()
+      mockRedirect.mockClear()
+      await middleware(makeRequest('/settings/profile', { loggedIn: true, role }))
+      expect([mockNext.mock.calls.length, mockRedirect.mock.calls.length]).toEqual([1, 0])
+      await middleware(makeRequest('/settings/clinic', { loggedIn: true, role }))
+      await middleware(makeRequest('/settings/profile/x', { loggedIn: true, role }))
+      expect([mockNext.mock.calls.length, mockRedirect.mock.calls.length]).toEqual([1, 2])
+    }
+  })
+
   it('redirects DOCTOR from /settings to /dashboard', async () => {
     await middleware(makeRequest('/settings', { loggedIn: true, role: 'DOCTOR' }))
     expect(mockRedirect).toHaveBeenCalled()

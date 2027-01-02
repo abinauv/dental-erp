@@ -5,8 +5,14 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { providerForResponse } from '@/lib/insurance-provider'
 
+// Reception picks an insurer for a patient's policy from this list, without the
+// clinic's sign-in at the insurer.
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
+  const { error, hospitalId, user } = await requireAuthAndRole([
+    'ADMIN',
+    'ACCOUNTANT',
+    'RECEPTIONIST',
+  ])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -35,7 +41,12 @@ export async function GET(req: NextRequest) {
     orderBy: { name: 'asc' },
   })
 
-  return NextResponse.json(providers.map(providerForResponse))
+  const shown = providers.map(providerForResponse)
+  return NextResponse.json(
+    user.role === 'RECEPTIONIST'
+      ? shown.map(({ portalUsername: _login, hasPortalPassword: _saved, ...insurer }) => insurer)
+      : shown
+  )
 }
 
 export async function POST(req: NextRequest) {

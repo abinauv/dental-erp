@@ -43,6 +43,8 @@ export async function GET(req: NextRequest) {
             },
           },
           payments: {
+            // Money that arrived, or was given back: not a checkout that was left
+            where: { status: { in: ['COMPLETED', 'REFUNDED'] } },
             select: {
               id: true,
               paymentNo: true,
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
               paymentMethod: true,
               paymentDate: true,
               status: true,
+              refundAmount: true,
             },
             orderBy: { paymentDate: 'desc' },
           },

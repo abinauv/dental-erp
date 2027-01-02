@@ -49,6 +49,16 @@ describe('RefundDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('says where the money has to be sent back after an online payment', () => {
+    const props = { onOpenChange: vi.fn(), onRefunded: vi.fn() }
+    const { rerender } = render(<RefundDialog payment={payment} {...props} />)
+    expect(screen.queryByText(/made online/)).not.toBeInTheDocument()
+
+    const online = { ...payment, id: 'pay2', gateway: 'razorpay' }
+    rerender(<RefundDialog payment={online} {...props} />)
+    expect(screen.getByText(/only records the refund/)).toHaveTextContent('your Razorpay dashboard')
+  })
+
   it('refuses more than the payment without calling the API', async () => {
     render(<RefundDialog payment={payment} onOpenChange={vi.fn()} onRefunded={vi.fn()} />)
 

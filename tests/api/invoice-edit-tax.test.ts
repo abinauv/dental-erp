@@ -4,13 +4,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Prisma } from '@/lib/generated/prisma/client'
 
-vi.mock('@/lib/prisma', () => ({
-  prisma: {
-    invoice: { findUnique: vi.fn(), update: vi.fn() },
+vi.mock('@/lib/prisma', () => {
+  const prisma = {
+    $transaction: (work) => work(prisma),
+    $queryRaw: vi.fn(),
+    invoice: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     hospital: { findUnique: vi.fn() },
     invoiceItem: { deleteMany: vi.fn(), createMany: vi.fn() },
-  },
-}))
+  }
+  return { prisma }
+})
 
 vi.mock('@/lib/api-helpers', () => ({ requireAuthAndRole: vi.fn() }))
 
@@ -21,7 +24,7 @@ import { prisma } from '@/lib/prisma'
 // Saves a draft of one 1000 item for a patient in `patientState`, for a clinic
 // in Karnataka, and returns what is written to the invoice.
 async function saveDraft(patientState: string) {
-  vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
+  const draft = {
     id: 'inv1',
     status: 'DRAFT',
     // As Prisma returns them.
@@ -32,7 +35,9 @@ async function saveDraft(patientState: string) {
     paidAmount: new Prisma.Decimal(0),
     payments: [],
     patient: { state: patientState },
-  })
+  }
+  vi.mocked(prisma.invoice.findUnique).mockResolvedValue(draft)
+  vi.mocked(prisma.invoice.findFirst).mockResolvedValue(draft)
   const response = await PUT(
     new NextRequest('http://localhost:3000/api/invoices/inv1', {
       method: 'PUT',

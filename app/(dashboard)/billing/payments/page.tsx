@@ -60,6 +60,7 @@ interface Payment {
   notes: string | null
   refundAmount: string | number | null
   refundDate: string | null
+  gateway: string | null
   invoice: {
     id: string
     invoiceNo: string

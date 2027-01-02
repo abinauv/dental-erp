@@ -1,5 +1,5 @@
 > [!CAUTION]
-> **Please update to version 3.4.0 or later.** In older versions:
+> **Please update to version 3.4.1 or later.** In older versions:
 >
 > - strangers could create a login on your server, and files from patients could run code in your
 >   staff's browser (before 3.4.0)

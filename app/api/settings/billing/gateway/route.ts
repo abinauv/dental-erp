@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { encrypt, decrypt } from '@/lib/encryption'
 import { translateError } from '@/lib/i18n/api-messages'
+import { chargesInRupees, RUPEES_ONLY } from '@/lib/payment-gateways/currency'
 
 // Short ones could be guessed, and it is all that protects the webhook.
 const MIN_WEBHOOK_SECRET = 8
@@ -82,6 +83,16 @@ export async function PUT(req: NextRequest) {
       { error: await translateError('Valid provider is required (RAZORPAY, PHONEPE, PAYTM)') },
       { status: 400 }
     )
+  }
+
+  if (isEnabled) {
+    const clinic = await prisma.hospital.findUnique({
+      where: { id: hospitalId! },
+      select: { currency: true },
+    })
+    if (clinic && !chargesInRupees(clinic)) {
+      return NextResponse.json({ error: await translateError(RUPEES_ONLY) }, { status: 400 })
+    }
   }
 
   // A masked or missing value means "unchanged"; an empty one removes the secret.

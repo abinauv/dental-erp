@@ -161,6 +161,7 @@ function signedInAs(session: Record<string, unknown>, saved: Record<string, unkn
     hospitalId: session.hospitalId,
     isHospitalAdmin: false,
     isActive: true,
+    hospital: { isActive: true },
     mustChangePassword: false,
     ...saved,
   } as any)

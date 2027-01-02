@@ -76,6 +76,7 @@ const savedUser = {
   isHospitalAdmin: false,
   isActive: true,
   mustChangePassword: false,
+  hospital: { isActive: true },
 }
 
 beforeEach(() => {

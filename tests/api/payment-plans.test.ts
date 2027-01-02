@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@/lib/generated/prisma/client'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -17,6 +18,7 @@ import { GET as planDetailGET, PUT as planDetailPUT } from '@/app/api/payment-pl
 import { POST as planPayPOST } from '@/app/api/payment-plans/[id]/pay/route'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { asRow } from '@/tests/helpers/money'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -452,7 +454,10 @@ describe('PUT /api/payment-plans/[id]', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/payment-plans/[id]/pay', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => fn(prisma))
+  })
 
   it('returns 401 when unauthenticated', async () => {
     mockAuthError()
@@ -513,8 +518,11 @@ describe('POST /api/payment-plans/[id]/pay', () => {
       id: 'pp1',
       status: 'ACTIVE',
       invoiceId: 'inv1',
-      invoice: { id: 'inv1', paidAmount: 4000, totalAmount: 10000 },
+      interestRate: 0,
     } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({ id: 'inv1', paidAmount: 4000, totalAmount: 10000, balanceAmount: 6000 })
+    )
     vi.mocked(prisma.paymentPlanSchedule.findFirst).mockResolvedValue({
       id: 'sch1',
       planId: 'pp1',
@@ -533,21 +541,22 @@ describe('POST /api/payment-plans/[id]/pay', () => {
       id: 'pp1',
       status: 'ACTIVE',
       invoiceId: 'inv1',
-      invoice: { id: 'inv1', paidAmount: 2000, totalAmount: 10000, status: 'PARTIALLY_PAID' },
+      interestRate: new Prisma.Decimal(0),
     } as any)
-    vi.mocked(prisma.paymentPlanSchedule.findFirst).mockResolvedValue({
-      id: 'sch1',
-      planId: 'pp1',
-      status: 'PENDING',
-      amount: 4000,
-      installmentNo: 1,
-    } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
+        id: 'inv1',
+        hospitalId: 'h1',
+        paidAmount: 2000,
+        totalAmount: 10000,
+        balanceAmount: 8000,
+        status: 'PARTIALLY_PAID',
+      })
+    )
     vi.mocked(prisma.payment.findFirst).mockResolvedValue({
       paymentNo: 'PAY00010',
     } as any)
 
-    // Mock the $transaction to execute the callback
-    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => fn(prisma))
     vi.mocked(prisma.payment.create).mockResolvedValue({
       id: 'pay1',
       paymentNo: 'PAY00011',
@@ -557,13 +566,16 @@ describe('POST /api/payment-plans/[id]/pay', () => {
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
     vi.mocked(prisma.paymentPlanSchedule.count).mockResolvedValue(1)
     vi.mocked(prisma.paymentPlanSchedule.findFirst)
-      .mockResolvedValueOnce({
-        id: 'sch1',
-        planId: 'pp1',
-        status: 'PENDING',
-        amount: 4000,
-        installmentNo: 1,
-      } as any)
+      .mockResolvedValueOnce(
+        asRow({
+          id: 'sch1',
+          planId: 'pp1',
+          status: 'PENDING',
+          amount: 4000,
+          paidAmount: null,
+          installmentNo: 1,
+        })
+      )
       .mockResolvedValueOnce({
         id: 'sch2',
         dueDate: new Date('2026-04-01'),
@@ -581,5 +593,11 @@ describe('POST /api/payment-plans/[id]/pay', () => {
 
     expect(body.message).toContain('4,000')
     expect(body.payment).toBeDefined()
+    const applied = vi.mocked(prisma.invoice.update).mock.calls[0][0].data
+    expect([applied.status, Number(applied.paidAmount), Number(applied.balanceAmount)]).toEqual([
+      'PARTIALLY_PAID',
+      6000,
+      4000,
+    ])
   })
 })

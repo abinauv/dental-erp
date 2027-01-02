@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
+import { asRow } from '@/tests/helpers/money'
 
 // Mock auth
 const mockAuth = vi.hoisted(() => ({
@@ -81,21 +82,22 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
   it('POST records a payment and updates invoice', async () => {
     const { POST } = await import('@/app/api/invoices/[id]/payments/route')
 
-    vi.mocked(prisma.invoice.findUnique)
-      .mockResolvedValueOnce({
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
         id: 'inv1',
         hospitalId: 'h1',
         status: 'PENDING',
         totalAmount: 10000,
         paidAmount: 0,
         balanceAmount: 10000,
-      } as any)
-      .mockResolvedValueOnce({
-        id: 'inv1',
-        status: 'PAID',
-        patient: {},
-        payments: [],
-      } as any)
+      })
+    )
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
+      id: 'inv1',
+      status: 'PAID',
+      patient: {},
+      payments: [],
+    } as any)
 
     mockNextPaymentNo.mockResolvedValue('PAY001')
     vi.mocked(prisma.payment.create).mockResolvedValue({
@@ -126,16 +128,17 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
   it('POST sets PARTIALLY_PAID when partial payment', async () => {
     const { POST } = await import('@/app/api/invoices/[id]/payments/route')
 
-    vi.mocked(prisma.invoice.findUnique)
-      .mockResolvedValueOnce({
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
         id: 'inv2',
         hospitalId: 'h1',
         status: 'PENDING',
         totalAmount: 10000,
         paidAmount: 0,
         balanceAmount: 10000,
-      } as any)
-      .mockResolvedValueOnce({ id: 'inv2' } as any)
+      })
+    )
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({ id: 'inv2' } as any)
 
     mockNextPaymentNo.mockResolvedValue('PAY002')
     vi.mocked(prisma.payment.create).mockResolvedValue({ id: 'pay2' } as any)
@@ -158,14 +161,16 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
   it('POST rejects payment exceeding balance', async () => {
     const { POST } = await import('@/app/api/invoices/[id]/payments/route')
 
-    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
-      id: 'inv3',
-      hospitalId: 'h1',
-      status: 'PARTIALLY_PAID',
-      totalAmount: 10000,
-      paidAmount: 8000,
-      balanceAmount: 2000,
-    } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
+        id: 'inv3',
+        hospitalId: 'h1',
+        status: 'PARTIALLY_PAID',
+        totalAmount: 10000,
+        paidAmount: 8000,
+        balanceAmount: 2000,
+      })
+    )
 
     const req = makeRequest('http://localhost/api/invoices/inv3/payments', {
       method: 'POST',
@@ -181,14 +186,16 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
   it('POST rejects payment on PAID invoice', async () => {
     const { POST } = await import('@/app/api/invoices/[id]/payments/route')
 
-    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
-      id: 'inv4',
-      hospitalId: 'h1',
-      status: 'PAID',
-      totalAmount: 10000,
-      paidAmount: 10000,
-      balanceAmount: 0,
-    } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
+        id: 'inv4',
+        hospitalId: 'h1',
+        status: 'PAID',
+        totalAmount: 10000,
+        paidAmount: 10000,
+        balanceAmount: 0,
+      })
+    )
 
     const req = makeRequest('http://localhost/api/invoices/inv4/payments', {
       method: 'POST',
@@ -204,7 +211,7 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
   it('POST rejects payment on CANCELLED invoice', async () => {
     const { POST } = await import('@/app/api/invoices/[id]/payments/route')
 
-    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
       id: 'inv5',
       hospitalId: 'h1',
       status: 'CANCELLED',

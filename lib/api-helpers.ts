@@ -107,9 +107,10 @@ export async function getAuthenticatedHospital() {
         isHospitalAdmin: true,
         isActive: true,
         mustChangePassword: true,
+        hospital: { select: { isActive: true } },
       },
     })
-    if (!current?.isActive) {
+    if (!current?.isActive || !current.hospital?.isActive) {
       return {
         error: NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 }),
         user: null,

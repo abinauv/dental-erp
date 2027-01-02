@@ -6,6 +6,8 @@ import { generateInvoiceNo, calculateInvoiceTotals, gstConfig } from '@/lib/bill
 import { DiscountType, InvoiceStatus, Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { invoiceProblem } from '@/lib/invoice-input'
+import { retryTakenNumber } from '@/lib/payment-number'
 import { billsOwnTreatments } from '@/lib/invoice-treatments'
 import { listLimit } from '@/lib/list-limit'
 
@@ -228,17 +230,17 @@ export async function POST(request: NextRequest) {
       select: { country: true, state: true },
     })
 
-    // Validate items
-    for (const item of items) {
-      if (!item.description || item.quantity <= 0 || item.unitPrice < 0) {
-        return NextResponse.json(
-          {
-            error:
-              'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
-          },
-          { status: 400 }
-        )
-      }
+    const problem = invoiceProblem({ items, discountType, discountValue, cgstRate, sgstRate })
+    if (problem) {
+      return NextResponse.json({ error: await translateError(problem) }, { status: 400 })
+    }
+
+    // Paid, overdue or cancelled is what an invoice becomes, not what it starts as
+    if (status !== 'DRAFT' && status !== 'PENDING') {
+      return NextResponse.json(
+        { error: await translateError('A new invoice is either a draft or pending') },
+        { status: 400 }
+      )
     }
 
     if (!(await billsOwnTreatments(hospitalId, patientId, items))) {
@@ -252,22 +254,19 @@ export async function POST(request: NextRequest) {
     const calculatedTotals = calculateInvoiceTotals(
       items.map((item: any) => ({
         quantity: item.quantity,
-        unitPrice: item.unitPrice,
+        unitPrice: Number(item.unitPrice),
         taxable: item.taxable !== false,
       })),
       discountType as DiscountType,
-      discountValue,
-      cgstRate,
-      sgstRate,
+      Number(discountValue),
+      Number(cgstRate),
+      Number(sgstRate),
       {
         country: hospital?.country,
         placeOfSupply: patient.state ?? undefined,
         clinicRegion: hospital?.state ?? undefined,
       }
     )
-
-    // Generate invoice number
-    const invoiceNo = await generateInvoiceNo(prisma, hospitalId)
 
     // Calculate due date
     const invoiceDate = new Date()
@@ -279,70 +278,72 @@ export async function POST(request: NextRequest) {
       calculatedDueDate.setDate(calculatedDueDate.getDate() + paymentTermDays)
     }
 
-    // Create invoice with items
-    const invoice = await prisma.invoice.create({
-      data: {
-        hospitalId,
-        invoiceNo,
-        patientId,
-        dueDate: calculatedDueDate,
-        subtotal: calculatedTotals.subtotal,
-        discountType: discountType as DiscountType,
-        discountValue,
-        discountAmount: calculatedTotals.discountAmount,
-        taxableAmount: calculatedTotals.taxableAmount,
-        cgstRate,
-        cgstAmount: calculatedTotals.cgstAmount,
-        sgstRate,
-        sgstAmount: calculatedTotals.sgstAmount,
-        taxComponents: calculatedTotals.taxComponents as unknown as Prisma.InputJsonValue,
-        taxAmount: calculatedTotals.taxAmount,
-        totalAmount: calculatedTotals.totalAmount,
-        paidAmount: 0,
-        balanceAmount: calculatedTotals.totalAmount,
-        status: status as InvoiceStatus,
-        notes,
-        termsAndConditions,
-        items: {
-          create: items.map((item: any) => ({
-            treatmentId: item.treatmentId || null,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            amount: item.quantity * item.unitPrice,
-            taxable: item.taxable !== false,
-          })),
-        },
-      },
-      include: {
-        patient: {
-          select: {
-            id: true,
-            patientId: true,
-            firstName: true,
-            lastName: true,
-            phone: true,
-            email: true,
+    // Create invoice with items, under the clinic's next number
+    const invoice = await retryTakenNumber(async () =>
+      prisma.invoice.create({
+        data: {
+          hospitalId,
+          invoiceNo: await generateInvoiceNo(prisma, hospitalId),
+          patientId,
+          dueDate: calculatedDueDate,
+          subtotal: calculatedTotals.subtotal,
+          discountType: discountType as DiscountType,
+          discountValue,
+          discountAmount: calculatedTotals.discountAmount,
+          taxableAmount: calculatedTotals.taxableAmount,
+          cgstRate,
+          cgstAmount: calculatedTotals.cgstAmount,
+          sgstRate,
+          sgstAmount: calculatedTotals.sgstAmount,
+          taxComponents: calculatedTotals.taxComponents as unknown as Prisma.InputJsonValue,
+          taxAmount: calculatedTotals.taxAmount,
+          totalAmount: calculatedTotals.totalAmount,
+          paidAmount: 0,
+          balanceAmount: calculatedTotals.totalAmount,
+          status: status as InvoiceStatus,
+          notes,
+          termsAndConditions,
+          items: {
+            create: items.map((item: any) => ({
+              treatmentId: item.treatmentId || null,
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              amount: item.quantity * Number(item.unitPrice),
+              taxable: item.taxable !== false,
+            })),
           },
         },
-        items: {
-          include: {
-            treatment: {
-              select: {
-                id: true,
-                treatmentNo: true,
-                procedure: {
-                  select: {
-                    name: true,
-                    code: true,
+        include: {
+          patient: {
+            select: {
+              id: true,
+              patientId: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              email: true,
+            },
+          },
+          items: {
+            include: {
+              treatment: {
+                select: {
+                  id: true,
+                  treatmentNo: true,
+                  procedure: {
+                    select: {
+                      name: true,
+                      code: true,
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    })
+      })
+    )
 
     return NextResponse.json(invoice, { status: 201 })
   } catch (error) {

@@ -448,6 +448,10 @@ describe('GET /api/patient-portal/dashboard', () => {
       },
     ] as any)
     vi.mocked(prisma.appointment.count).mockResolvedValue(10) // total visits
+    vi.mocked(prisma.invoice.aggregate).mockResolvedValue({
+      _sum: { balanceAmount: 3000 },
+      _count: 1,
+    } as any)
 
     const res = await dashboardGET(makeReq('/api/patient-portal/dashboard', 'GET'))
     const body = await res.json()
@@ -462,6 +466,10 @@ describe('GET /api/patient-portal/dashboard', () => {
   })
 
   it('handles empty dashboard data', async () => {
+    vi.mocked(prisma.invoice.aggregate).mockResolvedValue({
+      _sum: { balanceAmount: null },
+      _count: 0,
+    } as any)
     vi.mocked(requirePatientAuth).mockResolvedValue({
       error: null,
       patient: { id: 'p1', hospitalId: 'h1' },

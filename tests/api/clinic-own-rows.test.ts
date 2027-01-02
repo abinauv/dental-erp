@@ -15,7 +15,8 @@ vi.mock('@/lib/api-helpers', () => ({
 // What this clinic has. Every other id belongs to somebody else. A lookup that
 // forgets the clinic finds rows it shouldn't, and the test fails.
 const db = vi.hoisted(() => ({ writes: [] as string[] }))
-vi.mock('@/lib/prisma', () => {
+vi.mock('@/lib/prisma', async () => {
+  const { Prisma } = await import('@/lib/generated/prisma/client')
   const READS = ['findFirst', 'findUnique', 'findMany', 'count', 'aggregate', 'groupBy']
   const ids = (id: any): string[] => (typeof id === 'string' ? [id] : (id?.in ?? []))
   const table = (name: string) =>
@@ -36,6 +37,10 @@ vi.mock('@/lib/prisma', () => {
             status: 'CREATED',
             items: [],
             payments: [],
+            paidAmount: new Prisma.Decimal(0),
+            discountValue: new Prisma.Decimal(0),
+            cgstRate: new Prisma.Decimal(0),
+            sgstRate: new Prisma.Decimal(0),
             currentStock: 5,
           }))
         if (method === 'count') return found.length
@@ -51,7 +56,9 @@ vi.mock('@/lib/prisma', () => {
           ? undefined
           : name === '$transaction'
             ? async (work: any) => work(prisma)
-            : table(name),
+            : name === '$queryRaw'
+              ? async () => []
+              : table(name),
     }
   )
   return { default: prisma, prisma }

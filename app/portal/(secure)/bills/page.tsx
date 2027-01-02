@@ -41,6 +41,7 @@ interface Invoice {
     paymentMethod: string
     paymentDate: string
     status: string
+    refundAmount: number | string | null
   }>
   paymentLinks: Array<{
     token: string
@@ -195,10 +196,21 @@ export default function PatientBills() {
                                     date: formatDate(p.paymentDate),
                                   })}
                                 </span>
-                                <div className="flex items-center gap-1">
-                                  <CheckCircle className="h-3 w-3 text-green-500" />
-                                  <span className="text-green-700">{formatCurrency(p.amount)}</span>
-                                </div>
+                                {p.status === 'REFUNDED' ? (
+                                  <span className="text-muted-foreground">
+                                    {t('refunded', {
+                                      amount: formatCurrency(p.refundAmount ?? p.amount),
+                                      total: formatCurrency(p.amount),
+                                    })}
+                                  </span>
+                                ) : (
+                                  <div className="flex items-center gap-1">
+                                    <CheckCircle className="h-3 w-3 text-green-500" />
+                                    <span className="text-green-700">
+                                      {formatCurrency(p.amount)}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>

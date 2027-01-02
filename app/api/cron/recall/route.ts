@@ -124,7 +124,7 @@ export async function GET(req: Request) {
             userId: admin.id,
             title: 'Weekly Patient Recall',
             message: description,
-            type: 'PATIENT' as any,
+            type: 'INFO',
             entityType: 'AIInsight',
             entityId: 'recall',
           },

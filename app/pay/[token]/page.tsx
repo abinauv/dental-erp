@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
@@ -17,6 +18,9 @@ const CATALOGUES: Record<string, Pick<typeof enIN, 'pay'>> = {
   'en-US': enUS,
   'de-DE': deDE,
 }
+
+// Only for whoever was sent the link
+export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 export default async function PublicPayPage({
   params,
@@ -106,17 +110,18 @@ export default async function PublicPayPage({
           city: link.hospital.city,
           state: link.hospital.state,
         }}
-        invoice={{
-          id: link.invoice.id,
-          invoiceNo: link.invoice.invoiceNo,
-          totalAmount: Number(link.invoice.totalAmount),
-          paidAmount: Number(link.invoice.paidAmount),
-          balanceAmount: currentBalance,
-        }}
-        patient={{
-          name: `${link.invoice.patient.firstName} ${link.invoice.patient.lastName}`,
-          phone: link.invoice.patient.phone,
-        }}
+        // An old link says what became of it, and nothing about the patient
+        details={
+          isExpired || isUsed || isPaid
+            ? null
+            : {
+                invoiceNo: link.invoice.invoiceNo,
+                totalAmount: Number(link.invoice.totalAmount),
+                paidAmount: Number(link.invoice.paidAmount),
+                patientName: `${link.invoice.patient.firstName} ${link.invoice.patient.lastName}`,
+                patientPhone: link.invoice.patient.phone,
+              }
+        }
         amount={payableAmount}
         isExpired={isExpired}
         isUsed={isUsed}

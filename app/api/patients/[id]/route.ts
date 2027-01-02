@@ -4,7 +4,7 @@ import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
-import { redactPatient, seesCharges } from '@/lib/patient-privacy'
+import { redactPatient, seesCharges, seesIdNumber } from '@/lib/patient-privacy'
 
 // GET /api/patients/[id] - Get a specific patient with all details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -148,13 +148,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       phone,
       alternatePhone,
       dateOfBirth,
+      age,
       gender,
       bloodGroup,
+      aadharNumber,
       address,
       city,
       state,
       pincode,
       occupation,
+      referredBy,
       emergencyContactName,
       emergencyContactPhone,
       emergencyContactRelation,
@@ -169,13 +172,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         phone,
         alternatePhone,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
+        age,
         gender,
         bloodGroup,
+        // From the roles that see it; the others can't have meant to change it
+        ...(seesIdNumber(user.role) && { aadharNumber }),
         address,
         city,
         state,
         pincode,
         occupation,
+        referredBy,
         emergencyContactName,
         emergencyContactPhone,
         emergencyContactRelation,

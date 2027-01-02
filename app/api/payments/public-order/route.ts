@@ -5,6 +5,8 @@ import { reservePendingPayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
+import { chargesInRupees, RUPEES_ONLY } from '@/lib/payment-gateways/currency'
+import { moneyFrom } from '@/lib/money'
 import { isPayable } from '@/lib/invoice-status'
 
 /**
@@ -14,9 +16,9 @@ import { isPayable } from '@/lib/invoice-status'
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const { token, amount } = body as { token: string; amount: number }
+    const { token, amount } = body as { token: unknown; amount?: unknown }
 
-    if (!token) {
+    if (typeof token !== 'string' || !token) {
       return NextResponse.json(
         { error: await translateError('Token is required') },
         { status: 400 }
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest) {
             patient: {
               select: { firstName: true, lastName: true, email: true, phone: true },
             },
-            hospital: { select: { name: true } },
+            hospital: { select: { name: true, currency: true } },
           },
         },
       },
@@ -87,7 +89,18 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const payAmount = Math.min(amount || balance, balance)
+    if (!chargesInRupees(link.invoice.hospital)) {
+      return NextResponse.json({ error: await translateError(RUPEES_ONLY) }, { status: 400 })
+    }
+
+    const asked = amount == null ? balance : (moneyFrom(amount)?.toNumber() ?? 0)
+    const payAmount = Math.min(asked, balance)
+    if (payAmount <= 0) {
+      return NextResponse.json(
+        { error: await translateError('Invalid payment amount') },
+        { status: 400 }
+      )
+    }
 
     // Get gateway for this hospital
     const gatewayResult = await getGateway(link.hospitalId)
