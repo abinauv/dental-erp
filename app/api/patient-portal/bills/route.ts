@@ -3,9 +3,13 @@ import { prisma } from '@/lib/prisma'
 import { requirePatientAuth } from '@/lib/patient-auth'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit, listPage } from '@/lib/list-limit'
+import { InvoiceStatus } from '@/lib/generated/prisma/enums'
+import type { Prisma } from '@/lib/generated/prisma/client'
+import { isPayable, SEEN_BY_PATIENT } from '@/lib/invoice-status'
 
 /**
- * GET: Patient's invoices with payment history.
+ * GET: The invoices the clinic has issued to the patient, with payment history.
  */
 export async function GET(req: NextRequest) {
   const { error, patient } = await requirePatientAuth(req)
@@ -14,22 +18,21 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
     const status = searchParams.get('status') || '' // all | PENDING | PAID etc.
-    const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '10')
+    const page = listPage(searchParams)
+    const limit = listLimit(searchParams, 10)
     const skip = (page - 1) * limit
 
-    const where: Record<string, unknown> = {
+    const where: Prisma.InvoiceWhereInput = {
       patientId: patient!.id,
       hospitalId: patient!.hospitalId,
-    }
-
-    if (status && status !== 'all') {
-      where.status = status
+      // Within what a patient sees, whatever status is asked for
+      AND: SEEN_BY_PATIENT,
+      ...(Object.hasOwn(InvoiceStatus, status) && { status: status as InvoiceStatus }),
     }
 
     const [invoices, total] = await Promise.all([
       prisma.invoice.findMany({
-        where: where as any,
+        where,
         include: {
           items: {
             select: {
@@ -63,11 +66,14 @@ export async function GET(req: NextRequest) {
         skip,
         take: limit,
       }),
-      prisma.invoice.count({ where: where as any }),
+      prisma.invoice.count({ where }),
     ])
 
     return NextResponse.json({
-      invoices,
+      // Nothing is due on a cancelled or refunded invoice, and it can't be paid
+      invoices: invoices.map((invoice) =>
+        isPayable(invoice.status) ? invoice : { ...invoice, balanceAmount: 0, paymentLinks: [] }
+      ),
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     })
   } catch (err: unknown) {

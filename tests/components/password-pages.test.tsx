@@ -85,6 +85,33 @@ describe('login', () => {
     expect(h.toast).not.toHaveBeenCalled()
   })
 
+  it('goes on to the page that asked for the sign-in, on this site only', async () => {
+    h.params = new URLSearchParams({ callbackUrl: '/patients/p1?tab=notes' })
+    await signInWith(null)
+    await waitFor(() => expect(h.push).toHaveBeenCalledWith('/patients/p1?tab=notes'))
+
+    for (const elsewhere of ['https://example.com/', '//example.com', '/\\example.com']) {
+      cleanup()
+      vi.clearAllMocks()
+      h.params = new URLSearchParams({ callbackUrl: elsewhere })
+      await signInWith(null)
+      await waitFor(() => expect(h.push).toHaveBeenCalledWith('/dashboard'))
+    }
+  })
+
+  it('shows the demo login everywhere but in production', () => {
+    render(<LoginPage />)
+    expect(screen.getByText(/admin@demo-dental\.com/)).toBeInTheDocument()
+    cleanup()
+    vi.stubEnv('NODE_ENV', 'production')
+    try {
+      render(<LoginPage />)
+      expect(screen.queryByText(/admin@demo-dental\.com/)).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('says the password is wrong only when it is', async () => {
     await signInWith({ status: 401, code: 'INVALID_EMAIL_OR_PASSWORD' })
     expect(await toastText()).toBe('Invalid email or password. Please try again.')

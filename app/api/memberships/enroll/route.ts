@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // POST - Enroll patient in membership plan
 export async function POST(request: NextRequest) {
@@ -108,7 +109,7 @@ export async function GET(request: NextRequest) {
     const patientId = searchParams.get('patientId') || ''
     const planId = searchParams.get('planId') || ''
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
+    const limit = listLimit(searchParams, 20)
 
     const where: any = { hospitalId }
     if (status) where.status = status

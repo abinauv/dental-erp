@@ -261,6 +261,7 @@ describe('POST /api/payments/public-order', () => {
       invoice: {
         id: 'inv1',
         invoiceNo: 'INV001',
+        status: 'PENDING',
         balanceAmount: 3000,
         patient: { firstName: 'John', lastName: 'Doe', email: 'j@d.com', phone: '1234567890' },
         hospital: { name: 'Clinic' },
@@ -284,6 +285,7 @@ describe('POST /api/payments/public-order', () => {
       invoice: {
         id: 'inv1',
         invoiceNo: 'INV001',
+        status: 'PENDING',
         balanceAmount: 3000,
         patient: { firstName: 'John', lastName: 'Doe', email: 'j@d.com', phone: '1234567890' },
         hospital: { name: 'Clinic' },

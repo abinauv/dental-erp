@@ -63,6 +63,88 @@ before it are not itemized here; see the git history and the
 - The update adds one column to the database, for the date on which somebody asked.
   `docker compose up -d` does that by itself, and changes nothing that is there.
 
+## [3.4.0] - 2027-01-02
+
+A security release: please update soon. On the server, each role now gets what its
+menu shows and nothing more, and what patients and other clinics send in is checked
+more strictly. No database migration.
+
+### Security
+
+- **Staff documents** (contracts, ID proofs) are for admins and the person they are
+  about. Until now every role could list and open them.
+- **Deleting is limited.** Only admins delete a patient or destroy a document for
+  good. Admins and receptionists delete an appointment, until the patient has
+  checked in. Every role could do all three through the API; the screens don't offer
+  it.
+- **The saved insurer portal password is no longer sent to the browser.** Billing →
+  Insurance Providers keeps it when you leave the field blank. Saving the form used
+  to erase it.
+- **Uploaded files are checked by what they contain**, and a form signature must be
+  a drawn image. A file or a form that a patient sends in can no longer run as a page
+  of the app when staff open it, and that includes the ones you already have.
+  Anything but ordinary images and PDFs is downloaded instead of opened.
+- **One clinic's input can't slow the server down for everyone.** Shift times must be
+  times of day, a leave request covers at most a year, and the fields of a message
+  template are filled in as plain text.
+- **Clinic sign-up closes once the server has a clinic.** Anyone who could open the
+  address could create a clinic, and a login with it, on your server. Sign-up,
+  invitations and email verification also limit how often one address can try.
+- **The server follows the menu.** These were open to every role through the API and
+  are now limited to the roles whose menu has them: inventory (admins), lab orders
+  and vendors (admins, doctors, lab technicians), treatments, plans and prescriptions
+  (admins, doctors), the AI drug check (admins, doctors), billing (admins,
+  accountants, receptionists), reports (admins, accountants, doctors), messages and
+  their history (admins, receptionists), video consultations (admins, doctors,
+  receptionists), patient segments (admins).
+- **Less personal data in replies.** A patient's ID number goes to admins and
+  receptionists, and charges to everyone but lab technicians. Only admins get the
+  clinic's bank account and PAN. Answers to an anonymous survey no longer name the
+  patient.
+- **Patients see the invoices you have issued, not your drafts**, in the portal and
+  behind a payment link. A cancelled invoice is shown only if the patient has paid
+  something on it, with nothing due. Online payment is refused for invoices that are
+  drafts, cancelled or refunded.
+- **Several clinics on one server:** a request can only refer to patients, staff,
+  treatments, stock, vendors and templates of its own clinic.
+- **A change of role or a deactivation counts at once**, on the web and in the
+  mobile app. The role used to be taken from the sign-in: up to five minutes old on
+  the web, up to eight hours old on a phone.
+- **Sign-in limits are harder to get around.** Mobile sign-in and the patient portal
+  count attempts per account, however the email address or the phone number is
+  written. A portal code works once, and the portal no longer says whether a number
+  belongs to a patient. Switching the portal off, or changing a patient's number,
+  ends the sessions opened with it.
+- After signing in, the app only goes on to its own pages. The demo login is shown in
+  development only. Names in system emails are plain text, whatever was typed in.
+  Video rooms have random names. Error messages no longer contain internal details.
+
+### Fixed
+
+- **Patients can sign in to the portal on a clinic network without https.** The
+  sign-in cookie was marked for https only, so browsers dropped it.
+- **A photo sent through the patient portal reaches the doctors.** The photo was
+  stored, but the patient was told that the upload failed and no doctor got a notice.
+- **Invoice and claim numbers count per clinic.** On a server with several clinics
+  they shared one series, so one clinic's numbers moved on with another's, and the
+  series stopped after 9999 in a month.
+- Changing the steps of a treatment plan either works or leaves the plan as it was.
+  A mistake in the list used to remove the steps.
+
+### Upgrading
+
+- No migrations, and nothing to configure for a server with one clinic.
+- **Are you on 3.3.2 or older? Read the upgrade notes of 3.3.3 below first.** If you take
+  online payments, save the app's log before you update.
+- **Several clinics on one server?** To let new clinics sign up, set
+  `CLINIC_SIGNUP="open"` in `.env`. Clinics that exist already aren't affected, and
+  staff invitations work as before.
+- **Does someone get "Forbidden" now?** Their role doesn't include that part of the
+  app. An admin can change the role under Staff. Tools of your own that use the API
+  need a login with the right role.
+- On a server with several clinics, each clinic's next invoice number follows its own
+  last one.
+
 ## [3.3.3] - 2027-01-02
 
 Three important fixes: online payments could go missing, importing a file could save

@@ -75,11 +75,11 @@ Two that are easy to get wrong:
 
 Then pin your version. `latest` means the next `docker compose pull` changes
 what you are running without asking. Image tags are the version number
-without a leading `v` (`3.3.3`, or `3.3` / `3` to follow patch or minor
+without a leading `v` (`3.4.0`, or `3.4` / `3` to follow patch or minor
 releases):
 
 ```bash
-DENTAL_ERP_VERSION="3.3.3"
+DENTAL_ERP_VERSION="3.4.0"
 ```
 
 ## 3. Start it
@@ -111,7 +111,14 @@ That is deliberate — the next step puts TLS in front of it.
 Open the app and use the sign-up flow to create the first clinic and its admin
 user. There is no seeded account in a production deployment, on purpose: a
 default login that ships with the software is a default login that ends up in
-production.
+production. Do this right after the first start: whoever signs up first is the
+admin.
+
+After that, sign-up is closed, and staff join by invitation (Staff → Invites). If
+this server is meant to take in more clinics, set `CLINIC_SIGNUP="open"` in
+`.env`. Anyone who can reach the address can then create a clinic and a login on
+your server, so leave it out otherwise. `CLINIC_SIGNUP="closed"` refuses even the
+first.
 
 ### Email
 
@@ -216,7 +223,7 @@ lifecycle policy there. The database backup still covers everything else.
 
 ```bash
 ./backup.sh                          # first, always
-# edit .env: DENTAL_ERP_VERSION="3.3.3"
+# edit .env: DENTAL_ERP_VERSION="3.4.0"
 docker compose pull
 docker compose up -d
 ```
@@ -264,7 +271,7 @@ container health with no extra configuration.
 ## Running the image without Compose
 
 ```bash
-docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.3.3
+docker run -p 3000:3000 --env-file .env -v dental-uploads:/app/uploads   ghcr.io/abinauv/dental-erp:3.4.0
 ```
 
 **Mount a volume at `/app/uploads`.** On the default `STORAGE_DRIVER=local`,
@@ -285,7 +292,7 @@ Running the image this way does not migrate the database. The image carries the
 Prisma CLI to do it:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.3.3   node node_modules/prisma/build/index.js migrate deploy
+docker run --rm --env-file .env ghcr.io/abinauv/dental-erp:3.4.0   node node_modules/prisma/build/index.js migrate deploy
 ```
 
 ---

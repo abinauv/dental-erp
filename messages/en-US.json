@@ -93,7 +93,11 @@
       "confirmPasswordPlaceholder": "Confirm your password",
       "createAccount": "Create Account",
       "haveAccount": "Already have an account? Sign in",
-      "terms": "By signing up, you agree to our Terms of Service and Privacy Policy."
+      "terms": "By signing up, you agree to our Terms of Service and Privacy Policy.",
+      "closedTitle": "Sign-up is closed",
+      "closedText": "This server already has its clinic. If you work here, ask the clinic's administrator for an invitation.",
+      "closedSignIn": "Go to sign-in",
+      "closedOperator": "Running this server for several clinics? Set CLINIC_SIGNUP=open in its .env file."
     },
     "invite": {
       "vPassword": "Password must be at least 8 characters",

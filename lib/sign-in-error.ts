@@ -18,6 +18,16 @@ const WRONG_ADDRESS_CODES = new Set([
   'CROSS_SITE_NAVIGATION_LOGIN_BLOCKED',
 ])
 
+/**
+ * Where to go after signing in: a path on this site, or the dashboard. An
+ * address on another site, in any spelling a browser accepts ("//host",
+ * "/\\host", "https:host"), is not followed.
+ */
+export function localPath(wanted: string | null | undefined, fallback = '/dashboard'): string {
+  if (!wanted || !/^\/(?![/\\])/.test(wanted) || /[\u0000-\u001f\\]/.test(wanted)) return fallback
+  return wanted
+}
+
 export type SignInFailure =
   /** Wrong email or password. */
   | 'invalidCredentials'

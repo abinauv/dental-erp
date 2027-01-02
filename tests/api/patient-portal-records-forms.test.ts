@@ -22,6 +22,8 @@ import { prisma } from '@/lib/prisma'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+const SIGNATURE = 'data:image/png;base64,iVBORw0KGgo='
+
 function mockPatientAuth() {
   mockRequirePatientAuth.mockResolvedValue({
     error: null,
@@ -230,7 +232,7 @@ describe('POST /api/patient-portal/forms', () => {
     vi.mocked(prisma.formSubmission.create).mockResolvedValue({
       id: 'fs1',
       templateId: 'ft1',
-      signature: 'base64sig',
+      signature: SIGNATURE,
       signedAt: new Date(),
     } as any)
 
@@ -238,13 +240,48 @@ describe('POST /api/patient-portal/forms', () => {
       makeReq('/api/patient-portal/forms', 'POST', {
         templateId: 'ft1',
         data: { q1: 'yes' },
-        signature: 'base64sig',
+        signature: SIGNATURE,
       })
     )
 
     const createCall = vi.mocked(prisma.formSubmission.create).mock.calls[0][0]
-    expect(createCall.data.signature).toBe('base64sig')
+    expect(createCall.data.signature).toBe(SIGNATURE)
     expect(createCall.data.signedAt).toBeInstanceOf(Date)
+  })
+
+  it('refuses a signature that isn’t a drawn image', async () => {
+    mockPatientAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 'ft1' } as any)
+
+    const res = await formsPOST(
+      makeReq('/api/patient-portal/forms', 'POST', { templateId: 'ft1', signature: 'base64sig' })
+    )
+
+    expect(res.status).toBe(400)
+    expect(prisma.formSubmission.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a templateId that isn’t text', async () => {
+    mockPatientAuth()
+    const res = await formsPOST(
+      makeReq('/api/patient-portal/forms', 'POST', { templateId: { not: '' } })
+    )
+    expect(res.status).toBe(400)
+    expect(prisma.formTemplate.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('records the address the server believes, not every one the request names', async () => {
+    mockPatientAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 'ft1' } as any)
+    vi.mocked(prisma.formSubmission.create).mockResolvedValue({ id: 'fs1' } as any)
+    const from = async (forwarded: string) => {
+      const req = makeReq('/api/patient-portal/forms', 'POST', { templateId: 'ft1' })
+      req.headers.set('x-forwarded-for', forwarded)
+      await formsPOST(req)
+      return vi.mocked(prisma.formSubmission.create).mock.lastCall![0].data.ipAddress
+    }
+    expect(await from('192.0.2.7')).toBe('192.0.2.7')
+    expect(await from('198.51.100.1, 192.0.2.7')).toBe('unknown')
   })
 
   it('records IP address', async () => {
@@ -267,8 +304,9 @@ describe('POST /api/patient-portal/forms', () => {
     expect(createCall.data.ipAddress).toBeDefined()
   })
 
-  it('includes appointmentId when provided', async () => {
+  it('includes appointmentId when it is the patient’s own', async () => {
     mockPatientAuth()
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue({ id: 'apt1' } as any)
     vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({
       id: 'ft1',
       hospitalId: 'h1',
@@ -286,5 +324,24 @@ describe('POST /api/patient-portal/forms', () => {
 
     const createCall = vi.mocked(prisma.formSubmission.create).mock.calls[0][0]
     expect(createCall.data.appointmentId).toBe('apt1')
+    expect(vi.mocked(prisma.appointment.findFirst).mock.calls[0][0].where).toEqual({
+      id: 'apt1',
+      hospitalId: 'h1',
+      patientId: 'pat1',
+    })
+  })
+
+  it('leaves out an appointment that isn’t', async () => {
+    mockPatientAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 'ft1' } as any)
+    vi.mocked(prisma.formSubmission.create).mockResolvedValue({ id: 'fs1' } as any)
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null)
+
+    await formsPOST(
+      makeReq('/api/patient-portal/forms', 'POST', { templateId: 'ft1', appointmentId: 'apt9' })
+    )
+
+    const createCall = vi.mocked(prisma.formSubmission.create).mock.calls[0][0]
+    expect(createCall.data.appointmentId).toBeNull()
   })
 })

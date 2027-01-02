@@ -1,15 +1,24 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 const verifySchema = z.object({
   token: z.string().min(1, 'Token is required'),
 })
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const limit = await checkRateLimit(`verify-email:${getClientIp(request)}`, 20, 10 * 60 * 1000)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: await translateError('Too many attempts. Please try again later.') },
+        { status: 429 }
+      )
+    }
+
     const body = await request.json()
     const validated = verifySchema.safeParse(body)
 

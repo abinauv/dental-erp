@@ -52,6 +52,10 @@ export async function POST(req: NextRequest) {
     case 'patient_summary':
       return patientSummary(hospitalId!, body)
     case 'drug_check':
+      // It answers from the medical history, for those who treat the patient.
+      if (user.role !== 'ADMIN' && user.role !== 'DOCTOR') {
+        return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+      }
       return drugCheck(hospitalId!, body)
     case 'cost_estimate':
       return costEstimate(hospitalId!, body)

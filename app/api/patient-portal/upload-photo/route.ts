@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requirePatientAuth } from '@/lib/patient-auth'
-import path from 'path'
 import { randomUUID } from 'crypto'
 import { buildStorageKey, getStorage } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { PHOTO_KINDS, checkUpload, originalNameFor } from '@/lib/file-safety'
 
 /**
  * POST /api/patient-portal/upload-photo
@@ -19,20 +19,15 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData()
     const file = formData.get('file') as File | null
-    const description = formData.get('description') as string | null
-    const category = formData.get('category') as string | null // e.g. "pain", "swelling", "bleeding", "other"
+    const textField = (name: string, max: number) => {
+      const value = formData.get(name)
+      return typeof value === 'string' ? value.trim().slice(0, max) || null : null
+    }
+    const description = textField('description', 120)
+    const category = textField('category', 30) // e.g. "pain", "swelling", "bleeding", "other"
 
     if (!file) {
       return NextResponse.json({ error: await translateError('No file provided') }, { status: 400 })
-    }
-
-    // Validate image type
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { error: await translateError('Only JPEG, PNG, and WebP images are accepted') },
-        { status: 400 }
-      )
     }
 
     // Max 10MB
@@ -43,22 +38,25 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // What the file is, from its content rather than what the browser says.
+    const bytes = Buffer.from(await file.arrayBuffer())
+    const kind = checkUpload(bytes, PHOTO_KINDS)
+    if (!kind) {
+      return NextResponse.json(
+        { error: await translateError('Only JPEG, PNG, and WebP images are accepted') },
+        { status: 400 }
+      )
+    }
+
     // Save file. This route already wrote a tenant-prefixed relative path, so
     // its stored value is unchanged by the storage refactor — what changed is
     // that the rest of the app now understands that shape. Downloading or
     // permanently deleting one of these previously failed, because both of
     // those paths assumed the `/uploads` prefix that only staff uploads had.
-    const ext =
-      path
-        .extname(file.name)
-        .toLowerCase()
-        .replace(/[^.a-z0-9]/g, '') || '.jpg'
-    const fileName = `${randomUUID()}${ext}`
+    const fileName = `${randomUUID()}${kind.ext}`
     const key = buildStorageKey(patient!.hospitalId, 'patients', patient!.id, 'triage', fileName)
 
-    await getStorage().put(key, Buffer.from(await file.arrayBuffer()), {
-      contentType: file.type,
-    })
+    await getStorage().put(key, bytes, { contentType: kind.type })
 
     // Create Document record
     const fullDescription = [category ? `Triage category: ${category}` : null, description]
@@ -74,8 +72,8 @@ export async function POST(req: NextRequest) {
           hospitalId: patient!.hospitalId,
           patientId: patient!.id,
           fileName,
-          originalName: file.name,
-          fileType: file.type,
+          originalName: originalNameFor(file.name, kind),
+          fileType: kind.type,
           fileSize: file.size,
           filePath: key,
           documentType: 'PHOTO',
@@ -108,7 +106,7 @@ export async function POST(req: NextRequest) {
           userId: doc.id,
           title: 'New Patient Photo for Triage',
           message: `${patient!.firstName} ${patient!.lastName} uploaded a photo${category ? ` (${category})` : ''}. ${description || 'Please review.'}`,
-          type: 'GENERAL' as any,
+          type: 'INFO' as const,
           entityType: 'Document',
           entityId: document.id,
         })),
@@ -129,7 +127,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Photo upload error:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to upload photo') },
+      { error: await translateError('Failed to upload photo') },
       { status: 500 }
     )
   }

@@ -42,6 +42,8 @@ export default function EditPatientPage() {
   const tCommon = useTranslations('common')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  // The ID number is sent only to the roles that register patients
+  const [showIdNumber, setShowIdNumber] = useState(true)
 
   const [form, setForm] = useState({
     firstName: '',
@@ -73,6 +75,7 @@ export default function EditPatientPage() {
         const data = await res.json()
         const p = data.patient || data
 
+        setShowIdNumber('aadharNumber' in p)
         setForm({
           firstName: p.firstName || '',
           lastName: p.lastName || '',
@@ -363,15 +366,17 @@ export default function EditPatientPage() {
             <CardDescription>{t('additionalDetailsDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="aadharNumber">{t('aadharNumber')}</Label>
-              <Input
-                id="aadharNumber"
-                value={form.aadharNumber}
-                onChange={(e) => updateField('aadharNumber', e.target.value)}
-                placeholder={t('aadharPlaceholder')}
-              />
-            </div>
+            {showIdNumber && (
+              <div className="space-y-2">
+                <Label htmlFor="aadharNumber">{t('aadharNumber')}</Label>
+                <Input
+                  id="aadharNumber"
+                  value={form.aadharNumber}
+                  onChange={(e) => updateField('aadharNumber', e.target.value)}
+                  placeholder={t('aadharPlaceholder')}
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="occupation">{t('occupation')}</Label>
               <Input

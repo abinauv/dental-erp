@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NotificationType } from '@/lib/generated/prisma/enums'
 import prisma from '@/tests/__mocks__/prisma'
+import { CONTENT, uploadedFile } from '@/tests/helpers/files'
 
 const mockPatientAuth = vi.hoisted(() => ({
   requirePatientAuth: vi.fn(),
@@ -155,12 +157,7 @@ describe('POST /api/patient-portal/upload-photo', () => {
     ;(prisma.user.findMany as any).mockResolvedValue([{ id: 'doctor-1' }])
     ;(prisma.notification.createMany as any).mockResolvedValue({ count: 1 })
 
-    const mockFile = {
-      name: 'photo.jpg',
-      type: 'image/jpeg',
-      size: 102400,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('photo.jpg', 'image/jpeg', CONTENT.jpeg)
 
     const req = makeMockFileRequest(mockFile, { description: 'Toothache', category: 'pain' })
     const res = await photoModule.POST(req)
@@ -169,7 +166,66 @@ describe('POST /api/patient-portal/upload-photo', () => {
     expect(body.success).toBe(true)
     expect(body.document.id).toBe('doc-1')
     expect(prisma.document.create).toHaveBeenCalled()
-    expect(prisma.notification.createMany).toHaveBeenCalled()
+    // A type the database has, or the notice and with it the answer would fail.
+    const [notice] = (prisma.notification.createMany as any).mock.calls[0][0].data
+    expect(notice).toMatchObject({ userId: 'doctor-1', entityId: 'doc-1' })
+    expect(Object.values(NotificationType)).toContain(notice.type)
+  })
+
+  it('goes by what the file holds, not by the type and name the browser sends', async () => {
+    ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
+    ;(prisma.user.findMany as any).mockResolvedValue([])
+
+    const file = uploadedFile('swelling.html', 'text/html', CONTENT.webp)
+    const res = await photoModule.POST(makeMockFileRequest(file))
+
+    expect(res.status).toBe(201)
+    expect((prisma.document.create as any).mock.calls[0][0].data).toMatchObject({
+      hospitalId: 'hospital-1',
+      patientId: 'patient-1',
+      fileName: 'mock-uuid-1234.webp',
+      filePath: 'hospital-1/patients/patient-1/triage/mock-uuid-1234.webp',
+      fileType: 'image/webp',
+      originalName: 'swelling.webp',
+    })
+  })
+
+  it.each([
+    ['a web page', CONTENT.html],
+    ['a PDF', CONTENT.pdf],
+    ['an SVG', CONTENT.svg],
+  ])('refuses %s sent as a JPEG', async (_what, content) => {
+    const file = uploadedFile('photo.jpg', 'image/jpeg', content)
+    const res = await photoModule.POST(makeMockFileRequest(file))
+    expect(res.status).toBe(400)
+    expect(prisma.document.create).not.toHaveBeenCalled()
+  })
+
+  it('shortens a long description', async () => {
+    ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
+    ;(prisma.user.findMany as any).mockResolvedValue([])
+
+    const res = await photoModule.POST(
+      makeMockFileRequest(uploadedFile('photo.jpg', 'image/jpeg', CONTENT.jpeg), {
+        description: 'x'.repeat(5000),
+        category: 'pain',
+      })
+    )
+
+    expect(res.status).toBe(201)
+    // The column holds 191 characters.
+    const { description } = (prisma.document.create as any).mock.calls[0][0].data
+    expect(description).toContain('pain')
+    expect(description.length).toBeLessThanOrEqual(191)
+  })
+
+  it('answers a failure without saying what went wrong inside', async () => {
+    ;(prisma.document.create as any).mockRejectedValue(new Error('Unknown column x in y'))
+    const res = await photoModule.POST(
+      makeMockFileRequest(uploadedFile('photo.jpg', 'image/jpeg', CONTENT.jpeg))
+    )
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to upload photo')
   })
 
   it('returns 400 when no file provided', async () => {
@@ -181,12 +237,7 @@ describe('POST /api/patient-portal/upload-photo', () => {
   })
 
   it('returns 400 for invalid file type', async () => {
-    const mockFile = {
-      name: 'doc.pdf',
-      type: 'application/pdf',
-      size: 1024,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('doc.pdf', 'application/pdf', CONTENT.pdf)
 
     const req = makeMockFileRequest(mockFile)
     const res = await photoModule.POST(req)

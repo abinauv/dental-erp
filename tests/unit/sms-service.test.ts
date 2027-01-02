@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { UserError } from '@/lib/user-error'
 
 // Mock prisma before import
 vi.mock('@/lib/prisma', () => {
@@ -311,6 +312,19 @@ describe('SMSService - processTemplate', () => {
     expect(result).toBe('Hello Rahul, your appointment is on 25-Jan-2026')
   })
 
+  it('inserts values as they are, without HTML escapes, and leaves unknown placeholders', async () => {
+    const { smsService } = smsServiceModule
+    vi.mocked(prisma.communicationTemplate.findUnique).mockResolvedValue({
+      id: 'tpl-1',
+      content: '{{ clinic }}: {{amount}} {{missing}}',
+      isActive: true,
+    } as any)
+
+    expect(
+      await smsService.processTemplate('tpl-1', { clinic: 'Smith & Sons', amount: '$& $1' })
+    ).toBe('Smith & Sons: $& $1 {{missing}}')
+  })
+
   it('throws for inactive template', async () => {
     const { smsService } = smsServiceModule
 
@@ -453,16 +467,19 @@ describe('SMSService - Bulk Results', () => {
     const { smsService } = smsServiceModule
     vi.spyOn(smsService, 'sendSMS')
       .mockResolvedValueOnce('sms-1')
-      .mockRejectedValueOnce(new Error('Invalid phone number format'))
+      .mockRejectedValueOnce(new UserError('Invalid phone number format'))
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.5:443'))
 
     const results = await smsService.sendBulkSMS([
       { hospitalId: 'hospital-1', phone: '9876543210', message: 'First' },
       { hospitalId: 'hospital-1', phone: '1234567890', message: 'Second' },
+      { hospitalId: 'hospital-1', phone: '9876543211', message: 'Third' },
     ])
 
     expect(results).toEqual([
       { success: true, id: 'sms-1' },
       { success: false, error: 'Invalid phone number format' },
+      { success: false, error: 'SMS delivery failed' },
     ])
   })
 })

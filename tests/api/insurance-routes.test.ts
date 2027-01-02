@@ -23,6 +23,7 @@ import {
   DELETE as claimDELETE,
 } from '@/app/api/insurance-claims/[id]/route'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { generateClaimNo } from '@/lib/billing-utils'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 
@@ -243,6 +244,8 @@ describe('POST /api/insurance-claims', () => {
 
     expect(res.status).toBe(201)
     expect(body.claimNumber).toBe('CLM2026-0001')
+    // The next number in this clinic's own series.
+    expect(generateClaimNo).toHaveBeenCalledWith(prisma, 'h1')
     expect(body.status).toBe('DRAFT')
   })
 

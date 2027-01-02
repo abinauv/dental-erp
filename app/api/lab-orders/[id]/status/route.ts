@@ -16,7 +16,7 @@ function parseStatus(value: unknown): LabOrderStatus | null {
 
 // PATCH - Update lab order status
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId, session } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -89,7 +89,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating lab order status:')
     return NextResponse.json(
-      { error: await translateError('Failed to update lab order status'), details: error.message },
+      { error: await translateError('Failed to update lab order status') },
       { status: 500 }
     )
   }

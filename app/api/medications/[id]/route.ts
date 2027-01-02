@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (err: any) {
     logger.error({ err }, 'Error fetching medication:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to fetch medication') },
+      { error: await translateError('Failed to fetch medication') },
       { status: 500 }
     )
   }
@@ -78,7 +78,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (err: any) {
     logger.error({ err }, 'Error updating medication:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to update medication') },
+      { error: await translateError('Failed to update medication') },
       { status: 500 }
     )
   }
@@ -112,7 +112,7 @@ export async function DELETE(
   } catch (err: any) {
     logger.error({ err }, 'Error deleting medication:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to delete medication') },
+      { error: await translateError('Failed to delete medication') },
       { status: 500 }
     )
   }

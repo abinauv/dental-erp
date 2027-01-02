@@ -14,6 +14,8 @@ import {
   getDateRangeFromPreset,
   getPatientName,
   gstConfig,
+  generateInvoiceNo,
+  generateClaimNo,
 } from '@/lib/billing-utils'
 
 describe('Billing Utils - calculateGST', () => {
@@ -443,5 +445,79 @@ describe('Billing Utils - gstConfig', () => {
     expect(gstConfig.sgstRate).toBe(9)
     expect(gstConfig.igstRate).toBe(18)
     expect(gstConfig.defaultTaxable).toBe(true)
+  })
+})
+
+describe('Billing Utils - document numbers', () => {
+  // A table holding these numbers, compared as text, as the database does.
+  function tableOf(field: string, numbersByClinic: Record<string, string[]>) {
+    const rows = ({ where }: any) =>
+      (numbersByClinic[where.hospitalId] ?? [])
+        .filter((no) => no.startsWith(where[field].startsWith))
+        .map((no) => ({ [field]: no }))
+    return {
+      findFirst: vi.fn(async (args: any) => {
+        expect(args.orderBy).toEqual({ [field]: 'desc' })
+        return rows(args).sort((a, b) => (a[field] < b[field] ? 1 : -1))[0] ?? null
+      }),
+      findMany: vi.fn(async (args: any) => rows(args)),
+    }
+  }
+  const invoices = (numbers: string[]) => ({ invoice: tableOf('invoiceNo', { h1: numbers }) })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2027-01-15T12:00:00') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['invoice', 'invoiceNo', 'INV', generateInvoiceNo],
+    ['insuranceClaim', 'claimNumber', 'CLM', generateClaimNo],
+  ] as const)(
+    'counts each clinic’s %s numbers on their own',
+    async (table, field, prefix, next) => {
+      const db = {
+        [table]: tableOf(field, {
+          h1: [`${prefix}-202701-0001`, `${prefix}-202701-0002`],
+          h2: [`${prefix}-202701-0041`],
+        }),
+      }
+      expect(await next(db, 'h1')).toBe(`${prefix}-202701-0003`)
+      expect(await next(db, 'h2')).toBe(`${prefix}-202701-0042`)
+      expect(await next(db, 'h3')).toBe(`${prefix}-202701-0001`)
+    }
+  )
+
+  it('starts again each month', async () => {
+    expect(await generateInvoiceNo(invoices(['INV-202612-0350']), 'h1')).toBe('INV-202701-0001')
+  })
+
+  it('goes on past 9999, where the last number as text is no longer the highest', async () => {
+    const next = (numbers: string[]) => generateInvoiceNo(invoices(numbers), 'h1')
+    expect(await next(['INV-202701-9998'])).toBe('INV-202701-9999')
+    expect(await next(['INV-202701-9998', 'INV-202701-9999'])).toBe('INV-202701-10000')
+    expect(await next(['INV-202701-9999', 'INV-202701-10000', 'INV-202701-10001'])).toBe(
+      'INV-202701-10002'
+    )
+  })
+
+  it('goes on from the highest number when an imported one ends in something else', async () => {
+    const numbers = ['INV-202701-0007', 'INV-202701-0012', 'INV-202701-A5', 'INV-202701-0013-B']
+    expect(await generateInvoiceNo(invoices(numbers), 'h1')).toBe('INV-202701-0013')
+    expect(await generateInvoiceNo(invoices(['INV-202701-A5']), 'h1')).toBe('INV-202701-0001')
+  })
+
+  it('goes on from the highest number when an imported one has fewer digits', async () => {
+    // As text, "12" comes after "0500".
+    const numbers = ['INV-202701-12', 'INV-202701-0013', 'INV-202701-0500']
+    expect(await generateInvoiceNo(invoices(numbers), 'h1')).toBe('INV-202701-0501')
+  })
+
+  it('reads the whole month only when it has to', async () => {
+    const db = invoices(['INV-202701-0001', 'INV-202701-0002'])
+    await generateInvoiceNo(db, 'h1')
+    expect(db.invoice.findMany).not.toHaveBeenCalled()
   })
 })

@@ -40,7 +40,7 @@ const OUTBOUND_TYPES: StockTransactionType[] = [
 
 // GET - Generate inventory reports
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -76,7 +76,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         error: await translateError('Failed to generate inventory report'),
-        details: error.message,
       },
       { status: 500 }
     )

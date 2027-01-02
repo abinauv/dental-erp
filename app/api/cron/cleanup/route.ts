@@ -13,14 +13,14 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { isCronRequest } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { translateError } from '@/lib/i18n/api-messages'
 
 const RETENTION_DAYS = 90
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get('Authorization')
-  if (!authHeader || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronRequest(req)) {
     return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
   }
 

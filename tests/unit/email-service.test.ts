@@ -402,4 +402,29 @@ describe('EmailService - sendWithTemplate', () => {
       })
     )
   })
+
+  it('escapes the values in the body, which is HTML, and not in the subject', async () => {
+    const { emailService } = emailServiceModule
+    vi.mocked(prisma.communicationTemplate.findFirst).mockResolvedValue({
+      id: 'tpl-1',
+      isActive: true,
+      channel: 'EMAIL',
+      subject: 'For {{patientName}}',
+      content: '<p>Dear {{ patientName }}, {{note}} {{missing}}</p>',
+    } as any)
+    vi.mocked(prisma.emailLog.create).mockResolvedValue({ id: 'email-1' } as any)
+    vi.mocked(prisma.setting.findMany).mockResolvedValue([])
+
+    await emailService
+      .sendWithTemplate('hosp-1', 'test@example.com', 'tpl-1', {
+        patientName: 'A <b>B</b> & Co',
+        note: "$& $'",
+      })
+      .catch(() => {}) // No mail server here; the log row is what counts.
+
+    expect(vi.mocked(prisma.emailLog.create).mock.calls[0][0].data).toMatchObject({
+      subject: 'For A <b>B</b> & Co',
+      body: '<p>Dear A &lt;b&gt;B&lt;/b&gt; &amp; Co, $&amp; $&#039; {{missing}}</p>',
+    })
+  })
 })

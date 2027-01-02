@@ -38,7 +38,7 @@ describe('Video Service', () => {
       })
 
       const { createRoom } = await import('@/lib/services/video.service')
-      const result = await createRoom('consult-1')
+      const result = await createRoom()
       expect(result.provider).toBe('daily')
       expect(result.roomUrl).toContain('daily.co')
       expect(result.roomName).toContain('consult-1')
@@ -51,11 +51,13 @@ describe('Video Service', () => {
     it('creates a Jitsi room URL without API call', async () => {
       vi.stubEnv('DAILY_API_KEY', '')
       const { createRoom } = await import('@/lib/services/video.service')
-      const result = await createRoom('consult-2')
+      const result = await createRoom()
       expect(result.provider).toBe('jitsi')
       expect(result.roomUrl).toContain('meet.jit.si')
-      expect(result.roomName).toContain('consult-2')
       expect(mockFetch).not.toHaveBeenCalled()
+      // The name is all that keeps others out of the room: random, and new each time.
+      expect(result.roomName).toMatch(/^DentalConsult-[0-9a-f]{32}$/)
+      expect((await createRoom()).roomName).not.toBe(result.roomName)
     })
   })
 

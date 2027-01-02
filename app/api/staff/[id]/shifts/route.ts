@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { isTime } from '@/lib/working-hours'
 
 // GET - Get staff member's shifts
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -75,7 +76,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     // Validate shifts
     for (const shift of shifts) {
-      if (shift.dayOfWeek < 0 || shift.dayOfWeek > 6) {
+      if (!Number.isInteger(shift?.dayOfWeek) || shift.dayOfWeek < 0 || shift.dayOfWeek > 6) {
         return NextResponse.json(
           { error: await translateError('dayOfWeek must be between 0 (Sunday) and 6 (Saturday)') },
           { status: 400 }
@@ -84,6 +85,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (!shift.startTime || !shift.endTime) {
         return NextResponse.json(
           { error: await translateError('Each shift must have startTime and endTime') },
+          { status: 400 }
+        )
+      }
+      if (!isTime(shift.startTime) || !isTime(shift.endTime)) {
+        return NextResponse.json(
+          { error: await translateError('Shift times must be times of day, such as 09:00') },
           { status: 400 }
         )
       }

@@ -72,6 +72,17 @@ describe('PDF Generator Service', () => {
     expect(html).not.toContain('<img src=')
   })
 
+  it.each([
+    'Signed by me',
+    'https://example.com/signature.png',
+    'data:image/png;base64,iVBORw0KGgo=" alt="x',
+    'data:image/svg+xml;base64,PHN2Zy8+',
+  ])('omits a saved signature that isn’t a drawn image: %s', (signature) => {
+    const html = generateFormPdfHtml({ ...baseData, signature, signedAt: '2026-03-01T10:05:00Z' })
+    expect(html).not.toContain('<img src=')
+    expect(html).not.toContain(signature)
+  })
+
   it('escapes HTML special characters to prevent XSS', () => {
     const data = {
       ...baseData,
