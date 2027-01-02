@@ -5,10 +5,12 @@ import { generateInvoiceNo, calculateInvoiceTotals, gstConfig } from '@/lib/bill
 import { DiscountType, InvoiceStatus, Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { billsOwnTreatments } from '@/lib/invoice-treatments'
+import { listLimit } from '@/lib/list-limit'
 
 // GET - List invoices with filters
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -18,7 +20,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '10')
+    const limit = listLimit(searchParams, 10)
     const search = searchParams.get('search') || ''
     const status = searchParams.get('status') || ''
     const patientId = searchParams.get('patientId') || ''
@@ -240,6 +242,13 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
+    }
+
+    if (!(await billsOwnTreatments(hospitalId, patientId, items))) {
+      return NextResponse.json(
+        { error: await translateError('Treatment not found') },
+        { status: 404 }
+      )
     }
 
     // Calculate totals

@@ -8,7 +8,6 @@ vi.mock('@/lib/prisma', () => import('../__mocks__/prisma'))
 
 vi.mock('@/lib/api-helpers', () => ({
   requireAuthAndRole: vi.fn(),
-  getAuthenticatedHospital: vi.fn(),
 }))
 
 vi.mock('@/lib/payment-gateways', () => ({
@@ -20,7 +19,7 @@ vi.mock('@/lib/payment-gateways', () => ({
 import { POST as verifyPOST } from '@/app/api/payments/verify/route'
 import { POST as linkPOST } from '@/app/api/payments/link/route'
 import { GET as auditLogsGET } from '@/app/api/settings/audit-logs/route'
-import { getAuthenticatedHospital, requireAuthAndRole } from '@/lib/api-helpers'
+import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getGateway } from '@/lib/payment-gateways'
 import { prisma } from '@/lib/prisma'
 
@@ -32,11 +31,11 @@ function mockHospitalAuth(overrides: Record<string, unknown> = {}) {
     user: { id: 'u1', name: 'Admin', role: 'ADMIN' },
     hospitalId: 'h1',
   }
-  vi.mocked(getAuthenticatedHospital).mockResolvedValue({ ...defaults, ...overrides } as any)
+  vi.mocked(requireAuthAndRole).mockResolvedValue({ ...defaults, ...overrides } as any)
 }
 
 function mockHospitalAuthError() {
-  vi.mocked(getAuthenticatedHospital).mockResolvedValue({
+  vi.mocked(requireAuthAndRole).mockResolvedValue({
     error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
   } as any)
 }

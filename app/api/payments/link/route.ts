@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthenticatedHospital } from '@/lib/api-helpers'
+import { requireAuthAndRole } from '@/lib/api-helpers'
 import { randomBytes } from 'crypto'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -11,7 +11,11 @@ import { translateError } from '@/lib/i18n/api-messages'
  */
 export async function POST(req: NextRequest) {
   try {
-    const { error, user, hospitalId } = await getAuthenticatedHospital()
+    const { error, user, hospitalId } = await requireAuthAndRole([
+      'ADMIN',
+      'ACCOUNTANT',
+      'RECEPTIONIST',
+    ])
     if (error || !user || !hospitalId) {
       return (
         error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
