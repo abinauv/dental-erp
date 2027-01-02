@@ -11,6 +11,52 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Added
+
+- **Allergies, always in view.** Every page where you treat, plan, prescribe or book now
+  shows the patient's allergies in one line that stays in view while you scroll, above
+  all when recording a treatment, where they were missing until now. It
+  - names the substance in red, or says that there is an allergy nobody wrote a
+    substance for;
+  - says "No known allergies" only if somebody asked, with the date;
+  - says "Allergies not recorded. Ask the patient." for everybody else;
+  - says so while it is still checking, and when the allergies can't be loaded.
+- **A place to record allergies.** There was none: the app showed allergies but had no
+  field for them. Admins, doctors and receptionists can now enter them when registering
+  a patient, and later from the line itself, without leaving the page they are on. The
+  app asks for the substance, or for a tick that the patient doesn't know it.
+- **Tabs to pages that nothing led to**: Queue and Waitlist under Appointments, and for
+  admins Analytics, Automations and Feedback under Communications, Invites under Staff
+  and the Audit Log under Reports. Attendance and Leaves moved into the tabs, too.
+  Settings now also lists AI Features and the Pricing Advisor.
+
+### Changed
+
+- **Appointments opens on today** instead of on the oldest visit. Arrows lead to the day
+  before and after, "All dates" shows everything, and a search covers all dates unless
+  you pick one. A change of filter starts on the first page again.
+- Doctors see the waitlist, which they could already change.
+
+### Fixed
+
+- **Prescriptions never showed the patient's allergies**, neither while writing one nor
+  on a saved one.
+- The AI drug check and risk score treated "nobody asked" like "nothing found" as soon as
+  any medical history existed. They now say which part hasn't been recorded.
+- **Consent forms in the patient portal were cut off at the right edge on phones.** The
+  signature field was wider than the screen, and pushed the text out of view.
+- The app's icon and the file that describes it to phones were missing or led to the
+  login page, so the app could not be added to a home screen with its icon.
+
+### Upgrading
+
+- **Record your patients' allergies.** Until somebody does, the line says "not recorded"
+  for almost everybody. That is no fault: it means that the app doesn't know. Answers
+  that patients gave on an intake form are still found under Forms on the patient's page;
+  they aren't taken over by themselves.
+- The update adds one column to the database, for the date on which somebody asked.
+  `docker compose up -d` does that by itself, and changes nothing that is there.
+
 ## [3.3.3] - 2027-01-02
 
 Three important fixes: online payments could go missing, importing a file could save
