@@ -45,6 +45,8 @@ imported one, please update and check your dates. No database migration.
   dates are right.
 - **Check for birth dates in the future too**: patients born before 1950 whose file
   had two-digit years, as Excel often writes them in CSV files.
+- The guide [Checking dates from imported files](docs/IMPORTED_DATES.md) shows how to
+  find these records and correct them, and what can't be found.
 
 ## [3.3.2] - 2027-01-02
 
