@@ -13,10 +13,10 @@ before it are not itemized here; see the git history and the
 
 ## [3.3.3] - 2027-01-02
 
-Two fixes that matter for your patients' safety. Importing a file could save wrong
-birth dates without a warning, and the AI drug check didn't know the patient's
-allergies. If you have ever imported a file, please update and check your dates. No
-database migration.
+Three important fixes: online payments could go missing, importing a file could save
+wrong birth dates without a warning, and the AI drug check didn't know the patient's
+allergies. Please update soon, and read the notes under Upgrading first if you take
+online payments or have ever imported a file. No database migration.
 
 ### Fixed
 
@@ -58,7 +58,9 @@ database migration.
   payments in your Razorpay dashboard with those in Billing → Payments.** Payments
   that went missing aren't added by the update, and the log, which names their
   orders, can be lost when the container is replaced:
-  `docker compose logs --no-color app > app-before-update.log`
+  `docker compose logs --no-color app > app-before-update.log`.
+  The guide [Finding online payments that went missing](docs/MISSING_PAYMENTS.md) has
+  every step.
 - **If you have imported patients, staff, appointments, invoices or payments from a
   file, check their dates.** Records from a CSV file with dates like 03-04-2020 may
   have day and month swapped. So may those from any file with dates like 03.04.2020,
