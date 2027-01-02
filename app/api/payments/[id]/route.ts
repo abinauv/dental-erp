@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { changePaid, withInvoice } from '@/lib/invoice-payments'
 
 // GET - Get single payment details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -83,9 +84,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     // Check if payment exists
     const existingPayment = await prisma.payment.findUnique({
       where: { id, hospitalId },
-      include: {
-        invoice: true,
-      },
     })
 
     if (!existingPayment) {
@@ -105,46 +103,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Handle status changes (mainly for pending payments)
-    if (status && status !== existingPayment.status) {
-      // Only allow certain status changes
-      if (existingPayment.status === 'PENDING') {
-        if (status === 'COMPLETED' || status === 'CANCELLED' || status === 'FAILED') {
-          updateData.status = status
-
-          // If completing a pending payment, update invoice
-          if (status === 'COMPLETED') {
-            const newPaidAmount =
-              Number(existingPayment.invoice.paidAmount) + Number(existingPayment.amount)
-            const newBalanceAmount = Number(existingPayment.invoice.totalAmount) - newPaidAmount
-
-            let newInvoiceStatus = existingPayment.invoice.status
-            if (newBalanceAmount <= 0) {
-              newInvoiceStatus = 'PAID'
-            } else if (newPaidAmount > 0) {
-              newInvoiceStatus = 'PARTIALLY_PAID'
-            }
-
-            await prisma.invoice.update({
-              where: { id: existingPayment.invoiceId },
-              data: {
-                paidAmount: newPaidAmount,
-                balanceAmount: newBalanceAmount,
-                status: newInvoiceStatus,
-              },
-            })
-          }
-        } else {
-          return NextResponse.json(
-            {
-              error: await translateError('Cannot change payment status from {from} to {to}', {
-                from: existingPayment.status,
-                to: status,
-              }),
-            },
-            { status: 400 }
-          )
-        }
-      } else if (existingPayment.status === 'COMPLETED' && status !== 'COMPLETED') {
+    const changeStatus = status && status !== existingPayment.status
+    if (changeStatus) {
+      if (existingPayment.status === 'COMPLETED') {
         return NextResponse.json(
           {
             error: await translateError(
@@ -154,6 +115,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           { status: 400 }
         )
       }
+      if (
+        existingPayment.status !== 'PENDING' ||
+        !['COMPLETED', 'CANCELLED', 'FAILED'].includes(status)
+      ) {
+        return NextResponse.json(
+          {
+            error: await translateError('Cannot change payment status from {from} to {to}', {
+              from: existingPayment.status,
+              to: status,
+            }),
+          },
+          { status: 400 }
+        )
+      }
+      updateData.status = status
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -163,22 +139,41 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       )
     }
 
-    const payment = await prisma.payment.update({
-      where: { id, hospitalId },
-      data: updateData,
-      include: {
-        invoice: {
-          select: {
-            id: true,
-            invoiceNo: true,
-            totalAmount: true,
-            paidAmount: true,
-            balanceAmount: true,
-            status: true,
+    // The payment and its invoice change together, and a payment completes once:
+    // by hand here, or by the gateway.
+    const payment = await withInvoice(
+      hospitalId,
+      existingPayment.invoiceId,
+      async (tx, invoice) => {
+        if (changeStatus) {
+          const current = await tx.payment.findUniqueOrThrow({ where: { id } })
+          if (current.status !== 'PENDING') return null
+          if (status === 'COMPLETED') await changePaid(tx, invoice, current.amount)
+        }
+        return tx.payment.update({
+          where: { id, hospitalId },
+          data: updateData,
+          include: {
+            invoice: {
+              select: {
+                id: true,
+                invoiceNo: true,
+                totalAmount: true,
+                paidAmount: true,
+                balanceAmount: true,
+                status: true,
+              },
+            },
           },
-        },
-      },
-    })
+        })
+      }
+    )
+    if (!payment) {
+      return NextResponse.json(
+        { error: await translateError('This payment was just changed. Please reload the page.') },
+        { status: 409 }
+      )
+    }
 
     return NextResponse.json(payment)
   } catch (error) {
@@ -225,8 +220,9 @@ export async function DELETE(
       )
     }
 
-    // Only allow deleting pending or failed payments
-    if (existingPayment.status === 'COMPLETED') {
+    // Only allow deleting pending or failed payments: a refund is part of the
+    // books too
+    if (existingPayment.status === 'COMPLETED' || existingPayment.status === 'REFUNDED') {
       return NextResponse.json(
         { error: await translateError('Cannot delete a completed payment. Use refund instead.') },
         { status: 400 }

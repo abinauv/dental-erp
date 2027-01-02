@@ -1,8 +1,10 @@
 import type { InvoiceStatus, Prisma } from '@/lib/generated/prisma/client'
 
 /** An invoice that has been issued and is still open: what can be paid. */
+export const PAYABLE: InvoiceStatus[] = ['PENDING', 'PARTIALLY_PAID', 'OVERDUE']
+
 export function isPayable(status: InvoiceStatus | string): boolean {
-  return ['PENDING', 'PARTIALLY_PAID', 'OVERDUE'].includes(status)
+  return (PAYABLE as string[]).includes(status)
 }
 
 /**

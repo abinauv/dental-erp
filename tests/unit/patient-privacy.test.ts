@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { opensBilling, redactPatient, seesCharges } from '@/lib/patient-privacy'
+import { opensBilling, redactPatient, seesCharges, seesIdNumber } from '@/lib/patient-privacy'
 
 const ROLES = ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH']
 
@@ -18,6 +18,7 @@ describe('patient privacy', () => {
       'ADMIN',
       'RECEPTIONIST',
     ])
+    expect(ROLES.filter(seesIdNumber)).toEqual(['ADMIN', 'RECEPTIONIST'])
     expect(redactPatient(patient, 'DOCTOR')).toEqual({ id: 'p1', firstName: 'Asha' })
     expect(patient.aadharNumber).toBe('1234')
   })

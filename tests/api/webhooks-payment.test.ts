@@ -18,6 +18,7 @@ vi.mock('@/lib/payment-gateways', () => ({
 import { createHmac } from 'crypto'
 import { POST as webhookPOST } from '@/app/api/webhooks/payment/[provider]/route'
 import { prisma } from '@/lib/prisma'
+import { asRow } from '@/tests/helpers/money'
 import { RazorpayGateway } from '@/lib/payment-gateways/razorpay'
 import { PhonePeGateway } from '@/lib/payment-gateways/phonepe'
 
@@ -36,6 +37,36 @@ function makeReq(provider: string, body: any, headers: Record<string, string> = 
 
 function makeParams(provider: string) {
   return { params: Promise.resolve({ provider }) }
+}
+
+/** An order the clinic saved, its invoice, and a gateway that accepts the signature. */
+function savedOrder(provider: string, payment: Record<string, unknown>, verified = true) {
+  const row = asRow({
+    id: 'pay1',
+    paymentNo: 'PAY00001',
+    hospitalId: 'h1',
+    invoiceId: 'inv1',
+    amount: 5000,
+    ...payment,
+  })
+  vi.mocked(prisma.payment.findFirst).mockResolvedValue(row)
+  vi.mocked(prisma.payment.findUniqueOrThrow).mockResolvedValue(row)
+  vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+    asRow({
+      id: 'inv1',
+      hospitalId: 'h1',
+      status: 'PENDING',
+      paidAmount: 0,
+      totalAmount: 5000,
+      balanceAmount: 5000,
+    })
+  )
+  const verifyWebhook = vi.fn().mockReturnValue(verified)
+  mockGetGateway.mockResolvedValue({
+    gateway: { verifyWebhook },
+    credentials: { provider: provider.toUpperCase(), webhookSecret: 'whsec_123' },
+  })
+  return verifyWebhook
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -63,17 +94,13 @@ describe('POST /api/webhooks/payment/[provider]', () => {
   })
 
   it('handles razorpay webhook — extracts order_id', async () => {
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay1',
-      hospitalId: 'h1',
-      status: 'COMPLETED',
-      gatewayOrderId: 'order_123',
-    } as any)
+    savedOrder('razorpay', { status: 'COMPLETED', gatewayOrderId: 'order_123' })
 
     const res = await webhookPOST(
       makeReq(
         'razorpay',
         {
+          event: 'payment.captured',
           payload: {
             payment: {
               entity: { order_id: 'order_123', status: 'captured' },
@@ -87,37 +114,29 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     const body = await res.json()
 
     expect(body.status).toBe('already_processed')
+    expect(prisma.payment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { gatewayOrderId: 'order_123' } })
+    )
+  })
+
+  it.each(['COMPLETED', 'REFUNDED'])('changes nothing about a %s payment', async (status) => {
+    savedOrder('razorpay', { status, gatewayOrderId: 'order_again' })
+    const payload = {
+      event: 'payment.captured',
+      payload: { payment: { entity: { order_id: 'order_again', status: 'captured' } } },
+    }
+    await webhookPOST(
+      makeReq('razorpay', payload, { 'x-razorpay-signature': 'sig' }),
+      makeParams('razorpay') as any
+    )
+    expect(prisma.payment.update).not.toHaveBeenCalled()
+    expect(prisma.invoice.update).not.toHaveBeenCalled()
   })
 
   it('settles the pending payment AND the invoice on a verified webhook', async () => {
     // The reserved pending payment — carries the hospital, invoice and amount.
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay1',
-      hospitalId: 'h1',
-      status: 'PENDING',
-      invoiceId: 'inv1',
-      amount: 5000,
-      gatewayOrderId: 'order_456',
-    } as any)
-
-    const mockGateway = {
-      verifyWebhook: vi.fn().mockReturnValue(true),
-    }
-    mockGetGateway.mockResolvedValue({
-      gateway: mockGateway,
-      credentials: { provider: 'RAZORPAY', webhookSecret: 'whsec_123' },
-    })
-    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
-      id: 'inv1',
-      paidAmount: 0,
-      totalAmount: 5000,
-      balanceAmount: 5000,
-    } as any)
-    vi.mocked(prisma.payment.update).mockResolvedValue({
-      id: 'pay1',
-      paymentNo: 'PAY00001',
-      amount: 5000,
-    } as any)
+    const verifyWebhook = savedOrder('razorpay', { status: 'PENDING', gatewayOrderId: 'order_456' })
+    vi.mocked(prisma.payment.update).mockResolvedValue({} as any)
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
 
     const res = await webhookPOST(
@@ -138,7 +157,7 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     const body = await res.json()
 
     expect(body.status).toBe('ok')
-    expect(mockGateway.verifyWebhook).toHaveBeenCalled()
+    expect(verifyWebhook).toHaveBeenCalled()
     // Payment marked COMPLETED...
     expect(prisma.payment.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -156,31 +175,44 @@ describe('POST /api/webhooks/payment/[provider]', () => {
   })
 
   it('rejects a webhook whose signature does not verify', async () => {
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay9',
-      hospitalId: 'h1',
-      status: 'PENDING',
-      invoiceId: 'inv9',
-      amount: 1000,
-      gatewayOrderId: 'order_bad',
-    } as any)
-    mockGetGateway.mockResolvedValue({
-      gateway: { verifyWebhook: vi.fn().mockReturnValue(false) },
-      credentials: { provider: 'RAZORPAY', webhookSecret: 'whsec_123' },
-    })
+    const verifyWebhook = savedOrder(
+      'razorpay',
+      { status: 'PENDING', gatewayOrderId: 'order_bad' },
+      false
+    )
 
     const res = await webhookPOST(
       makeReq(
         'razorpay',
-        { payload: { payment: { entity: { order_id: 'order_bad' } } } },
+        {
+          event: 'payment.captured',
+          payload: { payment: { entity: { order_id: 'order_bad' } } },
+        },
         { 'x-razorpay-signature': 'forged' }
       ),
       makeParams('razorpay') as any
     )
-    const body = await res.json()
 
-    expect(body.status).toBe('invalid_signature')
+    expect(verifyWebhook).toHaveReturnedWith(false)
+    expect(await res.json()).toEqual({ status: 'ok' })
+    expect(prisma.payment.update).not.toHaveBeenCalled()
     expect(prisma.invoice.update).not.toHaveBeenCalled()
+  })
+
+  it('answers an unsigned webhook the same way, whatever it knows about the order', async () => {
+    const send = async () => {
+      const body = { payload: { payment: { entity: { order_id: 'order_x' } } } }
+      const res = await webhookPOST(makeReq('razorpay', body), makeParams('razorpay') as any)
+      return [res.status, await res.json()]
+    }
+    const answers = []
+    for (const status of ['PENDING', 'COMPLETED', 'REFUNDED']) {
+      savedOrder('razorpay', { status }, false)
+      answers.push(await send())
+    }
+    vi.mocked(prisma.payment.findFirst).mockResolvedValue(null)
+    answers.push(await send())
+    expect(answers).toEqual(Array(4).fill([200, { status: 'ok' }]))
   })
 
   it.each([
@@ -231,15 +263,12 @@ describe('POST /api/webhooks/payment/[provider]', () => {
 
   it('handles phonepe webhook — decodes base64 response', async () => {
     const phonepeData = JSON.stringify({
+      success: true,
+      code: 'PAYMENT_SUCCESS',
       data: { merchantTransactionId: 'order_789' },
     })
     const base64 = Buffer.from(phonepeData).toString('base64')
-
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay2',
-      hospitalId: 'h1',
-      status: 'COMPLETED',
-    } as any)
+    savedOrder('phonepe', { status: 'COMPLETED' })
 
     const res = await webhookPOST(
       makeReq('phonepe', { response: base64 }, { 'x-verify': 'verify123' }),
@@ -248,14 +277,13 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     const body = await res.json()
 
     expect(body.status).toBe('already_processed')
+    expect(prisma.payment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { gatewayOrderId: 'order_789' } })
+    )
   })
 
   it('handles paytm webhook — extracts ORDERID', async () => {
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay3',
-      hospitalId: 'h1',
-      status: 'COMPLETED',
-    } as any)
+    savedOrder('paytm', { status: 'COMPLETED' })
 
     const res = await webhookPOST(
       makeReq('paytm', {
@@ -266,6 +294,9 @@ describe('POST /api/webhooks/payment/[provider]', () => {
     const body = await res.json()
 
     expect(body.status).toBe('already_processed')
+    expect(prisma.payment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { gatewayOrderId: 'order_paytm_001' } })
+    )
   })
 
   it('acknowledges webhook when order_id cannot be extracted', async () => {
@@ -319,22 +350,8 @@ describe('forged payment webhooks', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      id: 'pay1',
-      paymentNo: 'PAY00001',
-      hospitalId: 'h1',
-      status: 'PENDING',
-      invoiceId: 'inv1',
-      amount: 1180,
-      gatewayOrderId: order,
-    } as any)
-    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
-      id: 'inv1',
-      paidAmount: 0,
-      totalAmount: 1180,
-      balanceAmount: 1180,
-    } as any)
-    vi.mocked(prisma.payment.update).mockResolvedValue({ id: 'pay1', paymentNo: 'P1' } as any)
+    savedOrder('razorpay', { status: 'PENDING', gatewayOrderId: order })
+    vi.mocked(prisma.payment.update).mockResolvedValue({} as any)
   })
 
   async function send(provider: string, body: string, headers: Record<string, string>) {
@@ -344,9 +361,7 @@ describe('forged payment webhooks', () => {
 
   it.each([undefined, ''])('rejects one signed with an empty key (secret %j)', async (secret) => {
     razorpay(secret)
-    expect(await send('razorpay', captured, { 'x-razorpay-signature': sign(captured, '') })).toBe(
-      'invalid_signature'
-    )
+    await send('razorpay', captured, { 'x-razorpay-signature': sign(captured, '') })
     expect(prisma.payment.update).not.toHaveBeenCalled()
     expect(prisma.invoice.update).not.toHaveBeenCalled()
   })
@@ -354,9 +369,7 @@ describe('forged payment webhooks', () => {
   it('accepts a genuine one once the secret is saved, and no other key', async () => {
     razorpay('the-clinics-webhook-secret')
     for (const key of ['', 'key-secret']) {
-      expect(
-        await send('razorpay', captured, { 'x-razorpay-signature': sign(captured, key) })
-      ).toBe('invalid_signature')
+      await send('razorpay', captured, { 'x-razorpay-signature': sign(captured, key) })
     }
     expect(prisma.invoice.update).not.toHaveBeenCalled()
 
@@ -384,7 +397,7 @@ describe('forged payment webhooks', () => {
     const body = JSON.stringify({ ...JSON.parse(captured), response })
     expect(gateway.verifyWebhook(body, checksum, '')).toBe(true)
 
-    expect(await send('razorpay', body, { 'x-verify': checksum })).toBe('invalid_signature')
+    await send('razorpay', body, { 'x-verify': checksum })
     expect(prisma.invoice.update).not.toHaveBeenCalled()
   })
 })

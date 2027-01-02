@@ -180,7 +180,8 @@ export async function POST(request: NextRequest) {
 
     // Validate procedures exist and belong to this hospital
     if (items.length > 0) {
-      const procedureIds = items.map((item: any) => item.procedureId)
+      // Each once: a plan can have the same procedure for several teeth
+      const procedureIds = [...new Set<string>(items.map((item: any) => item.procedureId))]
       const procedures = await prisma.procedure.findMany({
         where: {
           id: { in: procedureIds },

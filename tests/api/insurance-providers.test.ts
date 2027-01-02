@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
+const state = vi.hoisted(() => ({ role: 'ADMIN' }))
 vi.mock('@/lib/api-helpers', () => ({
-  requireAuthAndRole: vi.fn(async () => ({ error: null, hospitalId: 'clinic-1', user: {} })),
+  requireAuthAndRole: vi.fn(async () => ({
+    error: null,
+    hospitalId: 'clinic-1',
+    user: { role: state.role },
+  })),
 }))
 
 const table = vi.hoisted(() => ({
@@ -42,6 +47,15 @@ describe('the saved insurer portal password', () => {
     expect(JSON.stringify(replies)).not.toContain('"portalPassword"')
     expect(replies[0].map((p: any) => p.hasPortalPassword)).toEqual([true, false])
     expect(replies[1]).toMatchObject({ portalUsername: 'clinic', hasPortalPassword: true })
+  })
+
+  it('reception gets the insurers to choose from, without the sign-in', async () => {
+    state.role = 'RECEPTIONIST'
+    expect(await (await list(request())).json()).toEqual([
+      { id: 'i1', name: 'Insurer' },
+      { id: 'i2', name: 'Insurer' },
+    ])
+    state.role = 'ADMIN'
   })
 
   const saved = () => table.updateMany.mock.calls[0][0].data

@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { moneyFrom } from '@/lib/money'
 import { listLimit } from '@/lib/list-limit'
 
 // GET /api/payment-plans — List payment plans
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
           plan: { hospitalId },
           status: { in: ['PENDING', 'OVERDUE'] },
         },
-        _sum: { amount: true },
+        _sum: { amount: true, paidAmount: true },
       }),
     ])
 
@@ -81,7 +82,8 @@ export async function GET(req: NextRequest) {
         active: activeCount,
         completed: completedCount,
         defaulted: defaultedCount,
-        totalOutstanding: Number(totalOutstanding._sum.amount || 0),
+        totalOutstanding:
+          Number(totalOutstanding._sum.amount || 0) - Number(totalOutstanding._sum.paidAmount || 0),
       },
     })
   } catch (err) {
@@ -128,9 +130,22 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    if (installments < 2 || installments > 60) {
+    if (!Number.isInteger(installments) || installments < 2 || installments > 60) {
       return NextResponse.json(
         { error: await translateError('Installments must be between 2 and 60') },
+        { status: 400 }
+      )
+    }
+
+    const down = moneyFrom(downPayment, { zero: true })
+    const interest = moneyFrom(interestRate, { zero: true })
+    if (!down || !interest || interest.gt(100)) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'The down payment must be 0 or more, and the interest rate between 0 and 100'
+          ),
+        },
         { status: 400 }
       )
     }
@@ -167,11 +182,11 @@ export async function POST(req: NextRequest) {
     }
 
     const balanceAmount = Number(invoice.balanceAmount)
-    const dpAmount = Math.min(Number(downPayment), balanceAmount)
+    const dpAmount = Math.min(down.toNumber(), balanceAmount)
 
     // Calculate total with interest
     const principal = balanceAmount - dpAmount
-    const rate = Number(interestRate) / 100
+    const rate = interest.toNumber() / 100
     const totalWithInterest = principal * (1 + rate)
     const installmentAmount = Math.ceil((totalWithInterest / installments) * 100) / 100
 
@@ -212,6 +227,18 @@ export async function POST(req: NextRequest) {
       })
     }
 
+    // A small amount split into many can leave nothing for the last ones
+    if (schedules.some((s) => !(s.amount > 0))) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'The amount is too small for this down payment and number of installments'
+          ),
+        },
+        { status: 400 }
+      )
+    }
+
     // Create the plan with schedules in a transaction
     const plan = await prisma.$transaction(async (tx) => {
       const newPlan = await tx.paymentPlan.create({
@@ -223,7 +250,7 @@ export async function POST(req: NextRequest) {
           downPayment: dpAmount,
           installments,
           frequency: frequency as any,
-          interestRate,
+          interestRate: interest,
           startDate: planStartDate,
           nextDueDate: schedules[0]?.dueDate || planStartDate,
           notes,

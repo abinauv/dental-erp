@@ -27,6 +27,7 @@ import { GET as publicSlotsGET } from '@/app/api/public/[slug]/slots/route'
 import { POST as publicOrderPOST } from '@/app/api/payments/public-order/route'
 import { POST as publicVerifyPOST } from '@/app/api/payments/public-verify/route'
 import { prisma } from '@/lib/prisma'
+import { asRow } from '@/tests/helpers/money'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -42,6 +43,16 @@ function makeReq(path: string, method = 'GET', body?: any): NextRequest {
 
 function makeParams(slug: string) {
   return { params: Promise.resolve({ slug }) }
+}
+
+/** The order 'o1', saved when the checkout was opened, and its invoice. */
+function savedOrder(paymentNo: string, amount: number, invoice: Record<string, unknown>) {
+  const row = asRow({ id: 'p1', invoiceId: 'inv1', status: 'PENDING', paymentNo, amount })
+  vi.mocked(prisma.payment.findFirst).mockResolvedValue(row)
+  vi.mocked(prisma.payment.findUniqueOrThrow).mockResolvedValue(row)
+  vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+    asRow({ id: 'inv1', hospitalId: 'h1', ...invoice })
+  )
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -400,18 +411,12 @@ describe('POST /api/payments/public-verify', () => {
       },
       credentials: { provider: 'RAZORPAY' },
     })
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue(null)
-    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
-      id: 'inv1',
+    savedOrder('PAY00051', 5000, {
       paidAmount: 0,
       totalAmount: 5000,
       balanceAmount: 5000,
-    } as any)
-    vi.mocked(prisma.payment.create).mockResolvedValue({
-      id: 'p1',
-      paymentNo: 'PAY00051',
-      amount: 5000,
-    } as any)
+      status: 'PENDING',
+    })
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
     vi.mocked(prisma.paymentLink.update).mockResolvedValue({} as any)
 
@@ -455,18 +460,12 @@ describe('POST /api/payments/public-verify', () => {
       },
       credentials: { provider: 'RAZORPAY' },
     })
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue(null) // no reserved/previous payments
-    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
-      id: 'inv1',
+    savedOrder('PAY00001', 3000, {
       paidAmount: 2000,
       totalAmount: 10000,
       balanceAmount: 8000,
-    } as any)
-    vi.mocked(prisma.payment.create).mockResolvedValue({
-      id: 'p1',
-      paymentNo: 'PAY00001',
-      amount: 3000,
-    } as any)
+      status: 'PARTIALLY_PAID',
+    })
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
     vi.mocked(prisma.paymentLink.update).mockResolvedValue({} as any)
 

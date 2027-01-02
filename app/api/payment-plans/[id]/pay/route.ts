@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
-import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
-import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
+import { recordPayment, withInvoice } from '@/lib/invoice-payments'
+import { Prisma } from '@/lib/generated/prisma/client'
+import { moneyFrom } from '@/lib/money'
 
 // POST /api/payment-plans/[id]/pay — Record payment for an installment
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -34,9 +35,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
+    const asked = amount == null ? null : moneyFrom(amount)
+    if (amount != null && !asked) {
+      return NextResponse.json(
+        { error: await translateError('Valid payment amount is required') },
+        { status: 400 }
+      )
+    }
+
     const plan = await prisma.paymentPlan.findFirst({
       where: { id, hospitalId, status: 'ACTIVE' },
-      include: { invoice: true },
+      select: { invoiceId: true, interestRate: true },
     })
 
     if (!plan) {
@@ -46,116 +55,84 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
-    const schedule = await prisma.paymentPlanSchedule.findFirst({
-      where: { id: scheduleId, planId: id },
-    })
-
-    if (!schedule) {
-      return NextResponse.json(
-        { error: await translateError('Installment not found') },
-        { status: 404 }
-      )
-    }
-
-    if (schedule.status === 'PAID') {
-      return NextResponse.json(
-        { error: await translateError('This installment is already paid') },
-        { status: 400 }
-      )
-    }
-
-    if (schedule.status === 'WAIVED') {
-      return NextResponse.json(
-        { error: await translateError('This installment has been waived') },
-        { status: 400 }
-      )
-    }
-
-    const payAmount = amount ? Number(amount) : Number(schedule.amount)
-
-    // Create payment and update schedule in a transaction
-    const record = async (tx: Prisma.TransactionClient) => {
-      // Create the payment record on the invoice
-      const payment = await tx.payment.create({
-        data: {
-          hospitalId,
-          paymentNo: await nextPaymentNo(tx, hospitalId),
-          invoiceId: plan.invoiceId,
-          amount: payAmount,
-          paymentMethod: paymentMethod as any,
-          transactionId: transactionId || null,
-          notes: notes || `Payment plan installment #${schedule.installmentNo}`,
-          status: 'COMPLETED',
-        },
+    const result = await withInvoice(hospitalId, plan.invoiceId, async (tx, invoice) => {
+      const schedule = await tx.paymentPlanSchedule.findFirst({
+        where: { id: String(scheduleId), planId: id },
       })
-
-      // Update the schedule
-      await tx.paymentPlanSchedule.update({
-        where: { id: scheduleId },
-        data: {
-          status: 'PAID',
-          paidDate: new Date(),
-          paidAmount: payAmount,
-          paymentId: payment.id,
-        },
-      })
-
-      // Update invoice paid amount and status
-      const newPaidAmount = Number(plan.invoice.paidAmount) + payAmount
-      const newBalance = Number(plan.invoice.totalAmount) - newPaidAmount
-
-      let invoiceStatus = plan.invoice.status
-      if (newBalance <= 0) {
-        invoiceStatus = 'PAID'
-      } else if (newPaidAmount > 0) {
-        invoiceStatus = 'PARTIALLY_PAID'
+      if (!schedule) return { status: 404, error: 'Installment not found' }
+      if (schedule.status === 'PAID') {
+        return { status: 400, error: 'This installment is already paid' }
+      }
+      if (schedule.status === 'WAIVED') {
+        return { status: 400, error: 'This installment has been waived' }
+      }
+      if (invoice.status === 'CANCELLED' || invoice.status === 'REFUNDED') {
+        return { status: 400, error: 'Cannot add payment to a cancelled or refunded invoice' }
       }
 
-      await tx.invoice.update({
-        where: { id: plan.invoiceId },
+      // An installment can be paid in parts, and is paid when nothing is left of it
+      const already = schedule.paidAmount ?? new Prisma.Decimal(0)
+      const left = schedule.amount.minus(already)
+      const paying = asked ?? left
+      if (paying.gt(left)) {
+        return {
+          status: 400,
+          error: 'Payment amount ({amount}) exceeds what is left of this installment ({left})',
+          values: { amount: paying.toNumber(), left: left.toNumber() },
+        }
+      }
+      // With interest, the installments add up to more than the invoice
+      if (plan.interestRate.isZero() && paying.gt(invoice.balanceAmount)) {
+        return {
+          status: 400,
+          error: 'Payment amount ({amount}) exceeds balance ({balance})',
+          values: { amount: paying.toNumber(), balance: invoice.balanceAmount.toNumber() },
+        }
+      }
+
+      const payment = await recordPayment(tx, invoice, {
+        amount: paying,
+        paymentMethod: paymentMethod as any,
+        transactionId: transactionId || null,
+        notes: notes || `Payment plan installment #${schedule.installmentNo}`,
+      })
+
+      const isPaid = paying.equals(left)
+      await tx.paymentPlanSchedule.update({
+        where: { id: schedule.id },
         data: {
-          paidAmount: newPaidAmount,
-          balanceAmount: Math.max(0, newBalance),
-          status: invoiceStatus as any,
+          paidAmount: already.plus(paying),
+          paymentId: payment.id,
+          ...(isPaid && { status: 'PAID', paidDate: new Date() }),
         },
       })
 
-      // Check if all installments are now paid/waived
-      const remainingCount = await tx.paymentPlanSchedule.count({
-        where: {
-          planId: id,
-          status: { in: ['PENDING', 'OVERDUE'] },
-        },
-      })
-
-      // Find next due date
-      const nextSchedule = await tx.paymentPlanSchedule.findFirst({
-        where: {
-          planId: id,
-          status: { in: ['PENDING', 'OVERDUE'] },
-        },
+      // What is still to be paid, and when
+      const open = { planId: id, status: { in: ['PENDING' as const, 'OVERDUE' as const] } }
+      const remainingInstallments = await tx.paymentPlanSchedule.count({ where: open })
+      const next = await tx.paymentPlanSchedule.findFirst({
+        where: open,
         orderBy: { dueDate: 'asc' },
       })
+      await tx.paymentPlan.update({
+        where: { id },
+        data: next ? { nextDueDate: next.dueDate } : { status: 'COMPLETED', nextDueDate: null },
+      })
 
-      // Update plan status
-      if (remainingCount === 0) {
-        await tx.paymentPlan.update({
-          where: { id },
-          data: { status: 'COMPLETED', nextDueDate: null },
-        })
-      } else {
-        await tx.paymentPlan.update({
-          where: { id },
-          data: { nextDueDate: nextSchedule?.dueDate || null },
-        })
-      }
+      return { payment, paid: paying.toNumber(), remainingInstallments }
+    })
 
-      return { payment, remainingInstallments: remainingCount }
+    if (!result?.payment) {
+      const {
+        status,
+        error: message,
+        values,
+      } = result ?? { status: 404, error: 'Invoice not found' }
+      return NextResponse.json({ error: await translateError(message, values) }, { status })
     }
-    const result = await retryTakenNumber(() => prisma.$transaction(record))
 
     return NextResponse.json({
-      message: `Payment of ₹${payAmount.toLocaleString('en-IN')} recorded`,
+      message: `Payment of ₹${result.paid.toLocaleString('en-IN')} recorded`,
       payment: result.payment,
       remainingInstallments: result.remainingInstallments,
     })

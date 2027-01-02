@@ -17,10 +17,18 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 
+const GATEWAYS: Record<string, string> = {
+  razorpay: 'Razorpay',
+  phonepe: 'PhonePe',
+  paytm: 'Paytm',
+}
+
 export interface RefundablePayment {
   id: string
   paymentNo: string
   amount: string | number
+  /** razorpay, phonepe or paytm, when it was paid online */
+  gateway?: string | null
 }
 
 interface RefundDialogProps {
@@ -32,7 +40,8 @@ interface RefundDialogProps {
 /**
  * Refunds a completed payment (POST /api/payments/[id]/refund). The amount
  * defaults to the whole payment and can't exceed it; the API takes it off the
- * invoice's paid total and marks the payment refunded.
+ * invoice's paid total and marks the payment refunded. It doesn't move money, and
+ * for a payment made online the form says where to send it back.
  */
 export function RefundDialog({ payment, onOpenChange, onRefunded }: RefundDialogProps) {
   return (
@@ -68,6 +77,7 @@ function RefundForm({
   // Two decimals, as on the payments page.
   const formatCurrency = (amount: number) => fc(amount, { minimumFractionDigits: 2 })
   const max = Number(payment.amount)
+  const gateway = payment.gateway && (GATEWAYS[payment.gateway.toLowerCase()] ?? payment.gateway)
   const [amount, setAmount] = useState(String(max))
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -93,7 +103,10 @@ function RefundForm({
         setError(data.error || t('failed'))
         return
       }
-      toast({ title: t('success') })
+      toast({
+        title: t('success'),
+        ...(gateway && { description: t('sendBack', { gateway }) }),
+      })
       onClose()
       onRefunded()
     } catch {
@@ -140,6 +153,12 @@ function RefundForm({
           rows={3}
         />
       </div>
+
+      {gateway && (
+        <p className="rounded-md border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-900">
+          {t('sendBack', { gateway })}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

@@ -337,7 +337,7 @@ describe('Invoices API - Comprehensive Tests', () => {
 
       expect(response.status).toBe(400)
       const data = await response.json()
-      expect(data.error).toContain('Invalid item data')
+      expect(data.error).toContain('Each item needs a description')
     })
 
     it('should calculate GST correctly', async () => {
