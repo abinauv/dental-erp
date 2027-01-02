@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 import { signatureImage } from '@/lib/file-safety'
 
 // GET: List form submissions for the hospital (staff view)
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
     const templateId = searchParams.get('templateId')
     const status = searchParams.get('status')
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
+    const limit = listLimit(searchParams, 20)
 
     const where: any = { hospitalId }
     if (patientId) where.patientId = patientId

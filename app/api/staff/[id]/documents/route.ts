@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   } catch (err: any) {
     logger.error({ err }, 'Error fetching staff documents:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to fetch documents') },
+      { error: await translateError('Failed to fetch documents') },
       { status: 500 }
     )
   }
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (err: any) {
     logger.error({ err }, 'Error uploading staff document:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to upload document') },
+      { error: await translateError('Failed to upload document') },
       { status: 500 }
     )
   }

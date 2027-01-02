@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 const procedureSchema = z.object({
   code: z.string().min(1).toUpperCase(),
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams
     const category = searchParams.get('category')
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limit = listLimit(searchParams, 50)
 
     const where: any = { hospitalId }
     if (category) where.category = category
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get procedures error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get procedures') },
+      { error: await translateError('Failed to get procedures') },
       { status: 500 }
     )
   }
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Create procedure error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to create procedure') },
+      { error: await translateError('Failed to create procedure') },
       { status: 500 }
     )
   }

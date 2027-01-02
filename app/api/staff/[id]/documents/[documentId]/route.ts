@@ -43,7 +43,7 @@ export async function DELETE(
   } catch (err: any) {
     logger.error({ err }, 'Error deleting staff document:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to delete document') },
+      { error: await translateError('Failed to delete document') },
       { status: 500 }
     )
   }

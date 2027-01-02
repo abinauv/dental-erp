@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get security settings error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get security settings') },
+      { error: await translateError('Failed to get security settings') },
       { status: 500 }
     )
   }
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Update security settings error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update security settings') },
+      { error: await translateError('Failed to update security settings') },
       { status: 500 }
     )
   }

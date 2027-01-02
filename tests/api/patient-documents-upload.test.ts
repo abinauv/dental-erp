@@ -214,7 +214,7 @@ describe('POST /api/patients/[id]/documents', () => {
     expect(mockStorage.delete).toHaveBeenCalledWith(putKey)
   })
 
-  it('still reports the original failure if the cleanup also fails', async () => {
+  it('answers with its own message, also if the cleanup fails', async () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
     ;(prisma.document.create as any).mockRejectedValue(new Error('database is down'))
     mockStorage.delete.mockRejectedValue(new Error('bucket unreachable'))
@@ -227,8 +227,7 @@ describe('POST /api/patients/[id]/documents', () => {
     )
 
     expect(res.status).toBe(500)
-    // The cause the caller needs is the database error, not the tidy-up.
-    expect((await res.json()).error).toContain('database is down')
+    expect((await res.json()).error).toBe('Failed to upload document')
   })
 
   it('returns 404 when patient not found', async () => {

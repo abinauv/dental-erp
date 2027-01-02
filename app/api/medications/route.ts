@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // GET — list medications with search, category filter, pagination
 export async function GET(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     const category = sp.get('category') || ''
     const active = sp.get('active') // 'true' | 'false' | null (all)
     const page = parseInt(sp.get('page') || '1')
-    const limit = parseInt(sp.get('limit') || '50')
+    const limit = listLimit(sp, 50)
     const skip = (page - 1) * limit
 
     const where: any = { hospitalId }
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Error fetching medications:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to fetch medications') },
+      { error: await translateError('Failed to fetch medications') },
       { status: 500 }
     )
   }
@@ -116,7 +117,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Error creating medication:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to create medication') },
+      { error: await translateError('Failed to create medication') },
       { status: 500 }
     )
   }

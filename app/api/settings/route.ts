@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get settings error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get settings') },
+      { error: await translateError('Failed to get settings') },
       { status: 500 }
     )
   }
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Update setting error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update setting') },
+      { error: await translateError('Failed to update setting') },
       { status: 500 }
     )
   }
@@ -174,7 +174,7 @@ export async function PUT(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Bulk update settings error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update settings') },
+      { error: await translateError('Failed to update settings') },
       { status: 500 }
     )
   }

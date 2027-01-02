@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // GET /api/settings/audit-logs - Get audit logs
 export async function GET(req: NextRequest) {
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const searchParams = req.nextUrl.searchParams
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limit = listLimit(searchParams, 50)
     const userId = searchParams.get('userId')
     const entityType = searchParams.get('entityType')
     const action = searchParams.get('action')
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get audit logs error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get audit logs') },
+      { error: await translateError('Failed to get audit logs') },
       { status: 500 }
     )
   }

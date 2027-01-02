@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Logo upload error:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to upload logo') },
+      { error: await translateError('Failed to upload logo') },
       { status: 500 }
     )
   }
@@ -129,7 +129,7 @@ export async function DELETE() {
   } catch (err: any) {
     logger.error({ err }, 'Logo delete error:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to delete logo') },
+      { error: await translateError('Failed to delete logo') },
       { status: 500 }
     )
   }

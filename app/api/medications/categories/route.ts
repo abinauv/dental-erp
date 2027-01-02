@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // GET — distinct medication categories for this hospital
@@ -24,6 +25,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: categories })
   } catch (err: any) {
-    return NextResponse.json({ error: await translateError(err.message) }, { status: 500 })
+    logger.error({ err }, 'Error fetching medication categories:')
+    return NextResponse.json(
+      { error: await translateError('Failed to fetch categories') },
+      { status: 500 }
+    )
   }
 }

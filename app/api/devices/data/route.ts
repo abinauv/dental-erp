@@ -5,6 +5,7 @@ import { hashDeviceApiKey } from '@/lib/device-auth'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 /** Who is sending a reading, and which devices they may send one for. */
 async function readingSender(
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url)
     const deviceId = searchParams.get('deviceId')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limit = listLimit(searchParams, 50)
     const eventType = searchParams.get('eventType')
 
     if (!deviceId) {

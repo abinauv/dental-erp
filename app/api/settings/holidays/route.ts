@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get holidays error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get holidays') },
+      { error: await translateError('Failed to get holidays') },
       { status: 500 }
     )
   }
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Create holiday error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to create holiday') },
+      { error: await translateError('Failed to create holiday') },
       { status: 500 }
     )
   }
@@ -122,7 +122,7 @@ export async function DELETE(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Delete holiday error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete holiday') },
+      { error: await translateError('Failed to delete holiday') },
       { status: 500 }
     )
   }
