@@ -2,6 +2,7 @@
  * Assembles runtime context for AI prompts by querying the database.
  */
 
+import { seesCharges } from '@/lib/patient-privacy'
 import { prisma } from '@/lib/prisma'
 import { medicalAccess, medicalHistoryFor, medicalNotes } from '@/lib/medical-history'
 
@@ -70,11 +71,11 @@ export async function buildContext(params: {
         gender: patient.gender,
         medical: medicalNotes(medicalHistory, user),
         currentMedications: medicalHistory?.currentMedications,
-        outstandingBalance: patient.invoices.reduce(
-          (sum, inv) => sum + Number(inv.balanceAmount),
-          0
-        ),
-        treatmentPlans: patient.treatmentPlans.map((tp) => ({
+        outstandingBalance: seesCharges(params.userRole)
+          ? patient.invoices.reduce((sum, inv) => sum + Number(inv.balanceAmount), 0)
+          : 0,
+        // What is planned for the patient says what they have
+        treatmentPlans: (user === 'full' ? patient.treatmentPlans : []).map((tp) => ({
           title: tp.title,
           status: tp.status,
         })),

@@ -23,6 +23,12 @@ offered through Razorpay only. One small database migration.
   for the forms patients fill in, a dentist's notes in the timeline, the AI summary and
   the AI chat. Whoever sees less reads that it isn't shown to their role, so that nobody
   takes it for "nothing recorded".
+- **The AI insights on the dashboard show only what your menus show.** Every role got
+  all of them, with the clinic's billing and stock figures. Insights that cover the whole
+  clinic, such as the morning briefing, are now for admins; money is for the roles with
+  Billing or Reports, stock for admins, and patients by name for admins, doctors and
+  receptionists. Insights and notifications you already have follow the same rule, and so
+  do the AI's suggestions.
 
 ### Added
 

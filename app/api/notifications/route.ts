@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthenticatedHospital } from '@/lib/api-helpers'
+import { readableNotices } from '@/lib/ai/insight-access'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // GET /api/notifications — list notifications for current user
@@ -20,6 +21,7 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {
     hospitalId,
     userId: user.id,
+    ...readableNotices(user.role),
   }
 
   if (unreadOnly) {
@@ -37,7 +39,7 @@ export async function GET(req: NextRequest) {
   if (hasMore) notifications.pop()
 
   const unreadCount = await prisma.notification.count({
-    where: { hospitalId, userId: user.id, isRead: false },
+    where: { hospitalId, userId: user.id, isRead: false, ...readableNotices(user.role) },
   })
 
   return NextResponse.json({
@@ -79,7 +81,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const unreadCount = await prisma.notification.count({
-    where: { hospitalId, userId: user.id, isRead: false },
+    where: { hospitalId, userId: user.id, isRead: false, ...readableNotices(user.role) },
   })
 
   return NextResponse.json({ success: true, unreadCount })

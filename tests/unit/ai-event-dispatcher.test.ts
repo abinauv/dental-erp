@@ -64,7 +64,7 @@ describe('treatment.completed', () => {
         severity: 'INFO',
         title: expect.stringContaining('Treatment Completed'),
         description: expect.stringContaining('tx-42'),
-        data: expect.objectContaining(payload),
+        data: { source: 'treatment.completed', details: payload },
         expiresAt: expect.any(Date),
       }),
     })
