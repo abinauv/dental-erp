@@ -22,6 +22,7 @@ import { GET as auditLogsGET } from '@/app/api/settings/audit-logs/route'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getGateway } from '@/lib/payment-gateways'
 import { prisma } from '@/lib/prisma'
+import { asRow } from '@/tests/helpers/money'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -144,13 +145,16 @@ describe('POST /api/payments/verify', () => {
 
   it('verifies payment and settles the invoice', async () => {
     mockHospitalAuth()
-    vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
-      id: 'inv1',
-      hospitalId: 'h1',
-      balanceAmount: 5000,
-      paidAmount: 0,
-      totalAmount: 5000,
-    } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(
+      asRow({
+        id: 'inv1',
+        hospitalId: 'h1',
+        balanceAmount: 5000,
+        paidAmount: 0,
+        totalAmount: 5000,
+        status: 'PENDING',
+      })
+    )
     vi.mocked(getGateway).mockResolvedValue({
       gateway: {
         verifyPayment: vi.fn().mockResolvedValue({
@@ -162,13 +166,16 @@ describe('POST /api/payments/verify', () => {
       },
       credentials: { provider: 'RAZORPAY' },
     } as any)
-    // No pre-reserved row in this test → settlePayment creates one.
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue(null)
-    vi.mocked(prisma.payment.create).mockResolvedValue({
+    // The order was saved when the checkout was opened.
+    const saved = asRow({
       id: 'pay1',
       paymentNo: 'PAY00001',
+      invoiceId: 'inv1',
+      status: 'PENDING',
       amount: 5000,
-    } as any)
+    })
+    vi.mocked(prisma.payment.findFirst).mockResolvedValue(saved)
+    vi.mocked(prisma.payment.findUniqueOrThrow).mockResolvedValue(saved)
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
 
     const res = await verifyPOST(
@@ -282,6 +289,7 @@ describe('POST /api/payments/link', () => {
       invoiceNo: 'INV001',
       balanceAmount: 5000,
       status: 'PENDING',
+      hospital: { currency: 'INR' },
     } as any)
     vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue(null)
 
@@ -296,6 +304,7 @@ describe('POST /api/payments/link', () => {
       invoiceNo: 'INV001',
       balanceAmount: 3000,
       status: 'PARTIALLY_PAID',
+      hospital: { currency: 'INR' },
     } as any)
     vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue({
       isEnabled: true,

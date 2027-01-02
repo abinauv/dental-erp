@@ -83,8 +83,8 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Settle the (pre-reserved) payment and apply it to the invoice. Idempotent:
-    // if the webhook already settled this order, this is a no-op.
+    // Settle the payment saved with the order and apply it to the invoice.
+    // Idempotent: if the webhook already settled this order, this is a no-op.
     const settlement = await settlePayment({
       hospitalId,
       invoiceId: link.invoice.id,
@@ -96,6 +96,17 @@ export async function POST(req: NextRequest) {
       gatewayStatus: result.status,
       notes: `Online payment via payment link`,
     })
+
+    if (!settlement) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'This payment is not linked to an invoice here. Please contact the clinic.'
+          ),
+        },
+        { status: 409 }
+      )
+    }
 
     // Mark the link as used.
     await prisma.paymentLink.update({

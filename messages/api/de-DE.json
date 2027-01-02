@@ -526,6 +526,7 @@
   "This invoice already has an active payment plan": "Für diese Rechnung gibt es bereits einen aktiven Zahlungsplan",
   "This invoice is not open for payment": "Diese Rechnung ist nicht zur Zahlung offen",
   "This link has expired or was already used.": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
+  "This payment is not linked to an invoice here. Please contact the clinic.": "Diese Zahlung ist hier keiner Rechnung zugeordnet. Bitte wenden Sie sich an die Praxis.",
   "This payment link has already been used": "Dieser Zahlungslink wurde bereits verwendet",
   "This payment link has expired": "Dieser Zahlungslink ist abgelaufen",
   "This setting is changed on its own settings page.": "Diese Einstellung wird auf ihrer eigenen Einstellungsseite geändert.",
