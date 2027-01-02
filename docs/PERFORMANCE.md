@@ -8,76 +8,81 @@ Written for 3.5.0 (January 2027).
 `scripts/bench/seed-clinic.ts` fills a local database with one invented clinic:
 20,000 patients, 100,000 appointments, 80,000 treatments, 60,000 invoices with
 items and payments, 250,000 audit log entries, four years of history.
-Test imports had added 3,000 to 12,000 patients when the figures below were taken.
+Test imports had added 9,000 patients when the figures below were taken.
 
 Small clinics were never slow. What made the app slow was work that grows with
 every record a clinic has ever entered, so it has to be measured with many.
 
 ## Results
 
-Requests to the server, medians of 8 to 30 runs. A range is given where the median
-itself differed from one measurement to the next, probably because MySQL chose another
-way through the records.
+Requests to the server, measured twice with 15 runs each, turn by turn. Medians; a
+range where the two differ.
 
-|                                              | Before (3.3.2) |      After | Everyone else waits, before |  after |
-| -------------------------------------------- | -------------: | ---------: | --------------------------: | -----: |
-| Dashboard figures                            |      0.3–0.9 s |   32–38 ms |                        7 ms |   7 ms |
-| Search bar: a patient number                 |          1.3 s |   67–83 ms |                        6 ms |   6 ms |
-| Search bar: a name                           |     161–166 ms |   76–86 ms |                        6 ms |   7 ms |
-| Appointment list                             |     220–239 ms |   25–29 ms |                        7 ms |   6 ms |
-| Appointment search                           |         673 ms |      60 ms |                        6 ms |   6 ms |
-| Invoice list                                 |     144–152 ms |      20 ms |                        6 ms |   6 ms |
-| Invoice search                               |         460 ms |      58 ms |                        5 ms |   6 ms |
-| Payment list                                 |     125–131 ms |  22–108 ms |                        5 ms |   6 ms |
-| Treatment list                               |      0.2–0.8 s |      21 ms |                        5 ms |   6 ms |
-| Prescription list                            |       57–59 ms |   13–14 ms |                        5 ms |   5 ms |
-| Patient record                               |          95 ms |      16 ms |                        6 ms |   6 ms |
-| Billing overview: what is outstanding        |         131 ms |   15–16 ms |                       54 ms |   6 ms |
-| Billing, a year by day                       |     636–717 ms | 119–138 ms |                      247 ms |   7 ms |
-| Billing, a year of revenue                   |     235–244 ms | 114–122 ms |                      130 ms |   6 ms |
-| Billing, a year by procedure                 |      0.6–1.2 s |     147 ms |                      219 ms |   6 ms |
-| Billing, a year by doctor                    |      0.7–1.3 s | 151–157 ms |                      253 ms |   6 ms |
-| Report on patients, a year                   |         698 ms |     254 ms |                      214 ms |  17 ms |
-| Clinical report, a year                      |         647 ms |     162 ms |                      250 ms |   6 ms |
-| Financial report, a year                     |          2.8 s |     124 ms |                       1.2 s |   6 ms |
-| Operational report, a year                   |          2.4 s |     209 ms |                      459 ms |   5 ms |
-| Financial report as Excel, a year            |          2.9 s |     141 ms |                       1.4 s |   7 ms |
-| Ten people signing in at once                |         588 ms |     189 ms |                      511 ms |  88 ms |
-| Importing 3,000 patients from CSV, all steps |        36–71 s |      2.0 s |                      195 ms | 128 ms |
-| Importing 100 staff, all steps               |          7.2 s |      3.0 s |                       79 ms |  59 ms |
+|                                              | Before (3.4.1) |    After | Everyone else waits, before |     after |
+| -------------------------------------------- | -------------: | -------: | --------------------------: | --------: |
+| Dashboard figures                            |      0.4–1.2 s |    37 ms |                      7–8 ms |    6–7 ms |
+| Search bar: a patient number                 |          1.4 s |    89 ms |                      6–7 ms |      7 ms |
+| Search bar: a name                           |         174 ms |    89 ms |                        6 ms |    6–7 ms |
+| Appointment list                             |         225 ms |    28 ms |                        5 ms |      6 ms |
+| Appointment search                           |         728 ms |    74 ms |                      6–7 ms |      6 ms |
+| Invoice list                                 |         149 ms |    20 ms |                        6 ms |      6 ms |
+| Invoice search                               |         509 ms |    74 ms |                        6 ms |      6 ms |
+| Payment list                                 |         134 ms | 22–27 ms |                      5–6 ms |    6–7 ms |
+| Treatment list                               |         820 ms |    23 ms |                        6 ms |      6 ms |
+| Prescription list                            |          59 ms |    14 ms |                        5 ms |      6 ms |
+| Patient record                               |          95 ms | 15–21 ms |                        6 ms |      6 ms |
+| Billing overview: what is outstanding        |         142 ms |    18 ms |                       58 ms |      6 ms |
+| Billing, a year by day                       |         670 ms |   126 ms |                      250 ms |    6–8 ms |
+| Billing, a year of revenue                   |         245 ms |   121 ms |                      129 ms |      6 ms |
+| Billing, a year by procedure                 |          1.2 s |   151 ms |                      221 ms |      6 ms |
+| Billing, a year by doctor                    |          1.4 s |   156 ms |                      271 ms |    6–7 ms |
+| Report on patients, a year                   |         746 ms |   276 ms |                      221 ms |     19 ms |
+| Clinical report, a year                      |         649 ms |   166 ms |                      254 ms |      6 ms |
+| Financial report, a year                     |          3.2 s |   141 ms |                       1.6 s |   7–10 ms |
+| Operational report, a year                   |          2.4 s |   217 ms |                      465 ms |      6 ms |
+| Financial report as Excel, a year            |          3.0 s |   151 ms |                       1.5 s |    7–9 ms |
+| CRM dashboard                                |          1.0 s |   308 ms |                      6–7 ms |      6 ms |
+| Ten people signing in at once                |         585 ms |   190 ms |                      493 ms |     85 ms |
+| Importing 3,000 patients from CSV, all steps |           32 s |      2 s |                       30 ms | 85–108 ms |
+| Importing 100 staff, all steps               |          6.9 s |    3.1 s |                       73 ms |     67 ms |
 
-Ten people at work at once, on the 23 everyday requests: 11 requests a second
-before, 57 after, and the median wait went from about 800 ms to 160 ms.
+Ten people at work at once, on the 23 everyday requests: 10 to 11 requests a second
+before, 51 to 55 after, and the median wait went from 0.8 seconds to 0.18.
 
 Screens in a browser slowed down four times, from opening one to having its data on
 it, on a later visit (7 runs):
 
 |                 | Before |  After |
 | --------------- | -----: | -----: |
-| New appointment | 1.46 s | 0.92 s |
-| Reports         | 1.48 s | 1.05 s |
-| Billing         | 1.19 s | 0.94 s |
-| Treatments      | 1.01 s | 0.84 s |
-| Invoices        | 1.02 s | 0.86 s |
-| Dashboard       | 1.73 s | 1.60 s |
-| Appointments    | 0.98 s | 0.86 s |
+| New appointment | 1.76 s | 0.98 s |
+| Dashboard       | 2.02 s | 1.76 s |
+| Reports         | 1.64 s | 1.18 s |
+| Billing         | 1.29 s | 1.07 s |
+| Appointments    | 1.15 s | 0.87 s |
+| Invoices        | 1.03 s | 0.85 s |
+| Treatments      | 1.06 s | 0.90 s |
 
 Patients, a patient's record, today's queue, the new invoice and the sign-in page
 differ by less than they vary from visit to visit. Most of what is left is the
-browser starting the page, about 0.6 s here, before it asks for any data.
+browser starting the page, 0.6 to 0.8 seconds here, before it asks for any data.
 
-The HTML of a page went from 76 KB to 10 KB, and booking an appointment from 845 KB
-of data to 33 KB. The texts now come as a file of 66 KB that the browser keeps, so
-the very first visit downloads as much as before. On screens with quick data that
-visit measured up to 0.08 s slower, which is within the spread.
+The HTML of a page went from 76 KB to 10 KB, and booking an appointment from 1 MB of
+data to 33 KB. The texts now come as a file of 66 KB that the browser keeps, so the
+very first visit downloads as much as before. That visit measured up to 0.08 seconds
+slower on two light screens, within the spread.
 
 **Not faster**, because the time goes into sending many records: the payments report
-with every payment of a year (0.8 s), the CRM segments (0.7 s). Nor is searching
-the audit log (1.2 s for 250,000 entries), which looks inside the text of every
-entry. The payment list is quick only some of the time. An index on clinic and
-payment date was tried and made no difference, so what remains is probably the
-totals above the list. Everything else measured was fast already and stayed the
-same.
+with every payment of a year (0.9 s), the CRM segments (0.8 s). Nor is searching the
+audit log (1.2 s for 250,000 entries), which looks inside the text of every entry.
+
+**Slower**: while an import saves its rows, others wait up to 0.1 seconds instead of
+0.03, for 2 seconds instead of 32. Everything else was fast already and stayed the
+same. Some medians are a few milliseconds higher, such as the calendar's week (36 ms
+before, 40 to 44 after) and month (121 to 127, now 128 to 134), within the spread.
+
+Every request reads the user's role from the database, and on the web also whether
+the clinic is switched on, so that a change counts at once. That is one short query,
+or two on the web: about a millisecond of the 15 that a light request takes.
 
 "Everyone else waits" is how long the server answers nobody while it works on
 that one request.
@@ -98,7 +103,8 @@ up in JavaScript.
   Prisma first counts for every record in the table.
 
 **Imports**, which saved one row at a time: `lib/import/write-rows.ts` saves up to
-500 in one transaction.
+500 in one transaction. For payments it is 100, with a pause after each, because
+payments at the desk and online take their numbers from the same series.
 
 **Passwords**, which JavaScript hashed on the thread that answers everyone:
 `lib/password-hash.ts`, see below.
