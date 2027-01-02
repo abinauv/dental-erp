@@ -26,6 +26,10 @@ before it are not itemized here; see the git history and the
   - If every date could be either, they are read as the clinic's country writes
     them: month first in the US, day first elsewhere. The check step says so before
     anything is saved, with an example.
+- **Imported birth dates could be in the future.** With a two-digit year, 03-04-49
+  became 2049. For birth dates it is now 1949, and one written as 2049 is reported
+  in the check step and left empty. Other dates, such as due dates, may still be in
+  the future.
 
 ### Upgrading
 
@@ -34,6 +38,8 @@ before it are not itemized here; see the git history and the
   have day and month swapped. So may those from any file with dates like 03.04.2020,
   3/4/20 or 03/04/2020 00:00, or with the month first. Dates stored by Excel as
   dates are right.
+- **Check for birth dates in the future too**: patients born before 1950 whose file
+  had two-digit years, as Excel often writes them in CSV files.
 
 ## [3.3.0] - 2027-01-01
 

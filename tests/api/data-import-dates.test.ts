@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
 
 /**
@@ -55,6 +55,10 @@ async function importFile(country: string, lines: string[]) {
     warnings: checked.errors.filter((e: any) => e.field === 'dateOfBirth'),
   }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -115,6 +119,25 @@ describe('importing dates and phone numbers from a CSV file', () => {
         value: '03-04-1980',
         severity: 'warning',
         message: expect.stringContaining(`03-04-1980 is ${shown}`),
+      }),
+    ])
+  })
+
+  it('puts a two-digit birth year in the past, and refuses a birth date in the future', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T09:00:00Z') })
+    const { born, warnings } = await importFile('IN', [
+      'Asha,Rao,9000000001,25-04-49',
+      'Ravi,Iyer,9000000002,03-04-27',
+      'Mina,Das,9000000003,03-04-2049',
+    ])
+    expect(born).toEqual(['1949-04-25', '1927-04-03', null])
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        row: 3,
+        field: 'dateOfBirth',
+        value: '03-04-2049',
+        severity: 'warning',
+        message: '"03-04-2049" is in the future',
       }),
     ])
   })

@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { columnDates, parseDate, parseDateTime, unclearDateWarning } from '@/lib/import/dates'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  columnDates,
+  parseDate,
+  parseDateTime,
+  parsePastDate,
+  unclearDateWarning,
+} from '@/lib/import/dates'
 import { parseFile } from '@/lib/import/parsers'
 import { coerceValue, ENTITY_SCHEMAS } from '@/lib/import/schema-definitions'
 
@@ -91,6 +97,70 @@ describe('reading one date', () => {
     // A payment's date may come with the time it was made.
     expect(local(parseDate('03-04-2020 14:30'))).toEqual([2020, 4, 3, 14])
     expect(parseDate('2020-04-03T09:00:00Z')!.toISOString()).toBe('2020-04-03T09:00:00.000Z')
+  })
+})
+
+describe('birth dates', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T09:00:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const fieldOf = (entity: string, name: string) =>
+    ENTITY_SCHEMAS[entity].fields.find((f) => f.name === name)!
+
+  it.each([
+    ['03-04-49', '1949-04-03'],
+    ['03/04/38', '1938-04-03'],
+    ['03-04-27', '1927-04-03'],
+    ['29.02.28', '1928-02-29'],
+    ['3-Apr-49', '1949-04-03'],
+    ['03-04-49 00:00', '1949-04-03'],
+    ['03-04-50', '1950-04-03'],
+    // Already past: the child rather than the centenarian.
+    ['31-12-26', '2026-12-31'],
+    ['01-01-27', '2027-01-01'],
+    // Written out, a year is never changed.
+    ['03-04-1926', '1926-04-03'],
+    ['03-04-2026', '2026-04-03'],
+  ])('%s is %s', (text, day) => {
+    for (const entity of ['patients', 'staff']) {
+      expect(iso(coerceValue(text, fieldOf(entity, 'dateOfBirth')).value)).toBe(day)
+    }
+  })
+
+  it('may be today where the clinic is, when it is still yesterday here', () => {
+    vi.setSystemTime(new Date('2027-01-02T20:00:00Z'))
+    expect(iso(parsePastDate('03-01-27'))).toBe('2027-01-03')
+    expect(iso(parsePastDate('04-01-27'))).toBe('1927-01-04')
+  })
+
+  it.each(['03-04-2049', '2049-04-03', '3 Apr 2049', '03/04/2049 00:00'])(
+    '%s is refused',
+    (text) => {
+      expect(coerceValue(text, fieldOf('patients', 'dateOfBirth'))).toEqual({
+        value: null,
+        error: `"${text}" is in the future`,
+      })
+    }
+  )
+
+  it('are the only dates this is about', () => {
+    for (const [entity, name] of [
+      ['invoices', 'dueDate'],
+      ['appointments', 'scheduledDate'],
+      ['payments', 'paymentDate'],
+      ['staff', 'joiningDate'],
+    ]) {
+      expect(iso(coerceValue('03-04-27', fieldOf(entity, name)).value)).toBe('2027-04-03')
+    }
+  })
+
+  it('are shown that way in the warning about an unclear column', () => {
+    expect(unclearDateWarning('03-04-49', 'day-month-year', true)).toContain('3 April 1949')
+    expect(unclearDateWarning('03-04-49', 'day-month-year')).toContain('3 April 2049')
   })
 })
 

@@ -76,13 +76,14 @@ export async function POST(req: NextRequest) {
     const errors: ValidationError[] = []
     const transformedPreview: Record<string, any>[] = []
 
-    for (const [field, column] of Object.entries(dates)) {
-      if (!column.unclear) continue
+    for (const { name, past } of schema.fields) {
+      const column = dates[name]
+      if (!column?.unclear) continue
       errors.push({
         row: column.unclear.index + 1,
-        field,
+        field: name,
         value: column.unclear.value,
-        message: unclearDateWarning(column.unclear.value, column.order),
+        message: unclearDateWarning(column.unclear.value, column.order, past),
         severity: 'warning',
       })
     }

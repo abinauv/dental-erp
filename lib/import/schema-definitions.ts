@@ -2,7 +2,7 @@
  * Entity schema definitions for data import — defines target fields,
  * validation rules, enum aliases, and FK resolution hints for each entity.
  */
-import { parseDate, parseDateTime, type DateOrder } from './dates'
+import { isFuture, parseDate, parseDateTime, parsePastDate, type DateOrder } from './dates'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -16,6 +16,8 @@ export interface FieldDefinition {
   enumAliases?: Record<string, string>
   maxLength?: number
   pattern?: RegExp
+  /** For a date that can't be in the future. */
+  past?: boolean
   foreignKey?: {
     model: string
     lookupFields: string[]
@@ -192,7 +194,13 @@ const PATIENT_FIELDS: FieldDefinition[] = [
     pattern: /^\d{10}$/,
   },
   { name: 'email', type: 'string', required: false, description: 'Email address' },
-  { name: 'dateOfBirth', type: 'date', required: false, description: 'Date of birth' },
+  {
+    name: 'dateOfBirth',
+    type: 'date',
+    required: false,
+    description: 'Date of birth',
+    past: true,
+  },
   { name: 'age', type: 'integer', required: false, description: 'Age in years' },
   {
     name: 'gender',
@@ -274,7 +282,13 @@ const STAFF_FIELDS: FieldDefinition[] = [
     required: false,
     description: 'Role: DOCTOR, RECEPTIONIST, NURSE, LAB_TECH, ADMIN',
   },
-  { name: 'dateOfBirth', type: 'date', required: false, description: 'Date of birth' },
+  {
+    name: 'dateOfBirth',
+    type: 'date',
+    required: false,
+    description: 'Date of birth',
+    past: true,
+  },
   {
     name: 'gender',
     type: 'enum',
@@ -723,8 +737,11 @@ export function coerceValue(
     }
 
     case 'date': {
-      const d = parseDate(trimmed, dates)
+      const d = field.past ? parsePastDate(trimmed, dates) : parseDate(trimmed, dates)
       if (!d) return { value: null, error: `"${trimmed}" is not a valid date` }
+      if (field.past && isFuture(d)) {
+        return { value: null, error: `"${trimmed}" is in the future` }
+      }
       return { value: d }
     }
 

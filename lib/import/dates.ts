@@ -10,6 +10,9 @@
  * 25-04-2020 in it can only be day-month-year, and then so is the rest. If every
  * date in it could be either, it is read the way the clinic's country writes
  * dates, and the import's check step says so before anything is saved.
+ *
+ * A two-digit year is this century's up to 49. But nobody is born in the
+ * future, so 03-04-49 is a birth date of 1949, and a due date of 2049.
  */
 export type DateOrder = 'day-month-year' | 'month-day-year'
 
@@ -70,9 +73,10 @@ export function fileDates(
 }
 
 /** What the check step says about a column that could be read either way. */
-export function unclearDateWarning(value: string, order: DateOrder): string {
+export function unclearDateWarning(value: string, order: DateOrder, past = false): string {
+  const date = past ? parsePastDate(value, order) : parseDate(value, order)
   // Written out, it is the same in every country.
-  const day = parseDate(value, order)?.toLocaleDateString('en-GB', {
+  const day = date?.toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -121,6 +125,24 @@ export function parseDate(value: string, order: DateOrder = 'day-month-year'): D
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return date
   // It takes these as midnight on the server's clock.
   return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+}
+
+/** Whether it is later than today everywhere on earth: the clinic may be hours ahead of us. */
+export function isFuture(date: Date): boolean {
+  return date.getTime() > Date.now() + 14 * 60 * 60 * 1000
+}
+
+/**
+ * As parseDate, for a day that can't be in the future, such as a birth date: if
+ * it would be, a two-digit year belongs to the century before. A year written
+ * out is left as it is, for the caller to refuse.
+ */
+export function parsePastDate(value: string, order?: DateOrder): Date | null {
+  const date = parseDate(value, order)
+  if (date && isFuture(date) && !/\d{4}/.test(value)) {
+    date.setUTCFullYear(date.getUTCFullYear() - 100)
+  }
+  return date
 }
 
 /** The moment a cell names. A time without a zone is on the server's clock. */
