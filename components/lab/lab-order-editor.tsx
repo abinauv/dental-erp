@@ -275,7 +275,7 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
 
       {loadError && <p className="text-destructive">{tEdit('loadError')}</p>}
 
-      <PatientAllergies patientId={selectedPatient?.id} infections />
+      <PatientAllergies patientId={selectedPatient?.id} />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Patient Selection */}

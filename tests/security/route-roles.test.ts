@@ -26,7 +26,8 @@ vi.mock('@/lib/prisma', () => {
       {
         get: (_, method: string) => async () => {
           if (name === 'user' && method === 'findUnique') {
-            return { role: state.role, hospitalId: 'clinic-1', isActive: true }
+            const hospital = { isActive: true }
+            return { role: state.role, hospitalId: 'clinic-1', isActive: true, hospital }
           }
           state.touched.push(`${name}.${method}`)
           return empty(method)
@@ -64,10 +65,7 @@ const routes: [string, Load, Record<string, string[]>][] = [
   [
     'patients/[id]/allergies',
     () => import('@/app/api/patients/[id]/allergies/route'),
-    {
-      GET: ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'LAB_TECH'],
-      PUT: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
-    },
+    { PUT: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'] },
   ],
   [
     'appointments/[id]',
@@ -210,6 +208,12 @@ const routes: [string, Load, Record<string, string[]>][] = [
   ],
   ['staff/[id]/documents', () => import('@/app/api/staff/[id]/documents/route'), { GET: ADMIN }],
 ]
+
+routes.push([
+  'insurance-providers',
+  () => import('@/app/api/insurance-providers/route'),
+  { GET: BILLING, POST: ADMIN },
+])
 
 const cases = routes.flatMap(([path, load, methods]) =>
   Object.entries(methods).map(([method, allowed]) => ({

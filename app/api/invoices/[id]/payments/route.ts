@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
+import { recordPayment, withInvoice } from '@/lib/invoice-payments'
+import { moneyFrom } from '@/lib/money'
 import { PaymentMethod } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -91,7 +92,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } = body
 
     // Validate required fields
-    if (!amount || amount <= 0) {
+    const paid = moneyFrom(amount)
+    if (!paid) {
       return NextResponse.json(
         { error: await translateError('Valid payment amount is required') },
         { status: 400 }
@@ -105,95 +107,46 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       )
     }
 
-    // Check if invoice exists
-    const invoice = await prisma.invoice.findUnique({
-      where: { id, hospitalId },
-    })
-
-    if (!invoice) {
-      return NextResponse.json(
-        { error: await translateError('Invoice not found') },
-        { status: 404 }
-      )
-    }
-
-    // Check if invoice can accept payments
-    if (invoice.status === 'CANCELLED' || invoice.status === 'REFUNDED') {
-      return NextResponse.json(
-        { error: await translateError('Cannot add payment to a cancelled or refunded invoice') },
-        { status: 400 }
-      )
-    }
-
-    if (invoice.status === 'PAID') {
-      return NextResponse.json(
-        { error: await translateError('Invoice is already fully paid') },
-        { status: 400 }
-      )
-    }
-
-    // Check if payment amount exceeds balance
-    const currentBalance = Number(invoice.balanceAmount)
-    if (amount > currentBalance) {
-      return NextResponse.json(
-        {
-          error: await translateError('Payment amount ({amount}) exceeds balance ({balance})', {
-            amount,
-            balance: currentBalance,
-          }),
-        },
-        { status: 400 }
-      )
-    }
-
-    // Create payment, under the clinic's next number
-    const payment = await retryTakenNumber(async () =>
-      prisma.payment.create({
-        data: {
-          hospitalId,
-          paymentNo: await nextPaymentNo(prisma, hospitalId),
-          invoiceId: id,
-          amount,
+    const result = await withInvoice(hospitalId, id, async (tx, invoice) => {
+      // Check if invoice can accept payments
+      if (invoice.status === 'CANCELLED' || invoice.status === 'REFUNDED') {
+        return { error: 'Cannot add payment to a cancelled or refunded invoice' }
+      }
+      if (invoice.status === 'PAID') {
+        return { error: 'Invoice is already fully paid' }
+      }
+      if (paid.gt(invoice.balanceAmount)) {
+        return {
+          error: 'Payment amount ({amount}) exceeds balance ({balance})',
+          values: { amount: paid.toNumber(), balance: invoice.balanceAmount.toNumber() },
+        }
+      }
+      return {
+        payment: await recordPayment(tx, invoice, {
+          amount: paid,
           paymentMethod: paymentMethod as PaymentMethod,
           paymentDate: new Date(paymentDate),
-          status: 'COMPLETED',
           transactionId,
           bankName,
           chequeNumber,
           chequeDate: chequeDate ? new Date(chequeDate) : null,
           upiId,
           notes,
-        },
-      })
-    )
-
-    // Update invoice amounts
-    const newPaidAmount = Number(invoice.paidAmount) + amount
-    const newBalanceAmount = Number(invoice.totalAmount) - newPaidAmount
-
-    // Determine new invoice status
-    let newStatus:
-      'DRAFT' | 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED' | 'REFUNDED' =
-      invoice.status
-    if (newBalanceAmount <= 0) {
-      newStatus = 'PAID'
-    } else if (newPaidAmount > 0) {
-      newStatus = 'PARTIALLY_PAID'
-    }
-
-    // Update the invoice status to PENDING if it's still DRAFT
-    if (invoice.status === 'DRAFT') {
-      newStatus = newBalanceAmount <= 0 ? 'PAID' : 'PARTIALLY_PAID'
-    }
-
-    await prisma.invoice.update({
-      where: { id, hospitalId },
-      data: {
-        paidAmount: newPaidAmount,
-        balanceAmount: newBalanceAmount,
-        status: newStatus,
-      },
+        }),
+      }
     })
+    if (!result) {
+      return NextResponse.json(
+        { error: await translateError('Invoice not found') },
+        { status: 404 }
+      )
+    }
+    if (!result.payment) {
+      return NextResponse.json(
+        { error: await translateError(result.error, result.values) },
+        { status: 400 }
+      )
+    }
 
     // Return updated invoice with payment
     const updatedInvoice = await prisma.invoice.findUnique({
@@ -217,7 +170,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     return NextResponse.json(
       {
-        payment,
+        payment: result.payment,
         invoice: updatedInvoice,
       },
       { status: 201 }

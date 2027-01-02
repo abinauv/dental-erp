@@ -3,13 +3,14 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { deleteRoom } from '@/lib/services/video.service'
 import { translateError } from '@/lib/i18n/api-messages'
+import { medicalHistoryFor } from '@/lib/medical-history'
 
 /**
  * GET /api/video/consultations/[id]
  * Get a single video consultation with full details.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
 
   const { id } = await params
@@ -68,7 +69,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     )
   }
 
-  return NextResponse.json(consultation)
+  const { medicalHistory, ...patient } = consultation.patient
+  return NextResponse.json({
+    ...consultation,
+    patient: { ...patient, ...medicalHistoryFor(medicalHistory, user.role) },
+  })
 }
 
 /**

@@ -145,6 +145,9 @@ export default function EditPatientPage() {
       if (form.state) payload.state = form.state
       if (form.pincode) payload.pincode = form.pincode
       if (form.occupation) payload.occupation = form.occupation
+      if (form.referredBy) payload.referredBy = form.referredBy
+      // Emptying it removes it, unlike a field this form wasn't given
+      if (showIdNumber) payload.aadharNumber = form.aadharNumber.trim() || null
       if (form.emergencyContactName) payload.emergencyContactName = form.emergencyContactName
       if (form.emergencyContactPhone) payload.emergencyContactPhone = form.emergencyContactPhone
       if (form.emergencyContactRelation)

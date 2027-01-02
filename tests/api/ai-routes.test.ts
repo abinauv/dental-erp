@@ -500,7 +500,7 @@ describe('POST /api/ai/command', () => {
     expect(data.intent).toBe('check_patient')
     expect(data.result.success).toBe(true)
     expect(data.result.summary.name).toBe('John Doe')
-    expect(data.result.summary.medicalFlags).toContain('Allergies: Penicillin')
+    expect(data.result.summary.medicalHistory).toContain('Allergies: Penicillin')
   })
 
   it('successfully executes check_stock intent', async () => {

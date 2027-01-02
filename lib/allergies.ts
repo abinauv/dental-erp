@@ -33,33 +33,10 @@ export const ALLERGY_MAX_LENGTH: Record<AllergyKind, number> = {
   food: 190,
 }
 
-/** Who reads a patient's whole medical history. */
-export const HISTORY_READERS = ['ADMIN', 'DOCTOR', 'RECEPTIONIST']
-
-/**
- * Who sees allergies and infection risks: also the lab, which handles the
- * patient's impressions and materials, but reads nothing else. Nobody else.
- */
-export const ALLERGY_READERS = [...HISTORY_READERS, 'LAB_TECH']
-
-/** Who records allergies: the people who ask the patient. */
-export const ALLERGY_EDITORS = ['ADMIN', 'DOCTOR', 'RECEPTIONIST']
-
-export const ALLERGY_SELECT = {
-  hasAllergies: true,
-  drugAllergies: true,
-  foodAllergies: true,
-  materialAllergies: true,
-  allergiesAskedAt: true,
-} as const
-
-type AllergyColumns = Pick<MedicalHistory, keyof typeof ALLERGY_SELECT>
-
-export const INFECTION_SELECT = {
-  hasHepatitis: true,
-  hepatitisType: true,
-  hasHiv: true,
-} as const
+type AllergyColumns = Pick<
+  MedicalHistory,
+  'hasAllergies' | 'drugAllergies' | 'foodAllergies' | 'materialAllergies' | 'allergiesAskedAt'
+>
 
 /**
  * Infections that endanger whoever handles the patient's impressions. Nobody
@@ -119,7 +96,7 @@ export function allergyRecord(history: Partial<AllergyColumns> | null | undefine
 }
 
 export function infectionRisks(
-  history: Partial<Pick<MedicalHistory, keyof typeof INFECTION_SELECT>> | null | undefined
+  history: Partial<MedicalHistory> | null | undefined
 ): InfectionRisks {
   const type = substance(history?.hepatitisType)
   return {

@@ -22,7 +22,8 @@ import { RegionField } from '@/components/geo/region-field'
 import { getLocaleDefaults } from '@/lib/i18n/config'
 import { DuplicateDetector } from '@/components/ai/duplicate-detector'
 import { AllergyFields, allergyInput } from '@/components/patients/allergy-fields'
-import { ALLERGY_EDITORS, allergyProblem, type AllergyProblem } from '@/lib/allergies'
+import { allergyProblem, type AllergyProblem } from '@/lib/allergies'
+import { medicalAccess } from '@/lib/medical-history'
 import { useRole } from '@/components/layout/role-context'
 
 const BLOOD_GROUPS = [
@@ -46,7 +47,7 @@ export default function NewPatientPage() {
   const tAllergies = useTranslations('patients.allergies')
   const [submitting, setSubmitting] = useState(false)
   const role = useRole()
-  const asksAllergies = !role || ALLERGY_EDITORS.includes(role)
+  const asksAllergies = !role || medicalAccess(role) === 'full'
   const [allergies, setAllergies] = useState(() => allergyInput())
   const [allergiesProblem, setAllergiesProblem] = useState<AllergyProblem | null>(null)
 

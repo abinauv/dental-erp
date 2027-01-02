@@ -5,41 +5,44 @@ import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import {
-  ALLERGY_EDITORS,
-  ALLERGY_READERS,
-  ALLERGY_SELECT,
-  INFECTION_SELECT,
   allergyColumns,
   allergyProblem,
   allergyRecord,
   infectionRisks,
   type AllergyInput,
 } from '@/lib/allergies'
+import { MEDICAL_ROLES, medicalAccess, medicalHistoryFor } from '@/lib/medical-history'
 
 type Context = { params: Promise<{ id: string }> }
 
 const find = (id: string, hospitalId: string) =>
   prisma.patient.findFirst({
     where: { id, hospitalId },
-    select: { id: true, medicalHistory: { select: { ...ALLERGY_SELECT, ...INFECTION_SELECT } } },
+    select: { id: true, medicalHistory: true },
   })
 
 const fail = async (message: string, status: number, extra?: object) =>
   NextResponse.json({ error: await translateError(message), ...extra }, { status })
 
-// GET /api/patients/[id]/allergies — what the allergy label shows. Somebody who
-// may not see it gets a 403, which the label tells apart from "nothing recorded".
+// GET /api/patients/[id]/allergies — what the allergy label shows, as far as
+// the role sees it. For a role that sees nothing there is only `medicalAccess`: a
+// missing `allergies` never means that nothing is recorded.
 export async function GET(_req: NextRequest, { params }: Context) {
-  const { error, user, hospitalId } = await requireAuthAndRole(ALLERGY_READERS)
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) return error || fail('Unauthorized', 401)
+
+  const access = medicalAccess(user.role)
+  if (access === 'none') return NextResponse.json({ medicalAccess: access })
 
   try {
     const patient = await find((await params).id, hospitalId)
     if (!patient) return fail('Patient not found', 404)
+    const shown = medicalHistoryFor(patient.medicalHistory, user.role)
     return NextResponse.json({
-      allergies: allergyRecord(patient.medicalHistory),
-      infections: infectionRisks(patient.medicalHistory),
-      canEdit: ALLERGY_EDITORS.includes(user.role),
+      medicalAccess: shown.medicalAccess,
+      allergies: allergyRecord(shown.medicalHistory),
+      infections: infectionRisks(shown.medicalHistory),
+      canEdit: access === 'full',
     })
   } catch (err) {
     logger.error({ err }, 'Error reading allergies:')
@@ -51,7 +54,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
 // `askedAt` is the date of the record the person was looking at. If somebody
 // recorded something else since, nothing is overwritten.
 export async function PUT(req: NextRequest, { params }: Context) {
-  const { error, hospitalId } = await requireAuthAndRole(ALLERGY_EDITORS)
+  const { error, hospitalId } = await requireAuthAndRole(MEDICAL_ROLES)
   if (error || !hospitalId) return error || fail('Unauthorized', 401)
 
   try {

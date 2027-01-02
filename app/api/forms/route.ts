@@ -5,10 +5,12 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { listLimit } from '@/lib/list-limit'
 import { signatureImage } from '@/lib/file-safety'
+import { medicalAccess } from '@/lib/medical-history'
 
-// GET: List form submissions for the hospital (staff view)
+// GET: List form submissions for the hospital (staff view). What patients write in
+// them is medical: the other roles see that a form is there, and not its content.
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -43,7 +45,18 @@ export async function GET(req: NextRequest) {
       prisma.formSubmission.count({ where }),
     ])
 
-    return NextResponse.json({ submissions, total, page, totalPages: Math.ceil(total / limit) })
+    const contentShown = medicalAccess(user.role) === 'full'
+    return NextResponse.json({
+      contentShown,
+      submissions: contentShown
+        ? submissions
+        : submissions.map(
+            ({ data: _data, signature: _signature, reviewNotes: _notes, ...form }) => form
+          ),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    })
   } catch (err) {
     logger.error({ err }, 'List submissions error:')
     return NextResponse.json(

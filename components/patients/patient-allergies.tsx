@@ -7,13 +7,8 @@ import { Biohazard, CircleCheck, CircleHelp, EyeOff, Loader2, TriangleAlert } fr
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { useRole } from '@/components/layout/role-context'
 import { cn } from '@/lib/utils'
-import {
-  ALLERGY_KINDS,
-  ALLERGY_READERS,
-  HISTORY_READERS,
-  type AllergyRecord,
-  type InfectionRisks,
-} from '@/lib/allergies'
+import { ALLERGY_KINDS, type AllergyRecord, type InfectionRisks } from '@/lib/allergies'
+import { medicalAccess } from '@/lib/medical-history'
 
 // Only loaded when somebody records something.
 const AllergyDialog = dynamic(() => import('./allergy-dialog').then((m) => m.AllergyDialog), {
@@ -58,11 +53,11 @@ function useAllergies(patientId: string) {
 
     fetch(`/api/patients/${patientId}/allergies`, { signal: controller.signal, cache: 'no-store' })
       .then(async (res) => {
-        if (res.status === 403) {
+        const data = res.ok ? await res.json() : null
+        if (res.status === 403 || data?.medicalAccess === 'none') {
           settle({ patientId, record: null, canEdit: false, notShown: true })
           return
         }
-        const data = res.ok ? await res.json() : null
         // Anything but a clear answer counts as not known.
         if (!['ALLERGIC', 'NONE_KNOWN', 'NOT_RECORDED'].includes(data?.allergies?.status)) {
           throw new Error('No clear answer')
@@ -131,7 +126,7 @@ const ICON = {
 interface PatientAllergiesProps {
   /** Nothing shows until a patient is chosen. */
   patientId: string | null | undefined
-  /** Also show infection risks, where somebody handles what was in the patient's mouth. */
+  /** False where the page itself names the infection risks next to the label. */
   infections?: boolean
   className?: string
 }
@@ -141,16 +136,21 @@ interface PatientAllergiesProps {
  * Put it on every page where somebody treats, prescribes or books, outside the
  * page's own form. It says "No known allergies" only when somebody asked.
  *
- * Roles that may not see allergies get nothing, not even an empty line. Those
- * who see nothing else of the medical history always get the infection risks.
+ * Roles that don't see allergies get nothing, not even an empty line. The lab,
+ * which sees nothing else of the medical history, also gets the infection risks.
  */
-export function PatientAllergies({ patientId, infections, className }: PatientAllergiesProps) {
+export function PatientAllergies({
+  patientId,
+  infections = true,
+  className,
+}: PatientAllergiesProps) {
   const role = useRole()
-  if (!patientId || (role && !ALLERGY_READERS.includes(role))) return null
+  const access = role && medicalAccess(role)
+  if (!patientId || access === 'none') return null
   return (
     <AllergyLine
       patientId={patientId}
-      infections={infections || (!!role && !HISTORY_READERS.includes(role))}
+      infections={infections && access === 'alerts'}
       className={className}
     />
   )

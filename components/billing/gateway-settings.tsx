@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
+import { UnrecordedGatewayNotice } from '@/components/billing/unrecorded-gateway-notice'
+import { mayUseGateway, unrecordedGateway } from '@/lib/payment-gateways/unrecorded'
 import { CreditCard, Save, Loader2, Copy, Check, Shield, ExternalLink } from 'lucide-react'
 
 interface GatewayConfig {
@@ -41,6 +43,8 @@ export function GatewaySettings() {
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
 
+  // As saved: PhonePe and Paytm are there only for a clinic that uses one
+  const [saved, setSaved] = useState<GatewayConfig | null>(null)
   const [provider, setProvider] = useState('')
   const [isEnabled, setIsEnabled] = useState(false)
   const [isLiveMode, setIsLiveMode] = useState(false)
@@ -73,8 +77,9 @@ export function GatewaySettings() {
       if (!res.ok) return
       const data = await res.json()
 
-      if (data.config) {
-        const c = data.config as GatewayConfig
+      const c = data.config as GatewayConfig | null
+      if (c && mayUseGateway(c.provider, c)) {
+        setSaved(c)
         setProvider(c.provider || '')
         setIsEnabled(c.isEnabled)
         setIsLiveMode(c.isLiveMode)
@@ -153,6 +158,8 @@ export function GatewaySettings() {
     }
   }
 
+  const toCheck = unrecordedGateway(saved)
+
   const copyWebhookUrl = () => {
     if (webhookUrl) {
       navigator.clipboard.writeText(webhookUrl)
@@ -198,6 +205,13 @@ export function GatewaySettings() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {toCheck && (
+          <div className="space-y-2">
+            <UnrecordedGatewayNotice gateway={toCheck} />
+            <p className="text-sm text-muted-foreground">{t('unrecordedOnceOff')}</p>
+          </div>
+        )}
+
         {/* Provider Selection */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -208,8 +222,8 @@ export function GatewaySettings() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="RAZORPAY">Razorpay</SelectItem>
-                <SelectItem value="PHONEPE">PhonePe</SelectItem>
-                <SelectItem value="PAYTM">Paytm</SelectItem>
+                {toCheck === 'PHONEPE' && <SelectItem value="PHONEPE">PhonePe</SelectItem>}
+                {toCheck === 'PAYTM' && <SelectItem value="PAYTM">Paytm</SelectItem>}
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground mt-1">{t('providerHint')}</p>

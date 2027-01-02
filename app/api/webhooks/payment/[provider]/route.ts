@@ -68,9 +68,13 @@ export async function POST(
         return NextResponse.json({ error: `Unknown provider: ${provider}` }, { status: 400 })
     }
 
-    if (!gatewayOrderId) {
+    // Until the signature is checked, every answer is the same: what this server
+    // knows about an order is for the gateway only. (200, so nothing is resent.)
+    const received = () => NextResponse.json({ status: 'ok' })
+
+    if (typeof gatewayOrderId !== 'string' || !gatewayOrderId) {
       logger.error('Webhook: could not extract order ID from payload')
-      return NextResponse.json({ status: 'ok' }) // Acknowledge but skip
+      return received()
     }
 
     // Find the payment reserved for this order at order-creation time. It carries
@@ -85,17 +89,13 @@ export async function POST(
       // No reserved payment (e.g. an order created before reservation existed).
       // We cannot settle it safely, so acknowledge without processing.
       logger.error({ err: gatewayOrderId }, 'Webhook: no payment record for order')
-      return NextResponse.json({ status: 'ok' })
-    }
-
-    if (existingPayment.status === 'COMPLETED') {
-      return NextResponse.json({ status: 'already_processed' })
+      return received()
     }
 
     // Verify the signature before trusting the webhook.
     const gatewayResult = await getGateway(existingPayment.hospitalId)
     if (!gatewayResult) {
-      return NextResponse.json({ status: 'ok' })
+      return received()
     }
 
     const { gateway, credentials } = gatewayResult
@@ -105,7 +105,7 @@ export async function POST(
     // Unless both are the same gateway, the signed part isn't the part we read.
     if (credentials.provider.toLowerCase() !== provider) {
       logger.error({ gatewayOrderId, provider }, "Webhook: not from the clinic's payment gateway")
-      return NextResponse.json({ status: 'invalid_signature' })
+      return received()
     }
 
     if (provider === 'razorpay' && !credentials.webhookSecret) {
@@ -113,14 +113,13 @@ export async function POST(
         { gatewayOrderId },
         'Webhook: ignored, no Razorpay webhook secret is saved (Settings → Billing)'
       )
-      return NextResponse.json({ status: 'invalid_signature' })
+      return received()
     }
 
     const verified = gateway.verifyWebhook(rawBody, signature, credentials.webhookSecret || '')
     if (!verified) {
       logger.error({ err: gatewayOrderId }, 'Webhook: signature verification failed for order')
-      // Return 200 so the gateway does not retry a payload we have rejected.
-      return NextResponse.json({ status: 'invalid_signature' })
+      return received()
     }
 
     if (!succeeded) {
@@ -130,7 +129,7 @@ export async function POST(
 
     // Settle the reserved payment and apply it to the invoice. Idempotent with the
     // client-side verify flow — whichever runs first wins; the other is a no-op.
-    await settlePayment({
+    const settlement = await settlePayment({
       hospitalId: existingPayment.hospitalId,
       invoiceId: existingPayment.invoiceId,
       gatewayOrderId,
@@ -140,7 +139,9 @@ export async function POST(
       notes: `Online payment via ${provider} (webhook)`,
     })
 
-    return NextResponse.json({ status: 'ok' })
+    return NextResponse.json({
+      status: settlement?.outcome === 'already_processed' ? 'already_processed' : 'ok',
+    })
   } catch (err) {
     logger.error({ err }, 'Webhook processing error:')
     // Always return 200 to avoid gateway retries

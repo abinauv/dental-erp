@@ -180,17 +180,18 @@ describe('who sees what', () => {
     expect(both()).toHaveTextContent('No known allergies')
   })
 
-  it('shows doctors the infection risks on a lab order', async () => {
-    answer(none, { ...clean, hiv: true }, true)
-    as('DOCTOR', { infections: true })
-    await waitFor(() => expect(risks()).toHaveTextContent('Infection risk: HIV'))
+  it('leaves the infection risks to a page that names them next to it', async () => {
+    answer(none, { ...clean, hiv: true })
+    as('LAB_TECH', { infections: false })
+    await settled('NONE_KNOWN')
+    expect(risks()).toBeNull()
   })
 
   it('does not make "nothing recorded" look like "no risk"', async () => {
     answer(nothing, clean)
     as('LAB_TECH')
     await waitFor(() => expect(risks()).toHaveAttribute('data-infections', 'NOT_RECORDED'))
-    expect(risks()).toHaveTextContent('No infection risk is recorded. Maybe nobody asked.')
+    expect(risks()).toHaveTextContent('No infection risks are recorded. Maybe nobody asked')
     // The lab doesn't see the patient
     expect(both()).toHaveTextContent('Allergies not recorded. Ask the doctor or the front desk.')
   })
@@ -208,8 +209,11 @@ describe('who sees what', () => {
     )
   })
 
-  it('says "not shown for your role" when the server refuses, and not "none"', async () => {
-    patients.p1 = async () => ({ ok: false, status: 403, json: async () => ({}) })
+  it.each([
+    ['403', { ok: false, status: 403, json: async () => ({}) }],
+    ['access "none"', { ok: true, status: 200, json: async () => ({ medicalAccess: 'none' }) }],
+  ])('says "not shown for your role" when the server answers %s', async (_, refusal) => {
+    patients.p1 = async () => refusal
     render(<PatientAllergies patientId="p1" />)
     await settled('notShown')
     expect(label()).toHaveTextContent('Allergies are not shown for your role. Ask the doctor.')

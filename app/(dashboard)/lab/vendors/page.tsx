@@ -77,7 +77,8 @@ interface LabVendor {
   pan: string
   specializations: string
   avgTurnaround: number
-  rating: number
+  // None until somebody has rated them
+  rating: number | null
   paymentTerms: string
   creditLimit: number
   status: 'active' | 'inactive' | 'blocked'
@@ -101,6 +102,7 @@ export default function LabVendorsPage() {
   const { toast } = useToast()
   const { confirm, ConfirmDialogComponent } = useConfirmDialog()
   const [vendors, setVendors] = useState<LabVendor[]>([])
+  const ratings = vendors.flatMap((v) => (v.rating == null ? [] : [v.rating]))
   const [loading, setLoading] = useState(true)
   const [pagination, setPagination] = useState<PaginationInfo>({
     page: 1,
@@ -190,7 +192,7 @@ export default function LabVendorsPage() {
         pan: vendor.pan || '',
         specializations: vendor.specializations || '',
         avgTurnaround: vendor.avgTurnaround,
-        rating: vendor.rating,
+        rating: vendor.rating ?? 0,
         paymentTerms: vendor.paymentTerms,
         creditLimit: vendor.creditLimit,
         status: vendor.status,
@@ -375,9 +377,9 @@ export default function LabVendorsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {vendors.length > 0
-                ? (vendors.reduce((sum, v) => sum + v.rating, 0) / vendors.length).toFixed(1)
-                : '0.0'}
+              {ratings.length > 0
+                ? (ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length).toFixed(1)
+                : '–'}
             </div>
           </CardContent>
         </Card>
@@ -487,7 +489,7 @@ export default function LabVendorsPage() {
                       <TableCell>
                         <div className="flex items-center">
                           <Star className="mr-1 h-3 w-3 fill-yellow-400 text-yellow-400" />
-                          {vendor.rating.toFixed(1)}
+                          {vendor.rating?.toFixed(1) ?? '–'}
                         </div>
                       </TableCell>
                       <TableCell>{getStatusBadge(vendor.status)}</TableCell>

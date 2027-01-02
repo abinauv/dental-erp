@@ -49,6 +49,7 @@ describe('GET /api/patients/[id]/allergies', () => {
         food: null,
         askedAt: asked,
       },
+      medicalAccess: 'full',
       infections: { hepatitis: false, hepatitisType: null, hiv: false },
       canEdit: true,
     })
@@ -62,43 +63,40 @@ describe('GET /api/patients/[id]/allergies', () => {
   })
 
   it.each([
-    ['ADMIN', 200, true],
-    ['DOCTOR', 200, true],
-    ['RECEPTIONIST', 200, true],
-    ['LAB_TECH', 200, false],
-    ['ACCOUNTANT', 403, undefined],
-  ])('answers %s with %i, may change them: %s', async (role, status, canEdit) => {
+    ['ADMIN', 'full', true],
+    ['DOCTOR', 'full', true],
+    ['RECEPTIONIST', 'full', true],
+    ['LAB_TECH', 'alerts', false],
+    ['ACCOUNTANT', 'none', undefined],
+    ['SOMETHING_NEW', 'none', undefined],
+  ])('shows %s: %s, may change them: %s', async (role, medicalAccess, canEdit) => {
     recorded(penicillin)
     auth.role = role
-    const res = await GET(new Request('http://localhost/x'), ctx)
-    expect(res.status).toBe(status)
-    const body = await res.json()
+    const body = await (await GET(new Request('http://localhost/x'), ctx)).json()
+    expect(body).toMatchObject({ medicalAccess })
     expect(body.canEdit).toBe(canEdit)
-    if (status === 403) {
-      expect(body).not.toHaveProperty('allergies')
-      expect(body).not.toHaveProperty('infections')
+    if (medicalAccess === 'none') {
+      expect(body).toEqual({ medicalAccess })
       expect(prisma.patient.findFirst).not.toHaveBeenCalled()
     }
     const saved = await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: asked })
     expect(saved.status).toBe(canEdit ? 200 : 403)
   })
 
-  it('sends the infection risks, and nothing else of the history', async () => {
-    recorded({ ...penicillin, hasHepatitis: true, hepatitisType: 'B', hasHiv: false })
+  it('tells the lab about infections and "none known", and nothing else of the history', async () => {
+    recorded({
+      hasAllergies: false,
+      allergiesAskedAt: new Date(asked),
+      hasHepatitis: true,
+      hepatitisType: 'B',
+      hasHiv: false,
+      currentMedications: 'Metformin',
+    })
     auth.role = 'LAB_TECH'
     const body = await (await GET(new Request('http://localhost/x'), ctx)).json()
+    expect(body.allergies).toMatchObject({ status: 'NONE_KNOWN', askedAt: asked })
     expect(body.infections).toEqual({ hepatitis: true, hepatitisType: 'B', hiv: false })
-    const { select } = prisma.patient.findFirst.mock.calls[0][0].select.medicalHistory
-    expect(Object.keys(select).sort()).toEqual([
-      'allergiesAskedAt',
-      'drugAllergies',
-      'foodAllergies',
-      'hasAllergies',
-      'hasHepatitis',
-      'hasHiv',
-      'hepatitisType',
-      'materialAllergies',
-    ])
+    expect(JSON.stringify(body)).not.toContain('Metformin')
   })
 
   it('fails loudly: no answer that could pass for "none"', async () => {

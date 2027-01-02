@@ -236,7 +236,7 @@ export async function DELETE(
     const treatment = await prisma.treatment.findUnique({
       where: { id, hospitalId },
       include: {
-        invoiceItems: true,
+        invoiceItems: { where: { invoice: { status: { not: 'CANCELLED' } } } },
       },
     })
 

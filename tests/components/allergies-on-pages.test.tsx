@@ -134,6 +134,8 @@ const answers = {
       firstName: 'Kavya',
       lastName: 'X',
       patientPhone: '98p1',
+      medicalAccess: 'alerts',
+      medicalHistory: { hasHepatitis: true, hepatitisType: 'B' },
       labVendorId: 'v1',
       vendorName: 'Smile Lab',
       workType: 'CROWN',
@@ -196,13 +198,15 @@ describe('the allergy label', () => {
   })
 
   it.each([
-    ['a lab order', () => <LabOrderPage params={params('o1')} />],
-    ['editing a lab order', () => <LabOrderEditor orderId="o1" />],
-  ])('is on the page for %s, with the infection risks', async (_, page) => {
+    // The page itself names the infection risks; the form leaves that to the label.
+    ['a lab order', () => <LabOrderPage params={params('o1')} />, 'false', 1],
+    ['editing a lab order', () => <LabOrderEditor orderId="o1" />, null, 0],
+  ])('is on the page for %s, with the infection risks once', async (_, page, infections, named) => {
     await show(page())
     await waitFor(() => expect(label()).toHaveTextContent('p1'))
-    expect(label()).toHaveAttribute('data-infections', 'true')
+    expect(label().getAttribute('data-infections')).toBe(infections)
     expect(label().closest('form')).toBeNull()
+    expect(screen.queryAllByText('Hepatitis (B)')).toHaveLength(named)
   })
 
   it.each([

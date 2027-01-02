@@ -11,6 +11,19 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+Allergies can be recorded at last, and stay in view wherever a patient is treated. The
+medical history is shown by role, cancelling an invoice keeps it, and online payments are
+offered through Razorpay only. One small database migration.
+
+### Security
+
+- **Who sees a patient's medical history depends on their role.** Admins, doctors and
+  receptionists see all of it. Lab technicians see allergies and infection risks
+  (hepatitis, HIV), now on the lab order too. Accountants see none of it. The same goes
+  for the forms patients fill in, a dentist's notes in the timeline, the AI summary and
+  the AI chat. Whoever sees less reads that it isn't shown to their role, so that nobody
+  takes it for "nothing recorded".
+
 ### Added
 
 - **Allergies, always in view.** Every page where you treat, plan, prescribe or book now
@@ -22,9 +35,8 @@ before it are not itemized here; see the git history and the
   - says "Allergies not recorded. Ask the patient." for everybody else;
   - says so while it is still checking, and when the allergies can't be loaded.
 
-  Lab technicians see it on the lab order and on the patient's page, and below it
-  infection risks such as hepatitis or HIV, as far as they are recorded. Accountants
-  don't see it.
+  Lab technicians see it, too, together with the infection risks that are recorded
+  (hepatitis, HIV). Accountants don't.
 
 - **A place to record allergies.** There was none: the app showed allergies but had no
   field for them. Admins, doctors and receptionists can now enter them when registering
@@ -41,6 +53,10 @@ before it are not itemized here; see the git history and the
   before and after, "All dates" shows everything, and a search covers all dates unless
   you pick one. A change of filter starts on the first page again.
 - Doctors see the waitlist, which they could already change.
+- **Online payments are offered through Razorpay only.** Payments through PhonePe and
+  Paytm aren't recorded automatically, so both are hidden. If you have one of them
+  switched on, it stays, and Settings → Billing and Billing → Payments tell you to check
+  the payments in its dashboard.
 
 ### Fixed
 
@@ -53,6 +69,11 @@ before it are not itemized here; see the git history and the
 - The app's icon and the file that describes it to phones were missing or led to the
   login page, so the app could not be added to a home screen with its icon.
 - On phones, the "New Appointment" button above the queue was cut off.
+- **Cancelling an invoice keeps it.** "Cancel Invoice" used to erase an invoice without
+  payments, and with it its refunds and any checkout that was still open: money paid in
+  one of them didn't show up anywhere. The invoice now stays as cancelled, with its
+  number and its payments. Its payment plan ends, and its treatments can be billed again.
+- Reports leave cancelled invoices out of what was billed.
 
 ### Upgrading
 
@@ -61,7 +82,63 @@ before it are not itemized here; see the git history and the
   that patients gave on an intake form are still found under Forms on the patient's page;
   they aren't taken over by themselves.
 - The update adds one column to the database, for the date on which somebody asked.
-  `docker compose up -d` does that by itself, and changes nothing that is there.
+  `docker compose up -d` does that by itself, and changes nothing that is there. No
+  configuration changes.
+- **Accountants and lab technicians see less of a patient's record now.** If someone
+  needs the whole history for their work, an admin can change their role under Staff.
+- **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your
+  invoices, and record the missing ones on the invoice. Once you switch it off, it can't
+  be switched on again for now.
+- Treatments on invoices that were cancelled earlier show up as unbilled again.
+- Tools or apps of your own: an answer about a patient says in `medicalAccess` what was
+  left out (`full`, `alerts` or `none`). If `medicalHistory` is missing, it isn't shown;
+  only `null` means that nothing is recorded.
+
+## [3.4.1]
+
+Fixes for payments, installments, refunds and the patient portal, and for six everyday
+problems. No database migration.
+
+### Fixed
+
+- **An invoice's paid amount stays right when two payments come in at the same moment**,
+  or a payment and a refund. Both were saved, but the invoice counted only one, so its
+  paid amount was too low. An online payment together with one at the desk could do this
+  in every version since 2.0.0. Two payments at the desk do it in 3.3.3 and 3.4.0 only:
+  before, the second one failed with an error, and the new payment numbers in 3.3.3 took
+  that error away. For the same reason, one installment recorded by two people at once
+  was saved twice.
+- **A refunded online payment stays refunded.** When its confirmation arrived once
+  more, it counted as received again, and the invoice as paid.
+- **A refund of an online payment says what is left to do.** DentalERP records a
+  refund and doesn't send money back, but it said "Refund processed successfully". It
+  now asks you to send the money back in the gateway's dashboard.
+- **Online payments are only offered to clinics that bill in rupees.** The gateways
+  charge in rupees: elsewhere, a patient with a bill of 500 euros was charged 500
+  rupees. An online payment is also credited only to the invoice whose checkout it
+  was made in.
+- **Installments can be paid in parts**, and count as paid when nothing is left of
+  them. Any amount used to do, even 0.01, more than the installment, or a negative
+  one.
+- **An invoice is paid when its payments say so.** It can't be created or set to paid
+  by hand any more, and amounts, discounts and tax rates are checked. An amount sent
+  as text was joined to the paid amount instead of added.
+- **The patient portal shows what is really due.** Its home page left out overdue
+  invoices and all but the latest five, and a checkout that the patient had left
+  without paying had a green tick in the list of payments.
+- Lab → Vendors opens again when a vendor has no rating yet.
+- Everyone can open their own profile page, not only admins.
+- Receptionists get the list of insurers when they add a patient's insurance.
+- The weekly patient recall job runs again.
+- A treatment plan can have the same procedure for several teeth.
+- Editing a patient saves the ID number, the age and who referred them.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- **Your recorded payments and invoices stay exactly as they are.** The guide
+  [Checking that invoices match their payments](docs/CHECKING_INVOICES.md) shows how to
+  find invoices whose amounts went wrong before, and how to correct them.
 
 ## [3.4.0] - 2027-01-02
 

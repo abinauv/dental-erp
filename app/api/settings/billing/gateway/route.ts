@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { encrypt, decrypt } from '@/lib/encryption'
 import { translateError } from '@/lib/i18n/api-messages'
+import { chargesInRupees, RUPEES_ONLY } from '@/lib/payment-gateways/currency'
+import { mayUseGateway } from '@/lib/payment-gateways/unrecorded'
 
 // Short ones could be guessed, and it is all that protects the webhook.
 const MIN_WEBHOOK_SECRET = 8
@@ -84,6 +86,26 @@ export async function PUT(req: NextRequest) {
     )
   }
 
+  const existing = await prisma.paymentGatewayConfig.findUnique({
+    where: { hospitalId },
+  })
+  if (!mayUseGateway(provider, existing)) {
+    return NextResponse.json(
+      { error: await translateError('Online payments work with Razorpay only') },
+      { status: 400 }
+    )
+  }
+
+  if (isEnabled) {
+    const clinic = await prisma.hospital.findUnique({
+      where: { id: hospitalId! },
+      select: { currency: true },
+    })
+    if (clinic && !chargesInRupees(clinic)) {
+      return NextResponse.json({ error: await translateError(RUPEES_ONLY) }, { status: 400 })
+    }
+  }
+
   // A masked or missing value means "unchanged"; an empty one removes the secret.
   const newWebhookSecret =
     typeof webhookSecret === 'string' && !webhookSecret.startsWith('****')
@@ -101,10 +123,6 @@ export async function PUT(req: NextRequest) {
   }
 
   // Build update data — only encrypt secrets that are actually new (not masked)
-  const existing = await prisma.paymentGatewayConfig.findUnique({
-    where: { hospitalId },
-  })
-
   const data: Record<string, unknown> = {
     provider,
     isEnabled: isEnabled ?? false,

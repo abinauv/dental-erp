@@ -273,6 +273,7 @@ async function getFinancialAnalytics(dateFrom: Date, dateTo: Date, hospitalId: s
         gte: dateFrom,
         lte: dateTo,
       },
+      status: { not: 'CANCELLED' },
     },
     include: {
       payments: true,

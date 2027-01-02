@@ -32,17 +32,14 @@ interface PayPageProps {
     city: string | null
     state: string | null
   }
-  invoice: {
-    id: string
+  /** What is being paid, by whom. Null once it can't be paid here any more. */
+  details: {
     invoiceNo: string
     totalAmount: number
     paidAmount: number
-    balanceAmount: number
-  }
-  patient: {
-    name: string
-    phone: string
-  }
+    patientName: string
+    patientPhone: string
+  } | null
   amount: number
   isExpired: boolean
   isUsed: boolean
@@ -56,8 +53,7 @@ export function PayPage({
   locale,
   currency,
   hospital,
-  invoice,
-  patient,
+  details,
   amount,
   isExpired,
   isUsed,
@@ -70,7 +66,7 @@ export function PayPage({
   const formatCurrency = (val: number) =>
     formatAmount(val, { locale, currency, minimumFractionDigits: 0 })
 
-  const canPay = !isExpired && !isUsed && !isPaid && amount > 0
+  const canPay = !!details && !isExpired && !isUsed && !isPaid && amount > 0
 
   const initiatePayment = useCallback(async () => {
     try {
@@ -134,11 +130,11 @@ export function PayPage({
         amount: checkout.amount,
         currency: 'INR',
         name: hospital.name,
-        description: t('descriptionFor', { invoiceNo: invoice.invoiceNo }),
+        description: t('descriptionFor', { invoiceNo: details?.invoiceNo ?? '' }),
         order_id: checkout.orderId,
         prefill: {
-          name: patient.name,
-          contact: patient.phone,
+          name: details?.patientName,
+          contact: details?.patientPhone,
         },
         theme: { color: '#0f172a' },
         handler: async (response: Record<string, string>) => {
@@ -271,32 +267,34 @@ export function PayPage({
           )}
 
           {/* Invoice details */}
-          <div className="rounded-lg border p-4 space-y-3">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('invoice')}</span>
-              <span className="font-medium">{invoice.invoiceNo}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('patient')}</span>
-              <span>{patient.name}</span>
-            </div>
-            <Separator />
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('totalAmount')}</span>
-              <span>{formatCurrency(invoice.totalAmount)}</span>
-            </div>
-            {invoice.paidAmount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>{t('paidLabel')}</span>
-                <span>{formatCurrency(invoice.paidAmount)}</span>
+          {details && (
+            <div className="rounded-lg border p-4 space-y-3">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('invoice')}</span>
+                <span className="font-medium">{details.invoiceNo}</span>
               </div>
-            )}
-            <Separator />
-            <div className="flex justify-between font-semibold">
-              <span>{t('amountDue')}</span>
-              <span className="text-lg">{formatCurrency(amount)}</span>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('patient')}</span>
+                <span>{details.patientName}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('totalAmount')}</span>
+                <span>{formatCurrency(details.totalAmount)}</span>
+              </div>
+              {details.paidAmount > 0 && (
+                <div className="flex justify-between text-sm text-green-600">
+                  <span>{t('paidLabel')}</span>
+                  <span>{formatCurrency(details.paidAmount)}</span>
+                </div>
+              )}
+              <Separator />
+              <div className="flex justify-between font-semibold">
+                <span>{t('amountDue')}</span>
+                <span className="text-lg">{formatCurrency(amount)}</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Payment button / states */}
           {state === 'idle' && canPay && (
@@ -329,7 +327,7 @@ export function PayPage({
               <p className="text-sm text-muted-foreground text-center">
                 {t('successBody', {
                   amount: formatCurrency(amount),
-                  invoiceNo: invoice.invoiceNo,
+                  invoiceNo: details?.invoiceNo ?? '',
                 })}
               </p>
             </div>

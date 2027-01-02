@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { generateFormPdfHtml } from '@/lib/services/pdf-generator'
 import { translateError } from '@/lib/i18n/api-messages'
 import { contentDisposition } from '@/lib/file-safety'
+import { MEDICAL_ROLES } from '@/lib/medical-history'
 
 /**
  * GET /api/forms/[id]/pdf
@@ -12,7 +13,7 @@ import { contentDisposition } from '@/lib/file-safety'
  * content-disposition for download.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, hospitalId } = await requireAuthAndRole(MEDICAL_ROLES)
   if (error) return error
 
   const { id } = await params

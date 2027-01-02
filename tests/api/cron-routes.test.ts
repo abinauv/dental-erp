@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NotificationType } from '@/lib/generated/prisma/enums'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -656,6 +657,8 @@ describe('GET /api/cron/recall', () => {
       title: 'Weekly Patient Recall',
       entityType: 'AIInsight',
       entityId: 'recall',
+      // One the database knows
+      type: NotificationType.INFO,
     })
   })
 

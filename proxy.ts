@@ -21,6 +21,9 @@ const roleRoutes: Record<string, string[]> = {
   '/communications': ['ADMIN', 'RECEPTIONIST'],
 }
 
+// Pages under a gated prefix that are everyone's own: name, language, password.
+const ownPages = ['/settings/profile']
+
 // Public routes that don't require authentication.
 //
 // Everything under /portal and /pay is patient-facing and must not be gated by
@@ -95,7 +98,8 @@ export default async function proxy(req: NextRequest) {
   }
 
   // Role-based access for the gated prefixes.
-  const gatedPrefix = Object.keys(roleRoutes).find((p) => pathname.startsWith(p))
+  const gatedPrefix =
+    !ownPages.includes(pathname) && Object.keys(roleRoutes).find((p) => pathname.startsWith(p))
   if (gatedPrefix) {
     // Fail closed: a role we can't read is not a role that's allowed in.
     const role = await getSessionRole(req)

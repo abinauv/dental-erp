@@ -5,6 +5,7 @@ import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
 import { allergyRecord } from '@/lib/allergies'
+import { MEDICAL_ROLES } from '@/lib/medical-history'
 
 /**
  * POST /api/ai/analyze
@@ -16,7 +17,7 @@ import { allergyRecord } from '@/lib/allergies'
  * Body: { type, patientId?, data? }
  */
 export async function POST(req: Request) {
-  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, user, hospitalId } = await requireAuthAndRole(MEDICAL_ROLES)
   if (error || !user || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })

@@ -192,6 +192,7 @@ describe('8.1 CRUD Operations', () => {
         firstName: 'John',
         lastName: 'Doe',
         hospitalId: HOSPITAL_A,
+        treatments: [],
       })
 
       const req = makeRequest(`/api/patients/${PATIENT_ID}`)

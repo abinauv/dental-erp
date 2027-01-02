@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { withoutClinicalText } from '@/lib/medical-history'
 
 /**
  * Whitelisted query specs — maps "model" names to safe Prisma query builders.
@@ -165,6 +166,7 @@ export async function POST(req: Request) {
   let rows: any[]
   try {
     rows = await builder(hospitalId, spec.filters || {}, limit)
+    if (spec.model === 'treatment') rows = rows.map((row) => withoutClinicalText(row, user.role))
   } catch (err) {
     return NextResponse.json(
       { error: await translateError(err instanceof Error ? err.message : 'Query execution error') },

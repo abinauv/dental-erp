@@ -16,6 +16,7 @@ const savedUser = {
   isHospitalAdmin: true,
   isActive: true,
   mustChangePassword: false,
+  hospital: { isActive: true },
 }
 
 describe('a web session', () => {
@@ -67,8 +68,9 @@ describe('a web session', () => {
     expect(user?.hospitalId).toBe('h2')
   })
 
-  it('ends when the account is deactivated or gone', async () => {
-    for (const user of [{ ...savedUser, isActive: false }, null]) {
+  it('ends when the account or its clinic is deactivated or gone', async () => {
+    const closed = { ...savedUser, hospital: { isActive: false } }
+    for (const user of [{ ...savedUser, isActive: false }, closed, null]) {
       h.findUnique.mockResolvedValue(user)
       const result = await requireAuthAndRole()
       expect(result.error?.status).toBe(401)

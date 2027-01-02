@@ -120,6 +120,7 @@ const mockPrismaClient = {
   // Payment
   payment: {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),

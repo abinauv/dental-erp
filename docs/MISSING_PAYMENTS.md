@@ -24,7 +24,8 @@ no money is missing.
 Signs you may remember: a patient says "I have paid" and the invoice is open, or a patient
 saw a technical message in English after paying.
 
-If you use PhonePe or Paytm, compare all payments there with DentalERP as well.
+If you use PhonePe or Paytm, compare all payments there with DentalERP as well. Payments
+through these two aren't recorded automatically in any version.
 
 ## Before you update: save the log
 
@@ -90,3 +91,6 @@ Take care in these cases:
 - **The invoice was cancelled.** The app refuses the payment too. Write a new invoice, or send
   the money back.
 - **The patient got payment reminders.** An apology is in order.
+
+To check that every invoice matches the payments recorded on it, see
+[Checking that invoices match their payments](CHECKING_INVOICES.md).

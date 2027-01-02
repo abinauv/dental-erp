@@ -3,8 +3,11 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { changePaid, withInvoice } from '@/lib/invoice-payments'
+import { moneyFrom } from '@/lib/money'
 
-// POST - Process refund for a payment
+// POST - Record a refund for a payment. The gateway isn't asked to send anything
+// back: for an online payment the clinic does that there.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
@@ -28,7 +31,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { refundAmount, refundReason } = body
 
     // Validate refund amount
-    if (!refundAmount || refundAmount <= 0) {
+    const refund = moneyFrom(refundAmount)
+    if (!refund) {
       return NextResponse.json(
         { error: await translateError('Valid refund amount is required') },
         { status: 400 }
@@ -38,78 +42,53 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Check if payment exists
     const existingPayment = await prisma.payment.findUnique({
       where: { id, hospitalId },
-      include: {
-        invoice: true,
-      },
+      select: { invoiceId: true },
     })
 
-    if (!existingPayment) {
+    const result =
+      existingPayment &&
+      (await withInvoice(hospitalId, existingPayment.invoiceId, async (tx, invoice) => {
+        const payment = await tx.payment.findUniqueOrThrow({ where: { id } })
+
+        // Once: a refunded payment isn't a completed one any more
+        if (payment.status === 'REFUNDED') {
+          return { error: 'Payment has already been refunded' }
+        }
+        if (payment.status !== 'COMPLETED') {
+          return { error: 'Can only refund completed payments' }
+        }
+        if (refund.gt(payment.amount)) {
+          return {
+            error: 'Refund amount ({refund}) exceeds payment amount ({amount})',
+            values: { refund: refund.toNumber(), amount: String(payment.amount) },
+          }
+        }
+
+        await tx.payment.update({
+          where: { id },
+          data: {
+            status: 'REFUNDED',
+            refundAmount: refund,
+            refundDate: new Date(),
+            refundReason,
+          },
+        })
+        await changePaid(tx, invoice, refund.negated())
+        return { gateway: payment.gateway }
+      }))
+
+    if (!result) {
       return NextResponse.json(
         { error: await translateError('Payment not found') },
         { status: 404 }
       )
     }
-
-    // Only allow refund on completed payments
-    if (existingPayment.status !== 'COMPLETED') {
+    if (result.error) {
       return NextResponse.json(
-        { error: await translateError('Can only refund completed payments') },
+        { error: await translateError(result.error, result.values) },
         { status: 400 }
       )
     }
-
-    // Check if already refunded
-    if (existingPayment.refundAmount && Number(existingPayment.refundAmount) > 0) {
-      return NextResponse.json(
-        { error: await translateError('Payment has already been refunded') },
-        { status: 400 }
-      )
-    }
-
-    // Check if refund amount exceeds payment amount
-    if (refundAmount > Number(existingPayment.amount)) {
-      return NextResponse.json(
-        {
-          error: await translateError(
-            'Refund amount ({refund}) exceeds payment amount ({amount})',
-            { refund: refundAmount, amount: String(existingPayment.amount) }
-          ),
-        },
-        { status: 400 }
-      )
-    }
-
-    // Process refund
-    await prisma.payment.update({
-      where: { id, hospitalId },
-      data: {
-        status: 'REFUNDED',
-        refundAmount,
-        refundDate: new Date(),
-        refundReason,
-      },
-    })
-
-    // Update invoice amounts
-    const newPaidAmount = Number(existingPayment.invoice.paidAmount) - refundAmount
-    const newBalanceAmount = Number(existingPayment.invoice.totalAmount) - newPaidAmount
-
-    // Determine new invoice status
-    let newStatus = existingPayment.invoice.status
-    if (newPaidAmount <= 0) {
-      newStatus = 'REFUNDED'
-    } else if (newBalanceAmount > 0) {
-      newStatus = 'PARTIALLY_PAID'
-    }
-
-    await prisma.invoice.update({
-      where: { id: existingPayment.invoiceId },
-      data: {
-        paidAmount: newPaidAmount,
-        balanceAmount: newBalanceAmount,
-        status: newStatus,
-      },
-    })
 
     // Return updated payment with invoice
     const updatedPayment = await prisma.payment.findUnique({
@@ -137,7 +116,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     })
 
     return NextResponse.json({
-      message: 'Refund processed successfully',
+      message: result.gateway
+        ? 'Refund recorded. Send the money back at the payment gateway: DentalERP does not do that.'
+        : 'Refund recorded',
+      sentByGateway: false,
       payment: updatedPayment,
     })
   } catch (error) {

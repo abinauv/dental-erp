@@ -219,7 +219,8 @@ export default function PaymentPlanDetailPage({ params }: { params: Promise<{ id
 
   const openPayDialog = (schedule: Schedule) => {
     setPayScheduleId(schedule.id)
-    setPayAmount(schedule.amount)
+    // What is left of it, when a part was paid already
+    setPayAmount(Math.round((schedule.amount - (schedule.paidAmount ?? 0)) * 100) / 100)
     setPayMethod('CASH')
     setPayTransactionId('')
     setPayDialog(true)
