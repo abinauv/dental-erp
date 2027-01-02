@@ -90,3 +90,6 @@ Take care in these cases:
 - **The invoice was cancelled.** The app refuses the payment too. Write a new invoice, or send
   the money back.
 - **The patient got payment reminders.** An apology is in order.
+
+To check that every invoice matches the payments recorded on it, see
+[Checking that invoices match their payments](CHECKING_INVOICES.md).

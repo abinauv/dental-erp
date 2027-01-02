@@ -16,8 +16,12 @@ problems. No database migration.
 
 ### Fixed
 
-- **An invoice's paid amount stays right when two things happen at once**, such as two
-  payments, or a payment and a refund. One of them used to be missing from it.
+- **An invoice's paid amount stays right when two payments come in at the same moment**,
+  or a payment and a refund. Both were saved, but the invoice counted only one, so its
+  paid amount was too low. An online payment together with one at the desk could do this
+  in every version since 2.0.0. Two payments at the desk do it in 3.3.3 and 3.4.0 only:
+  before, the second one failed with an error, and the new payment numbers in 3.3.3 took
+  that error away.
 - **A refunded online payment stays refunded.** When its confirmation arrived once
   more, it counted as received again, and the invoice as paid.
 - **A refund of an online payment says what is left to do.** DentalERP records a
@@ -46,10 +50,9 @@ problems. No database migration.
 ### Upgrading
 
 - No migrations and no configuration changes.
-- **Your recorded payments stay exactly as they are.** To find invoices whose paid
-  amount was wrong before, run
-  [check-payments.sql](scripts/check-payments.sql) on your database: it lists what
-  doesn't add up and changes nothing. The file says how.
+- **Your recorded payments and invoices stay exactly as they are.** The guide
+  [Checking that invoices match their payments](docs/CHECKING_INVOICES.md) shows how to
+  find invoices whose amounts went wrong before, and how to correct them.
 
 ## [3.4.0]
 
