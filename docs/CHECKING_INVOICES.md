@@ -17,7 +17,8 @@ No payment is lost in these cases: every one is listed on its invoice and under
   with an error.
 - **A refunded online payment** could count as received again.
 - **An invoice** could be created or set to paid without a payment.
-- **An installment** counted as paid, whatever amount was entered.
+- **An installment** counted as paid, whatever amount was entered. And if two people
+  recorded the same one at the same moment, it was saved twice (3.3.3 and 3.4.0).
 
 All of this is rare in daily work. Checking takes a minute.
 
@@ -35,17 +36,17 @@ This only reads, and works with every version from 2.0.0 on. Nothing listed mean
 everything adds up. Each line starts with the clinic and the invoice, and a letter says
 what it is about:
 
-| Line | What it means                                                                       | What to do                                                                                                       |
-| ---- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| A    | The invoice has a paid amount, but no payments                                      | Nothing, if it was imported from a file: the paid amount came from there. Otherwise see [step 3](#3-the-invoice) |
-| B    | The paid amount differs from the payments                                           | Compare the payments with your cash book, then [step 3](#3-the-invoice)                                          |
-| C    | The open amount or the status doesn't fit, such as "paid" with an amount open       | [Step 3](#3-the-invoice). If the patient did pay, record the payment afterwards                                  |
-| D    | A payment was refunded, and counts as received again                                | If you gave the money back, record the refund again: Billing → Payments → Process refund. The invoice follows    |
-| E    | A payment of 0 or less                                                              | [Step 1](#1-a-payment-of-0-or-less), then step 3                                                                 |
-| F    | An installment counts as paid, but less than its amount was paid                    | [Step 2](#2-an-installment)                                                                                      |
-| G    | Your clinic bills in another currency, but the patient was charged this many rupees | Agree with the patient. Online payments only work in rupees                                                      |
-| H    | A checkout that was opened and never confirmed                                      | Usually the patient changed their mind. Compare with your payment gateway                                        |
-| I    | An online payment whose order wasn't saved when the checkout opened                 | Usually right. Compare the invoice with the one your payment gateway names                                       |
+| Line | What it means                                                                       | What to do                                                                                                                                     |
+| ---- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | The invoice has a paid amount, but no payments                                      | Nothing, if it was imported from a file: the paid amount came from there. Otherwise see [step 3](#3-the-invoice)                               |
+| B    | The paid amount differs from the payments                                           | Compare the payments with your cash book. Is one of them there twice? [Step 1](#1-a-payment-that-never-came-in). Then [step 3](#3-the-invoice) |
+| C    | The open amount or the status doesn't fit, such as "paid" with an amount open       | [Step 3](#3-the-invoice). If the patient did pay, record the payment afterwards                                                                |
+| D    | A payment was refunded, and counts as received again                                | If you gave the money back, record the refund again: Billing → Payments → Process refund. The invoice follows                                  |
+| E    | A payment of 0 or less                                                              | [Step 1](#1-a-payment-that-never-came-in), then step 3                                                                                         |
+| F    | An installment counts as paid, but less than its amount was paid                    | [Step 2](#2-an-installment)                                                                                                                    |
+| G    | Your clinic bills in another currency, but the patient was charged this many rupees | Agree with the patient. Online payments only work in rupees                                                                                    |
+| H    | A checkout that was opened and never confirmed                                      | Usually the patient changed their mind. Compare with your payment gateway                                                                      |
+| I    | An online payment whose order wasn't saved when the checkout opened                 | Usually right. Compare the invoice with the one your payment gateway names                                                                     |
 
 ## Correct them
 
@@ -59,15 +60,28 @@ The commands below change your database directly, and the audit log doesn't reco
 Note what you change and why. In each one, replace `THE_ID` with the last column of the
 list. Do the steps in this order, because step 3 adds up the payments.
 
-### 1. A payment of 0 or less
+### 1. A payment that never came in
 
-This cancels the payment. It stays in the list, but no longer counts:
+This is for a payment of 0 or less (line E), or one that was saved twice. For line E, the
+list has the payment's ID. Otherwise, list the payments of the invoice first, with the
+invoice's ID from the list:
+
+```bash
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -t "$MYSQL_DATABASE"' <<'SQL'
+SELECT id, paymentNo, paymentDate, amount, paymentMethod, status, transactionId, notes
+FROM Payment WHERE invoiceId = 'THE_ID' ORDER BY createdAt;
+SQL
+```
+
+Then cancel the payment that never came in. It stays in the list, but no longer counts:
 
 ```bash
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' <<'SQL'
-UPDATE Payment SET status = 'CANCELLED' WHERE id = 'THE_ID' AND amount <= 0;
+UPDATE Payment SET status = 'CANCELLED' WHERE id = 'THE_ID' AND status = 'COMPLETED';
 SQL
 ```
+
+Don't use this for money that you received and gave back: that is a refund.
 
 ### 2. An installment
 

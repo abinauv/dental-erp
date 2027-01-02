@@ -21,7 +21,8 @@ problems. No database migration.
   paid amount was too low. An online payment together with one at the desk could do this
   in every version since 2.0.0. Two payments at the desk do it in 3.3.3 and 3.4.0 only:
   before, the second one failed with an error, and the new payment numbers in 3.3.3 took
-  that error away.
+  that error away. For the same reason, one installment recorded by two people at once
+  was saved twice.
 - **A refunded online payment stays refunded.** When its confirmation arrived once
   more, it counted as received again, and the invoice as paid.
 - **A refund of an online payment says what is left to do.** DentalERP records a
