@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from '@/lib/password-policy.server'
@@ -137,7 +137,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         if (role) userUpdateData.role = role
         if (isActive !== undefined) userUpdateData.isActive = isActive
         if (newPassword) {
-          userUpdateData.password = await bcrypt.hash(newPassword, 10)
+          userUpdateData.password = await hashPassword(newPassword)
           // A password an admin sets for someone else only gets them in once:
           // they're asked for their own at their next sign-in.
           userUpdateData.mustChangePassword = existingStaff.userId !== session.user.id

@@ -5,10 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/prisma', () => import('../__mocks__/prisma'))
 
-vi.mock('bcryptjs', () => ({
-  default: {
-    hash: vi.fn().mockResolvedValue('$2a$10$hashedpassword'),
-  },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('$2a$10$hashedpassword'),
 }))
 
 vi.mock('@/lib/api-helpers', () => ({

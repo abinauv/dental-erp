@@ -3,9 +3,9 @@ import { prismaAdapter } from 'better-auth/adapters/prisma'
 import { nextCookies } from 'better-auth/next-js'
 import { genericOAuth, customSession } from 'better-auth/plugins'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import bcrypt from 'bcryptjs'
 import { prisma } from './prisma'
 import { mirrorCredentialPassword } from './auth-credentials'
+import * as passwordHash from './password-hash'
 import {
   afterPasswordReset,
   checkNewPassword,
@@ -44,10 +44,10 @@ import { recordSignIn } from './audit-log'
 // Keep bcrypt for both hashing new passwords and verifying existing hashes, so
 // the migration needs no password resets. Exported for tests.
 export function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10)
+  return passwordHash.hashPassword(password)
 }
 export function verifyPassword(data: { password: string; hash: string }): Promise<boolean> {
-  return bcrypt.compare(data.password, data.hash)
+  return passwordHash.verifyPassword(data.password, data.hash)
 }
 
 const oidcIssuer = process.env.OIDC_ISSUER

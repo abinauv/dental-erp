@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { prisma } from '@/lib/prisma'
 import { generateUniqueSlug, generateToken, PLAN_LIMITS } from '@/lib/api-helpers'
 import { Plan, Role } from '@/lib/generated/prisma/enums'
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const slug = await generateUniqueSlug(hospitalName)
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await hashPassword(password)
 
     // Generate email verification token
     const verificationToken = generateToken(32)

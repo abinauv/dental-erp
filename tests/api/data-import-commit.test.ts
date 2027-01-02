@@ -25,8 +25,8 @@ vi.mock('@/lib/storage', async (importOriginal) => {
   return { ...actual, getStorage: () => mockStorage }
 })
 vi.mock('@/lib/import/parsers', () => mockParsers)
-vi.mock('bcryptjs', () => ({
-  default: { hash: vi.fn().mockResolvedValue('hashed-password') },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('hashed-password'),
 }))
 
 const mod = await import('@/app/api/data-import/commit/route')
@@ -179,7 +179,7 @@ describe('POST /api/data-import/commit', () => {
     }
 
     it('returns each new account’s temporary password once, uncached', async () => {
-      const bcrypt = (await import('bcryptjs')).default as any
+      const { hashPassword } = await import('@/lib/password-hash')
 
       const res = await importStaffRows([
         { Name: 'Asha Rao', Email: 'asha@clinic.test', Phone: '9876500001', Role: 'Doctor' },
@@ -193,7 +193,7 @@ describe('POST /api/data-import/commit', () => {
       // The password handed back is the one whose hash was stored.
       const temporaryPassword = body.credentials[0].temporaryPassword
       expect(temporaryPassword).toMatch(/^[A-Za-z0-9_-]{12}$/)
-      expect(bcrypt.hash).toHaveBeenCalledWith(temporaryPassword, 10)
+      expect(hashPassword).toHaveBeenCalledWith(temporaryPassword)
     })
 
     it('maps role names onto the app’s roles, and unknown ones to RECEPTIONIST', async () => {

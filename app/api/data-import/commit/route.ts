@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { fileDates } from '@/lib/import/dates'
 import { parseFile } from '@/lib/import/parsers'
 import { ENTITY_SCHEMAS, coerceValue } from '@/lib/import/schema-definitions'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { randomBytes } from 'crypto'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
@@ -392,7 +392,7 @@ async function importStaff(
         row.employeeId || (await generateId(hospitalId, 'staff', 'EMP', 'employeeId'))
       // 72 random bits, URL-safe so it survives copy and paste.
       const tempPassword = randomBytes(9).toString('base64url')
-      const hashedPassword = await bcrypt.hash(tempPassword, 10)
+      const hashedPassword = await hashPassword(tempPassword)
       const role = normalizeStaffRole(row.role)
 
       await prisma.$transaction(async (tx) => {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import bcrypt from 'bcryptjs'
+import { verifyPassword } from '@/lib/password-hash'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { SignJWT } from 'jose'
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const passwordMatch = await bcrypt.compare(password, user.password)
+    const passwordMatch = await verifyPassword(password, user.password)
     if (!passwordMatch) {
       return NextResponse.json(
         { error: await translateError('Invalid credentials') },

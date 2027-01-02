@@ -75,6 +75,11 @@ COPY --from=builder /app/prisma.config.ts ./
 # Fail the build, not a deployment, if the CLI can't load.
 RUN node node_modules/prisma/build/index.js migrate deploy --help > /dev/null
 
+# Likewise for the compiled password hashing (lib/password-hash.ts). Without its
+# binary for this platform the app still works, but each sign-in holds up
+# everyone else, and only a line in the log would say so.
+RUN node -e "require('@node-rs/bcrypt').hashSync('check', { cost: 4 })"
+
 # Create uploads directory
 RUN mkdir -p uploads && chown nextjs:nodejs uploads
 

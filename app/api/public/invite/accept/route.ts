@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { prisma } from '@/lib/prisma'
 import { StaffInviteStatus, Role } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
     }
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await hashPassword(password)
 
     // Generate employee ID
     const staffCount = await prisma.staff.count({
