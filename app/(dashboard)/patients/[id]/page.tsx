@@ -651,7 +651,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             </Card>
 
             {/* Medical History Summary (the patients list's "Medical history" links here) */}
-            <Card id="medical-history" className="scroll-mt-4">
+            <Card id="medical-history" className="scroll-mt-16">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Heart className="h-4 w-4" />

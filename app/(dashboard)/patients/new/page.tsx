@@ -22,7 +22,8 @@ import { RegionField } from '@/components/geo/region-field'
 import { getLocaleDefaults } from '@/lib/i18n/config'
 import { DuplicateDetector } from '@/components/ai/duplicate-detector'
 import { AllergyFields, allergyInput } from '@/components/patients/allergy-fields'
-import { allergyProblem, type AllergyProblem } from '@/lib/allergies'
+import { ALLERGY_EDITORS, allergyProblem, type AllergyProblem } from '@/lib/allergies'
+import { useRole } from '@/components/layout/role-context'
 
 const BLOOD_GROUPS = [
   { value: 'A_POSITIVE', label: 'A+' },
@@ -44,6 +45,8 @@ export default function NewPatientPage() {
   const clinicCountry = getLocaleDefaults(useLocale()).country
   const tAllergies = useTranslations('patients.allergies')
   const [submitting, setSubmitting] = useState(false)
+  const role = useRole()
+  const asksAllergies = !role || ALLERGY_EDITORS.includes(role)
   const [allergies, setAllergies] = useState(() => allergyInput())
   const [allergiesProblem, setAllergiesProblem] = useState<AllergyProblem | null>(null)
 
@@ -104,7 +107,7 @@ export default function NewPatientPage() {
         firstName: form.firstName,
         lastName: form.lastName,
         phone: form.phone,
-        allergies,
+        ...(asksAllergies && { allergies }),
       }
 
       if (form.dateOfBirth) payload.dateOfBirth = form.dateOfBirth
@@ -328,22 +331,24 @@ export default function NewPatientPage() {
         </Card>
 
         {/* Allergies */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{tAllergies('title')}</CardTitle>
-            <CardDescription>{tAllergies('question')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <AllergyFields
-              value={allergies}
-              onChange={(next) => {
-                setAllergies(next)
-                setAllergiesProblem(null)
-              }}
-              problem={allergiesProblem}
-            />
-          </CardContent>
-        </Card>
+        {asksAllergies && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{tAllergies('title')}</CardTitle>
+              <CardDescription>{tAllergies('question')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <AllergyFields
+                value={allergies}
+                onChange={(next) => {
+                  setAllergies(next)
+                  setAllergiesProblem(null)
+                }}
+                problem={allergiesProblem}
+              />
+            </CardContent>
+          </Card>
+        )}
 
         {/* Additional Details */}
         <Card>

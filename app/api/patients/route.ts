@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole, checkPatientLimit } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
-import { allergyColumns, allergyProblem } from '@/lib/allergies'
+import { ALLERGY_EDITORS, allergyColumns, allergyProblem } from '@/lib/allergies'
 
 // Generate unique patient ID for the hospital
 async function generatePatientId(hospitalId: string): Promise<string> {
@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new patient
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -167,6 +167,11 @@ export async function POST(request: NextRequest) {
         { error: await translateError('First name, last name, and phone are required') },
         { status: 400 }
       )
+    }
+
+    // The form doesn't ask them either (app/(dashboard)/patients/new).
+    if (allergies && !ALLERGY_EDITORS.includes(user.role)) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
     }
 
     if (allergies && allergyProblem(allergies)) {

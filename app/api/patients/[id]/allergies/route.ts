@@ -6,10 +6,13 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import {
   ALLERGY_EDITORS,
+  ALLERGY_READERS,
   ALLERGY_SELECT,
+  INFECTION_SELECT,
   allergyColumns,
   allergyProblem,
   allergyRecord,
+  infectionRisks,
   type AllergyInput,
 } from '@/lib/allergies'
 
@@ -18,15 +21,16 @@ type Context = { params: Promise<{ id: string }> }
 const find = (id: string, hospitalId: string) =>
   prisma.patient.findFirst({
     where: { id, hospitalId },
-    select: { id: true, medicalHistory: { select: ALLERGY_SELECT } },
+    select: { id: true, medicalHistory: { select: { ...ALLERGY_SELECT, ...INFECTION_SELECT } } },
   })
 
 const fail = async (message: string, status: number, extra?: object) =>
   NextResponse.json({ error: await translateError(message), ...extra }, { status })
 
-// GET /api/patients/[id]/allergies — what the allergy label shows
+// GET /api/patients/[id]/allergies — what the allergy label shows. Somebody who
+// may not see it gets a 403, which the label tells apart from "nothing recorded".
 export async function GET(_req: NextRequest, { params }: Context) {
-  const { error, user, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole(ALLERGY_READERS)
   if (error || !hospitalId) return error || fail('Unauthorized', 401)
 
   try {
@@ -34,6 +38,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
     if (!patient) return fail('Patient not found', 404)
     return NextResponse.json({
       allergies: allergyRecord(patient.medicalHistory),
+      infections: infectionRisks(patient.medicalHistory),
       canEdit: ALLERGY_EDITORS.includes(user.role),
     })
   } catch (err) {

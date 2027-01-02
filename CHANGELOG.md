@@ -21,6 +21,11 @@ before it are not itemized here; see the git history and the
   - says "No known allergies" only if somebody asked, with the date;
   - says "Allergies not recorded. Ask the patient." for everybody else;
   - says so while it is still checking, and when the allergies can't be loaded.
+
+  Lab technicians see it on the lab order and on the patient's page, and below it
+  infection risks such as hepatitis or HIV, as far as they are recorded. Accountants
+  don't see it.
+
 - **A place to record allergies.** There was none: the app showed allergies but had no
   field for them. Admins, doctors and receptionists can now enter them when registering
   a patient, and later from the line itself, without leaving the page they are on. The

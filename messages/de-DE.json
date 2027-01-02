@@ -1293,6 +1293,7 @@
     },
     "allergies": {
       "title": "Allergien",
+      "titleWithInfections": "Allergien und Infektionsrisiken",
       "question": "Hat der Patient Allergien?",
       "answer": {
         "ALLERGIC": "Ja, der Patient ist allergisch",
@@ -1330,12 +1331,22 @@
         "NONE_KNOWN": "Keine bekannten Allergien",
         "NOT_RECORDED": "Allergien nicht eingetragen. Bitte den Patienten fragen.",
         "failed": "Allergien konnten nicht geladen werden. Bitte nicht davon ausgehen, dass es keine gibt.",
+        "notShown": "Allergien werden für Ihre Rolle nicht angezeigt. Bitte den Arzt fragen.",
         "loading": "Allergien werden geprüft…"
       },
+      "askTheClinic": "Allergien nicht eingetragen. Bitte in der Praxis nachfragen.",
       "askedOn": "(gefragt am {date})",
       "retry": "Erneut versuchen",
       "record": "Eintragen",
-      "change": "Ändern"
+      "change": "Ändern",
+      "infections": {
+        "recorded": "Infektionsrisiko: {infections}",
+        "hepatitis": "Hepatitis",
+        "hepatitisType": "Hepatitis {type}",
+        "hiv": "HIV",
+        "notRecorded": "Kein Infektionsrisiko eingetragen. Vielleicht wurde nicht danach gefragt.",
+        "unknown": "Infektionsrisiken konnten nicht geprüft werden. Bitte nicht davon ausgehen, dass es keine gibt."
+      }
     }
   },
   "appointments": {

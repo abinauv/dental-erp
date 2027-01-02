@@ -49,6 +49,7 @@ describe('GET /api/patients/[id]/allergies', () => {
         food: null,
         askedAt: asked,
       },
+      infections: { hepatitis: false, hepatitisType: null, hiv: false },
       canEdit: true,
     })
     expect(prisma.patient.findFirst.mock.calls[0][0].where).toEqual({ id: 'p1', hospitalId: 'h1' })
@@ -60,22 +61,44 @@ describe('GET /api/patients/[id]/allergies', () => {
     expect(body.allergies.status).toBe('NOT_RECORDED')
   })
 
-  it('shows them to every role, but lets only those who ask the patient change them', async () => {
-    recorded(null)
-    const canEdit = {}
-    for (const role of ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH']) {
-      auth.role = role
-      canEdit[role] = (await (await GET(new Request('http://localhost/x'), ctx)).json()).canEdit
-      const saved = (await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: null })).status
-      expect(saved).toBe(canEdit[role] ? 200 : 403)
+  it.each([
+    ['ADMIN', 200, true],
+    ['DOCTOR', 200, true],
+    ['RECEPTIONIST', 200, true],
+    ['LAB_TECH', 200, false],
+    ['ACCOUNTANT', 403, undefined],
+  ])('answers %s with %i, may change them: %s', async (role, status, canEdit) => {
+    recorded(penicillin)
+    auth.role = role
+    const res = await GET(new Request('http://localhost/x'), ctx)
+    expect(res.status).toBe(status)
+    const body = await res.json()
+    expect(body.canEdit).toBe(canEdit)
+    if (status === 403) {
+      expect(body).not.toHaveProperty('allergies')
+      expect(body).not.toHaveProperty('infections')
+      expect(prisma.patient.findFirst).not.toHaveBeenCalled()
     }
-    expect(canEdit).toEqual({
-      ADMIN: true,
-      DOCTOR: true,
-      RECEPTIONIST: true,
-      ACCOUNTANT: false,
-      LAB_TECH: false,
-    })
+    const saved = await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: asked })
+    expect(saved.status).toBe(canEdit ? 200 : 403)
+  })
+
+  it('sends the infection risks, and nothing else of the history', async () => {
+    recorded({ ...penicillin, hasHepatitis: true, hepatitisType: 'B', hasHiv: false })
+    auth.role = 'LAB_TECH'
+    const body = await (await GET(new Request('http://localhost/x'), ctx)).json()
+    expect(body.infections).toEqual({ hepatitis: true, hepatitisType: 'B', hiv: false })
+    const { select } = prisma.patient.findFirst.mock.calls[0][0].select.medicalHistory
+    expect(Object.keys(select).sort()).toEqual([
+      'allergiesAskedAt',
+      'drugAllergies',
+      'foodAllergies',
+      'hasAllergies',
+      'hasHepatitis',
+      'hasHiv',
+      'hepatitisType',
+      'materialAllergies',
+    ])
   })
 
   it('fails loudly: no answer that could pass for "none"', async () => {
@@ -176,6 +199,17 @@ describe('POST /api/patients with allergies', () => {
       allergies: { status: 'NOT_RECORDED' },
     })
     expect(history.create).toEqual({ hasDiabetes: true, hasAllergies: true })
+  })
+
+  it('takes them only from those who ask the patient', async () => {
+    for (const role of ['LAB_TECH', 'ACCOUNTANT']) {
+      auth.role = role
+      const { res, history } = await create({ allergies: { status: 'NONE_KNOWN' } })
+      expect(res.status).toBe(403)
+      expect(history).toBeUndefined()
+      expect((await create({})).res.status).toBe(201)
+      prisma.patient.create.mockClear()
+    }
   })
 
   it('refuses an allergy without a substance', async () => {

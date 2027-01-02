@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 
 // The lab list's colours for each status.
 const STATUS_STYLES: Record<string, string> = {
@@ -192,6 +193,8 @@ export default function LabOrderPage({ params }: { params: Promise<{ id: string 
           </Button>
         </div>
       </div>
+
+      <PatientAllergies patientId={order.patientId} infections />
 
       <Card>
         <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center">

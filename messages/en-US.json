@@ -1293,6 +1293,7 @@
     },
     "allergies": {
       "title": "Allergies",
+      "titleWithInfections": "Allergies and infection risks",
       "question": "Does the patient have allergies?",
       "answer": {
         "ALLERGIC": "Yes, the patient is allergic",
@@ -1330,12 +1331,22 @@
         "NONE_KNOWN": "No known allergies",
         "NOT_RECORDED": "Allergies not recorded. Ask the patient.",
         "failed": "Allergies could not be loaded. Do not assume there are none.",
+        "notShown": "Allergies are not shown for your role. Ask the doctor.",
         "loading": "Checking allergies…"
       },
+      "askTheClinic": "Allergies not recorded. Ask the doctor or the front desk.",
       "askedOn": "(asked on {date})",
       "retry": "Try again",
       "record": "Record",
-      "change": "Change"
+      "change": "Change",
+      "infections": {
+        "recorded": "Infection risk: {infections}",
+        "hepatitis": "hepatitis",
+        "hepatitisType": "hepatitis {type}",
+        "hiv": "HIV",
+        "notRecorded": "No infection risk is recorded. Maybe nobody asked.",
+        "unknown": "Infection risks could not be checked. Do not assume there are none."
+      }
     }
   },
   "appointments": {

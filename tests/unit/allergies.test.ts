@@ -4,6 +4,7 @@ import {
   allergyColumns,
   allergyProblem,
   allergyRecord,
+  infectionRisks,
   substance,
 } from '@/lib/allergies'
 
@@ -128,6 +129,36 @@ describe('allergyProblem', () => {
     expect(allergyProblem({ status: 'ALLERGIC', food: long(ALLERGY_MAX_LENGTH.food + 1) })).toBe(
       'tooLong'
     )
+  })
+})
+
+describe('infectionRisks', () => {
+  const nothing = { hepatitis: false, hepatitisType: null, hiv: false }
+
+  it('names what is recorded', () => {
+    expect(infectionRisks({ hasHiv: true })).toEqual({ ...nothing, hiv: true })
+    expect(infectionRisks({ hasHepatitis: true })).toEqual({ ...nothing, hepatitis: true })
+    for (const hepatitisType of ['B', 'Hepatitis B', 'hep. B', ' hep B ']) {
+      expect(infectionRisks({ hasHepatitis: true, hepatitisType }), hepatitisType).toEqual({
+        ...nothing,
+        hepatitis: true,
+        hepatitisType: 'B',
+      })
+    }
+  })
+
+  it('counts a type without the tick, and the tick with an empty type', () => {
+    expect(infectionRisks({ hasHepatitis: false, hepatitisType: 'C' }).hepatitis).toBe(true)
+    expect(infectionRisks({ hasHepatitis: false, hepatitisType: 'yes' }).hepatitis).toBe(true)
+    expect(infectionRisks({ hasHepatitis: true, hepatitisType: 'unknown' })).toEqual({
+      ...nothing,
+      hepatitis: true,
+    })
+  })
+
+  it('names nothing when nothing is recorded', () => {
+    expect(infectionRisks(null)).toEqual(nothing)
+    expect(infectionRisks({ hasHepatitis: false, hepatitisType: 'negative' })).toEqual(nothing)
   })
 })
 

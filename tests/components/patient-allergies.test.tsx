@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { PatientAllergies } from '@/components/patients/patient-allergies'
+import { RoleProvider } from '@/components/layout/role-context'
 
 const asked = '2027-01-05T09:30:00.000Z'
 const nothing = { status: 'NOT_RECORDED', drug: null, material: null, food: null, askedAt: null }
@@ -128,6 +129,102 @@ describe('while it is not known', () => {
     expect(state()).toBe('loading')
     await act(() => vi.advanceTimersByTimeAsync(2_000))
     expect(state()).toBe('failed')
+  })
+})
+
+describe('who sees what', () => {
+  const as = (role, props) =>
+    render(
+      <RoleProvider value={role}>
+        <PatientAllergies patientId="p1" {...props} />
+      </RoleProvider>
+    )
+  const clean = { hepatitis: false, hepatitisType: null, hiv: false }
+  const answer = (allergies, infections, canEdit = false) => {
+    patients.p1 = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ allergies, infections, canEdit }),
+    })
+  }
+  const both = () => screen.getByRole('region', { name: 'Allergies and infection risks' })
+  const risks = () => document.querySelector('[data-infections]')
+
+  it('shows accountants nothing: no line, no empty space, no request', () => {
+    const { container } = as('ACCOUNTANT')
+    expect(container).toBeEmptyDOMElement()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])('shows %s the allergies', async (role) => {
+    answer(penicillin, { ...clean, hiv: true }, true)
+    as(role)
+    await settled('ALLERGIC')
+    // They read infections in the medical history
+    expect(risks()).toBeNull()
+    expect(label()).not.toHaveTextContent('HIV')
+  })
+
+  it('shows the lab the infection risks next to the allergies, on every page', async () => {
+    answer(penicillin, { hepatitis: true, hepatitisType: 'B', hiv: true })
+    as('LAB_TECH')
+    await waitFor(() => expect(risks()).toHaveTextContent('Infection risk: hepatitis B, HIV'))
+    expect(both()).toHaveTextContent('Allergic to: Penicillin (medicine)')
+    expect(within(both()).queryByRole('button')).toBeNull()
+  })
+
+  it('shows an infection risk of a patient without allergies', async () => {
+    answer(none, { ...clean, hepatitis: true })
+    as('LAB_TECH')
+    await waitFor(() => expect(risks()).toHaveTextContent('Infection risk: hepatitis'))
+    expect(both()).toHaveTextContent('No known allergies')
+  })
+
+  it('shows doctors the infection risks on a lab order', async () => {
+    answer(none, { ...clean, hiv: true }, true)
+    as('DOCTOR', { infections: true })
+    await waitFor(() => expect(risks()).toHaveTextContent('Infection risk: HIV'))
+  })
+
+  it('does not make "nothing recorded" look like "no risk"', async () => {
+    answer(nothing, clean)
+    as('LAB_TECH')
+    await waitFor(() => expect(risks()).toHaveAttribute('data-infections', 'NOT_RECORDED'))
+    expect(risks()).toHaveTextContent('No infection risk is recorded. Maybe nobody asked.')
+    // The lab doesn't see the patient
+    expect(both()).toHaveTextContent('Allergies not recorded. Ask the doctor or the front desk.')
+  })
+
+  it.each([
+    ['an error', async () => ({ ok: false, status: 500 })],
+    ['an answer without them', async () => ({ ok: true, json: async () => ({ allergies: none }) })],
+  ])('says that the infection risks are not known after %s', async (_, given) => {
+    patients.p1 = given
+    as('LAB_TECH')
+    await waitFor(() =>
+      expect(risks()).toHaveTextContent(
+        'Infection risks could not be checked. Do not assume there are none.'
+      )
+    )
+  })
+
+  it('says "not shown for your role" when the server refuses, and not "none"', async () => {
+    patients.p1 = async () => ({ ok: false, status: 403, json: async () => ({}) })
+    render(<PatientAllergies patientId="p1" />)
+    await settled('notShown')
+    expect(label()).toHaveTextContent('Allergies are not shown for your role. Ask the doctor.')
+    expect(label()).not.toHaveTextContent(/no known|not recorded|allergic|could not/i)
+    expect(within(label()).queryByRole('button')).toBeNull()
+  })
+
+  it('takes away what it showed when the server refuses later', async () => {
+    patients.p1 = penicillin
+    render(<PatientAllergies patientId="p1" />)
+    await settled('ALLERGIC')
+    patients.p1 = async () => ({ ok: false, status: 403, json: async () => ({}) })
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    await settled('notShown')
+    expect(label()).not.toHaveTextContent('Penicillin')
   })
 })
 

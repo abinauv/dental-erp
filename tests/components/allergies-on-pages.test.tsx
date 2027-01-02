@@ -13,7 +13,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }))
 vi.mock('@/components/patients/patient-allergies', () => ({
-  PatientAllergies: ({ patientId }) => <div data-testid="allergies">{patientId}</div>,
+  PatientAllergies: ({ patientId, infections }) => (
+    <div data-testid="allergies" data-infections={infections}>
+      {patientId}
+    </div>
+  ),
 }))
 vi.mock('@/components/dental-chart', () => ({ DentalChart: () => null }))
 vi.mock('@/components/treatments/dental-chart', () => ({ DentalChart: () => null }))
@@ -38,6 +42,9 @@ import EditAppointmentPage from '@/app/(dashboard)/appointments/[id]/edit/page'
 import PatientPage from '@/app/(dashboard)/patients/[id]/page'
 import EditPatientPage from '@/app/(dashboard)/patients/[id]/edit/page'
 import NewPatientPage from '@/app/(dashboard)/patients/new/page'
+import LabOrderPage from '@/app/(dashboard)/lab/orders/[id]/page'
+import { LabOrderEditor } from '@/components/lab/lab-order-editor'
+import { RoleProvider } from '@/components/layout/role-context'
 
 const person = (id, firstName) => ({
   id,
@@ -117,6 +124,27 @@ const answers = {
     },
     hospital: { name: 'Clinic' },
   },
+  '/api/lab-orders/o1': {
+    data: {
+      id: 'o1',
+      orderNumber: 'LAB1',
+      patientId: 'p1',
+      patientCode: 'P1',
+      patientName: 'Kavya X',
+      firstName: 'Kavya',
+      lastName: 'X',
+      patientPhone: '98p1',
+      labVendorId: 'v1',
+      vendorName: 'Smile Lab',
+      workType: 'CROWN',
+      status: 'CREATED',
+      orderDate: at,
+      history: [],
+      documents: [],
+    },
+    success: true,
+  },
+  '/api/lab-vendors': { data: [{ id: 'v1', name: 'Smile Lab' }] },
   '/api/appointments/a1': {
     id: 'a1',
     appointmentNo: 'A1',
@@ -168,6 +196,16 @@ describe('the allergy label', () => {
   })
 
   it.each([
+    ['a lab order', () => <LabOrderPage params={params('o1')} />],
+    ['editing a lab order', () => <LabOrderEditor orderId="o1" />],
+  ])('is on the page for %s, with the infection risks', async (_, page) => {
+    await show(page())
+    await waitFor(() => expect(label()).toHaveTextContent('p1'))
+    expect(label()).toHaveAttribute('data-infections', 'true')
+    expect(label().closest('form')).toBeNull()
+  })
+
+  it.each([
     ['recording a treatment', () => <TreatmentEditor />, /search patient/i],
     ['planning a treatment', () => <TreatmentPlanEditor />, /search patient/i],
     ['writing a prescription', () => <NewPrescriptionPage />, /search patient/i],
@@ -194,6 +232,28 @@ describe('the allergy label', () => {
     nav.query = 'patientId=p101'
     await show(<TreatmentEditor />)
     expect(label()).toHaveTextContent('p101')
+  })
+})
+
+describe('registering a patient without asking about allergies', () => {
+  it.each(['LAB_TECH', 'ACCOUNTANT'])('as %s', async (role) => {
+    await show(
+      <RoleProvider value={role}>
+        <NewPatientPage />
+      </RoleProvider>
+    )
+    expect(screen.queryByText('Allergies')).toBeNull()
+    for (const [name, value] of [
+      [/^First Name/, 'Kavya'],
+      [/^Last Name/, 'Iyengar'],
+      [/^Phone/, '9841055501'],
+    ]) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value } })
+    }
+    fireEvent.submit(document.querySelector('form'))
+    await waitFor(() => expect(fetch.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(true))
+    const [, options] = fetch.mock.calls.find(([, o]) => o?.method === 'POST')
+    expect(JSON.parse(options.body)).not.toHaveProperty('allergies')
   })
 })
 

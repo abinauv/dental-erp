@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { ArrowLeft, Search, User, FlaskConical, Save, Loader2 } from 'lucide-react'
 
 interface Patient {
@@ -273,6 +274,8 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
       </div>
 
       {loadError && <p className="text-destructive">{tEdit('loadError')}</p>}
+
+      <PatientAllergies patientId={selectedPatient?.id} infections />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Patient Selection */}
