@@ -111,7 +111,14 @@ That is deliberate — the next step puts TLS in front of it.
 Open the app and use the sign-up flow to create the first clinic and its admin
 user. There is no seeded account in a production deployment, on purpose: a
 default login that ships with the software is a default login that ends up in
-production.
+production. Do this right after the first start: whoever signs up first is the
+admin.
+
+After that, sign-up is closed, and staff join by invitation (Staff → Invites). If
+this server is meant to take in more clinics, set `CLINIC_SIGNUP="open"` in
+`.env`. Anyone who can reach the address can then create a clinic and a login on
+your server, so leave it out otherwise. `CLINIC_SIGNUP="closed"` refuses even the
+first.
 
 ### Email
 

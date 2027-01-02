@@ -11,64 +11,78 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+A security release: please update soon. On the server, each role now gets what its
+menu shows and nothing more, and what patients and other clinics send in is checked
+more strictly. No database migration.
+
 ### Security
 
-- **Mail, SMS and other clinic settings are for admins only.** Reading and
-  changing the saved settings (Settings → Communications and the settings API) now
-  needs the admin role on the server too, not only in the menu.
-- **The saved mail password and SMS key are never sent to the browser.** Settings →
-  Communications says that one is saved; leave the field blank to keep it.
-  Changing the mail server or the username asks for the password again. The JSON
-  export under System Settings → Backup & Export leaves both out as well.
-- **An email attachment is always its own content.** The email API accepts a file
-  name, a type and the content, at most ten per message, and the mail connection
-  refuses anything that would have to be read from a file or an address.
-- **Uploaded files are checked by what they contain.** A photo or document is
-  accepted for what its first bytes say it is, and is stored and served as that.
-  Anything but ordinary images and PDFs is downloaded rather than opened in the
-  browser, and no stored file can act as a page of the app.
-- **Form signatures must be a drawn image**, and a printed form runs no scripts.
-- **Staff documents are for admins and the person they are about**, and import
-  spreadsheets for admins. Forms and documents can only refer to patients,
-  appointments and treatments of the same clinic.
-- **Shift times, leave lengths and message templates are checked before they are
-  used**, so that one clinic's input can't slow the server down for the others.
-  Shifts must be times of day and a leave request covers at most a year. Names
-  filled into an email template are inserted as text, not as HTML.
-- **Names in invitation, verification and password-reset emails are plain text**,
-  whatever was typed into them.
-- **Clinic sign-up closes once the server has a clinic.** Until now anyone who could
-  open the address could create a clinic, and an account with it, on your server.
-  Sign-up, invitations and email verification also limit how often one address can
-  try.
+- **Staff documents** (contracts, ID proofs) are for admins and the person they are
+  about. Until now every role could list and open them.
+- **Deleting is limited.** Only admins delete a patient or destroy a document for
+  good. Admins and receptionists delete an appointment, until the patient has
+  checked in. Every role could do all three through the API; the screens don't offer
+  it.
+- **The saved insurer portal password is no longer sent to the browser.** Billing →
+  Insurance Providers keeps it when you leave the field blank. Saving the form used
+  to erase it.
+- **Uploaded files are checked by what they contain**, and a form signature must be
+  a drawn image. A file or a form that a patient sends in can no longer run as a page
+  of the app when staff open it, and that includes the ones you already have.
+  Anything but ordinary images and PDFs is downloaded instead of opened.
+- **One clinic's input can't slow the server down for everyone.** Shift times must be
+  times of day, a leave request covers at most a year, and the fields of a message
+  template are filled in as plain text.
+- **Clinic sign-up closes once the server has a clinic.** Anyone who could open the
+  address could create a clinic, and a login with it, on your server. Sign-up,
+  invitations and email verification also limit how often one address can try.
+- **The server follows the menu.** These were open to every role through the API and
+  are now limited to the roles whose menu has them: inventory (admins), lab orders
+  and vendors (admins, doctors, lab technicians), treatments, plans and prescriptions
+  (admins, doctors), billing (admins, accountants, receptionists), reports (admins,
+  accountants, doctors), messages and their history (admins, receptionists), video
+  consultations (admins, doctors, receptionists), patient segments (admins).
+- **Less personal data in replies.** A patient's ID number goes to admins and
+  receptionists, and charges to everyone but lab technicians. Only admins get the
+  clinic's bank account and PAN. Answers to an anonymous survey no longer name the
+  patient.
+- **Several clinics on one server:** a request can only refer to patients, staff,
+  treatments, stock, vendors and templates of its own clinic.
 - **A change of role or a deactivation counts at once**, on the web and in the
-  mobile app. The role used to be taken from the sign-in: up to five minutes old
-  on the web, up to eight hours old on a phone. Mobile sign-in limits attempts per
-  account and per address, whatever way the email address is written.
-- **Patient portal sign-in counts attempts per phone number as the clinic has it
-  on file**, a code works once, and the answer no longer says whether a number
+  mobile app. The role used to be taken from the sign-in: up to five minutes old on
+  the web, up to eight hours old on a phone.
+- **Sign-in limits are harder to get around.** Mobile sign-in and the patient portal
+  count attempts per account, however the email address or the phone number is
+  written. A portal code works once, and the portal no longer says whether a number
   belongs to a patient. Switching the portal off, or changing a patient's number,
-  ends the sessions opened with it. Online booking checks its input the same way.
-- **After signing in, the app only goes on to its own pages**, and the demo login is
-  shown in development only.
+  ends the sessions opened with it.
+- After signing in, the app only goes on to its own pages. The demo login is shown in
+  development only. Names in system emails are plain text, whatever was typed in.
+  Video rooms have random names. Error messages no longer contain internal details.
 
 ### Fixed
 
 - **Patients can sign in to the portal on a clinic network without https.** The
   sign-in cookie was marked for https only, so browsers dropped it.
+- **A photo sent through the patient portal reaches the doctors.** The photo was
+  stored, but the patient was told that the upload failed and no doctor got a notice.
 - **Invoice, payment and claim numbers count per clinic.** On a server with several
-  clinics they shared one series, so one clinic's numbers moved on with
-  another's, and the series stopped after 9999 in a month.
+  clinics they shared one series, so one clinic's numbers moved on with another's,
+  and the series stopped after 9999 in a month.
+- Changing the steps of a treatment plan either works or leaves the plan as it was.
+  A mistake in the list used to remove the steps.
 
 ### Upgrading
 
-- **If anyone besides admins uses your DentalERP, change your mail password and SMS
-  key** at your mail and SMS provider, then enter the new ones in Settings →
-  Communications. Reports → Audit Log shows who changed a setting, from 3.2.0 on:
-  look for changes to mail or SMS settings by someone who isn't an admin.
+- No migrations, and nothing to configure for a server with one clinic.
 - **Several clinics on one server?** To let new clinics sign up, set
   `CLINIC_SIGNUP="open"` in `.env`. Clinics that exist already aren't affected, and
   staff invitations work as before.
+- **Does someone get "Forbidden" now?** Their role doesn't include that part of the
+  app. An admin can change the role under Staff. Tools of your own that use the API
+  need a login with the right role.
+- On a server with several clinics, each clinic's next invoice number follows its own
+  last one.
 
 ## [3.3.1] - 2027-01-01
 
