@@ -60,6 +60,8 @@ What was measured and how is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
   and changes no data. It took 3 seconds for the clinic above, and the app could be
   used meanwhile. Going back to 3.3.3 needs no change to the database.
 - No configuration changes.
+- Importing payments works as before and doesn't change their invoices: an imported
+  invoice brings its own paid amount (the field "Amount already paid").
 
 ## [3.4.0] - 2027-01-02
 
