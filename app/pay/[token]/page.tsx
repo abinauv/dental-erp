@@ -11,10 +11,10 @@ import { PayPage } from './pay-page'
 // the clinic + `?lang=` (anonymous visitor, no account to store a preference
 // on), so it carries its own NextIntlClientProvider rather than inheriting the
 // request locale. Add new locales here as their catalogues land.
-const CATALOGUES: Record<string, Record<string, unknown>> = {
-  'en-IN': enIN as Record<string, unknown>,
-  'en-US': enUS as Record<string, unknown>,
-  'de-DE': deDE as Record<string, unknown>,
+const CATALOGUES: Record<string, Pick<typeof enIN, 'pay'>> = {
+  'en-IN': enIN,
+  'en-US': enUS,
+  'de-DE': deDE,
 }
 
 export default async function PublicPayPage({
@@ -85,10 +85,11 @@ export default async function PublicPayPage({
   // clinic's locale is the baseline and `?lang=` applies to this render only.
   // It is never written anywhere — see resolvePublicLocale.
   const locale = resolvePublicLocale(link.hospital.locale, lang)
-  const messages = CATALOGUES[locale] ?? enIN
+  // Only the page's own texts: what is passed here is written into the page.
+  const { pay } = CATALOGUES[locale] ?? enIN
 
   return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <NextIntlClientProvider locale={locale} messages={{ pay }}>
       <PayPage
         token={token}
         locale={locale}
