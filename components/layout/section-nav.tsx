@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
@@ -15,6 +16,15 @@ export function SectionNav({ role }: { role: string }) {
   const t = useTranslations('nav')
   const tLayout = useTranslations('layout')
   const pathname = usePathname()
+  const row = useRef<HTMLElement>(null)
+
+  // On a phone the tabs scroll sideways; start with the current one in view.
+  useEffect(() => {
+    const tab = row.current?.querySelector<HTMLElement>('[aria-current]')
+    if (row.current && tab) {
+      row.current.scrollLeft = tab.offsetLeft - (row.current.clientWidth - tab.offsetWidth) / 2
+    }
+  }, [pathname])
 
   const section = getNavigationForRole(role)
     .flatMap((group) => group.items)
@@ -24,8 +34,9 @@ export function SectionNav({ role }: { role: string }) {
 
   return (
     <nav
+      ref={row}
       aria-label={tLayout('sectionPages', { section: t(section.title) })}
-      className="mb-6 flex gap-1 overflow-x-auto border-b print:hidden"
+      className="relative mb-6 flex gap-1 overflow-x-auto border-b print:hidden"
     >
       {pages.map((page) => {
         const current = page.href === pathname

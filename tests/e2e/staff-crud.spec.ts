@@ -10,8 +10,8 @@ test.describe('Staff Management', () => {
     test('should have Add Staff button', async ({ adminPage: page }) => {
       await page.goto('/staff')
       const addButton = page
-        .getByRole('button', { name: /add staff|new staff|invite/i })
-        .or(page.getByRole('link', { name: /add staff|new staff|invite/i }))
+        .getByRole('button', { name: /add staff|new staff/i })
+        .or(page.getByRole('link', { name: /add staff|new staff/i }))
         .first()
       await expect(addButton).toBeVisible()
     })
@@ -56,8 +56,8 @@ test.describe('Staff Management', () => {
     test('should open staff creation form', async ({ adminPage: page }) => {
       await page.goto('/staff')
       const addButton = page
-        .getByRole('button', { name: /add staff|new staff|invite/i })
-        .or(page.getByRole('link', { name: /add staff|new staff|invite/i }))
+        .getByRole('button', { name: /add staff|new staff/i })
+        .or(page.getByRole('link', { name: /add staff|new staff/i }))
         .first()
       await addButton.click()
       await page.waitForTimeout(500)
@@ -72,8 +72,8 @@ test.describe('Staff Management', () => {
     test('should validate required fields', async ({ adminPage: page }) => {
       await page.goto('/staff')
       const addButton = page
-        .getByRole('button', { name: /add staff|new staff|invite/i })
-        .or(page.getByRole('link', { name: /add staff|new staff|invite/i }))
+        .getByRole('button', { name: /add staff|new staff/i })
+        .or(page.getByRole('link', { name: /add staff|new staff/i }))
         .first()
       await addButton.click()
       await page.waitForTimeout(500)
@@ -92,8 +92,8 @@ test.describe('Staff Management', () => {
     test('should show role selection options', async ({ adminPage: page }) => {
       await page.goto('/staff')
       const addButton = page
-        .getByRole('button', { name: /add staff|new staff|invite/i })
-        .or(page.getByRole('link', { name: /add staff|new staff|invite/i }))
+        .getByRole('button', { name: /add staff|new staff/i })
+        .or(page.getByRole('link', { name: /add staff|new staff/i }))
         .first()
       await addButton.click()
       await page.waitForTimeout(500)

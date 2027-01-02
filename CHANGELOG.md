@@ -47,6 +47,7 @@ before it are not itemized here; see the git history and the
   signature field was wider than the screen, and pushed the text out of view.
 - The app's icon and the file that describes it to phones were missing or led to the
   login page, so the app could not be added to a home screen with its icon.
+- On phones, the "New Appointment" button above the queue was cut off.
 
 ### Upgrading
 

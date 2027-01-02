@@ -41,6 +41,19 @@ describe('SectionNav', () => {
     ])
   })
 
+  it('scrolls the current tab into view where the row is wider than the screen', () => {
+    const size = (name, value) =>
+      vi.spyOn(HTMLElement.prototype, name, 'get').mockImplementation(value)
+    size('clientWidth', () => 360)
+    size('offsetWidth', () => 120)
+    size('offsetLeft', function () {
+      return [...this.parentElement.children].indexOf(this) * 130
+    })
+    const row = tabs('/communications/feedback', 'ADMIN')[0].parentElement
+    expect(row.scrollLeft).toBe(3 * 130 - 120)
+    vi.restoreAllMocks()
+  })
+
   it('shows nothing when one page is left', () => {
     expect(tabs('/communications', 'RECEPTIONIST')).toEqual([])
     expect(tabs('/reports', 'DOCTOR')).toEqual([])
