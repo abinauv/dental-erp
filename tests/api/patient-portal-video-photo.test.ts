@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NotificationType } from '@/lib/generated/prisma/enums'
 import prisma from '@/tests/__mocks__/prisma'
 import { CONTENT, uploadedFile } from '@/tests/helpers/files'
 
@@ -165,7 +166,10 @@ describe('POST /api/patient-portal/upload-photo', () => {
     expect(body.success).toBe(true)
     expect(body.document.id).toBe('doc-1')
     expect(prisma.document.create).toHaveBeenCalled()
-    expect(prisma.notification.createMany).toHaveBeenCalled()
+    // A type the database has, or the notice and with it the answer would fail.
+    const [notice] = (prisma.notification.createMany as any).mock.calls[0][0].data
+    expect(notice).toMatchObject({ userId: 'doctor-1', entityId: 'doc-1' })
+    expect(Object.values(NotificationType)).toContain(notice.type)
   })
 
   it('goes by what the file holds, not by the type and name the browser sends', async () => {

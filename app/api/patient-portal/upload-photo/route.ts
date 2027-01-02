@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
           userId: doc.id,
           title: 'New Patient Photo for Triage',
           message: `${patient!.firstName} ${patient!.lastName} uploaded a photo${category ? ` (${category})` : ''}. ${description || 'Please review.'}`,
-          type: 'GENERAL' as any,
+          type: 'INFO' as const,
           entityType: 'Document',
           entityId: document.id,
         })),
