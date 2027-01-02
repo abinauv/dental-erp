@@ -11,7 +11,12 @@ import { Page, expect } from '@playwright/test'
 export async function openFirstAppointmentDetail(page: Page) {
   await page.goto('/appointments')
 
-  const firstRow = page.locator('tbody tr').first()
+  // The list opens on today, which may be empty.
+  const allDates = page.waitForResponse((res) => /\/api\/appointments\?(?!.*date=)/.test(res.url()))
+  await page.getByRole('button', { name: 'All dates' }).click()
+  await allDates
+
+  const firstRow = page.locator('tbody tr').filter({ hasText: 'APT' }).first()
   await expect(firstRow).toBeVisible({ timeout: 10000 })
 
   await firstRow.getByRole('button').last().click()
