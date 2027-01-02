@@ -4,20 +4,17 @@ import prisma from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { POLICY_KEYS } from '@/lib/password-policy.server'
 
+// Only what is enforced. Earlier versions saved more here (password expiry, session
+// time, sign-in attempts, two-factor, address lists), and nothing ever read it. Those
+// rows stay in the database and are neither shown nor changed.
 const securitySettingsSchema = z.object({
   passwordMinLength: z.number().int().min(6).max(32).optional(),
   passwordRequireUppercase: z.boolean().optional(),
   passwordRequireLowercase: z.boolean().optional(),
   passwordRequireNumbers: z.boolean().optional(),
   passwordRequireSpecialChars: z.boolean().optional(),
-  passwordExpiryDays: z.number().int().min(0).max(365).optional(),
-  sessionTimeoutMinutes: z.number().int().min(5).max(1440).optional(),
-  maxLoginAttempts: z.number().int().min(1).max(10).optional(),
-  lockoutDurationMinutes: z.number().int().min(1).max(1440).optional(),
-  requireTwoFactor: z.boolean().optional(),
-  allowedIPs: z.string().optional(),
-  blockedIPs: z.string().optional(),
 })
 
 // GET /api/settings/security - Get security settings
@@ -34,6 +31,7 @@ export async function GET(req: NextRequest) {
       where: {
         hospitalId,
         category: 'security',
+        key: { in: POLICY_KEYS },
       },
     })
 
