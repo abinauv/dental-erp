@@ -12,6 +12,7 @@ vi.mock('@/lib/api-helpers', () => mockAuth)
 // ── Prisma mock ────────────────────────────────────────────────────────────────
 vi.mock('@/lib/prisma', () => {
   const prismaMock = {
+    $queryRaw: vi.fn(),
     patient: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -525,10 +526,18 @@ describe('5.4 Edge Cases', () => {
   it('SQL-like injection in search → no crash', async () => {
     prisma.appointment.findMany.mockResolvedValue([])
     prisma.appointment.count.mockResolvedValue(0)
+    prisma.patient.findMany.mockResolvedValue([])
+    prisma.$queryRaw.mockResolvedValue([])
 
-    const search = encodeURIComponent("'; DROP TABLE patients; --")
-    const res = await getAppointments(makeRequest(`/api/appointments?search=${search}`))
+    const typed = "'; DROP TABLE patients; --"
+    const res = await getAppointments(
+      makeRequest(`/api/appointments?search=${encodeURIComponent(typed)}`)
+    )
     expect(res.status).toBe(200)
+    // It reaches the database as a value, apart from the query's text.
+    const [text, ...values] = prisma.$queryRaw.mock.calls[0]
+    expect(text.join('?')).not.toContain('DROP')
+    expect(values).toContain(typed)
   })
 
   it('invalid JSON body → 500 (JSON parse error caught)', async () => {

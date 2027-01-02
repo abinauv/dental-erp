@@ -69,41 +69,37 @@ describe('GET /api/reports/analytics?type=patient', () => {
 
   it('returns patient analytics data', async () => {
     mockAuth()
-    vi.mocked(prisma.patient.findMany)
-      .mockResolvedValueOnce([
-        {
-          id: 'p1',
-          gender: 'MALE',
-          dateOfBirth: new Date('1990-01-01'),
-          referredBy: 'Google',
-          createdAt: new Date(),
-        },
-        {
-          id: 'p2',
-          gender: 'FEMALE',
-          dateOfBirth: new Date('1985-06-15'),
-          referredBy: null,
-          createdAt: new Date(),
-        },
-        {
-          id: 'p3',
-          gender: 'MALE',
-          dateOfBirth: null,
-          referredBy: 'Referral',
-          createdAt: new Date(),
-        },
-      ] as any) // patients in range
-      .mockResolvedValueOnce([
-        { id: 'p1', _count: { appointments: 3 } },
-        { id: 'p2', _count: { appointments: 1 } },
-        { id: 'p4', _count: { appointments: 5 } },
-      ] as any) // patients with appointments
+    vi.mocked(prisma.patient.findMany).mockResolvedValueOnce([
+      {
+        id: 'p1',
+        gender: 'MALE',
+        dateOfBirth: new Date('1990-01-01'),
+        referredBy: 'Google',
+        createdAt: new Date(),
+      },
+      {
+        id: 'p2',
+        gender: 'FEMALE',
+        dateOfBirth: new Date('1985-06-15'),
+        referredBy: null,
+        createdAt: new Date(),
+      },
+      {
+        id: 'p3',
+        gender: 'MALE',
+        dateOfBirth: null,
+        referredBy: 'Referral',
+        createdAt: new Date(),
+      },
+    ] as any) // patients in range
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ patients: 4n, returning: '2' }])
 
     const res = await analyticsGET(makeReq('/api/reports/analytics?type=patient&preset=this_month'))
     const body = await res.json()
 
     expect(res.status).toBe(200)
     expect(body.newPatients).toBe(3)
+    expect(body).toMatchObject({ totalPatients: 4, returningPatients: 2, retentionRate: 50 })
     expect(body.demographics).toBeDefined()
     expect(body.demographics.male).toBe(2)
     expect(body.demographics.female).toBe(1)
@@ -115,6 +111,8 @@ describe('GET /api/reports/analytics?type=patient', () => {
   it('handles empty patient data', async () => {
     mockAuth()
     vi.mocked(prisma.patient.findMany).mockResolvedValue([])
+    // SUM() over no rows is null.
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ patients: 0n, returning: null }])
 
     const res = await analyticsGET(makeReq('/api/reports/analytics?type=patient'))
     const body = await res.json()
@@ -136,34 +134,15 @@ describe('GET /api/reports/analytics?type=clinical', () => {
 
   it('returns clinical analytics data', async () => {
     mockAuth()
-    const now = new Date()
-    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000)
-
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([
-      {
-        id: 't1',
-        status: 'COMPLETED',
-        procedureId: 'proc1',
-        startTime: oneHourAgo,
-        endTime: now,
-        procedure: { name: 'Root Canal', code: 'RC001', category: 'ENDODONTICS' },
-      },
-      {
-        id: 't2',
-        status: 'IN_PROGRESS',
-        procedureId: 'proc1',
-        startTime: null,
-        endTime: null,
-        procedure: { name: 'Root Canal', code: 'RC001', category: 'ENDODONTICS' },
-      },
-      {
-        id: 't3',
-        status: 'COMPLETED',
-        procedureId: 'proc2',
-        startTime: null,
-        endTime: null,
-        procedure: { name: 'Filling', code: 'FL001', category: 'RESTORATIVE' },
-      },
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([
+      { procedureId: 'proc2', status: 'COMPLETED', _count: 1 },
+      { procedureId: 'proc1', status: 'COMPLETED', _count: 1 },
+      { procedureId: 'proc1', status: 'IN_PROGRESS', _count: 1 },
+    ] as any)
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ minutes: '42.4' }])
+    vi.mocked(prisma.procedure.findMany).mockResolvedValue([
+      { id: 'proc2', name: 'Filling', code: 'FL001', category: 'RESTORATIVE' },
+      { id: 'proc1', name: 'Root Canal', code: 'RC001', category: 'ENDODONTIC' },
     ] as any)
 
     const res = await analyticsGET(makeReq('/api/reports/analytics?type=clinical'))
@@ -174,15 +153,33 @@ describe('GET /api/reports/analytics?type=clinical', () => {
     expect(body.completedTreatments).toBe(2)
     expect(body.inProgressTreatments).toBe(1)
     expect(body.completionRate).toBeCloseTo(66.67, 0)
-    expect(body.commonProcedures).toBeDefined()
-    expect(body.commonProcedures[0].name).toBe('Root Canal')
-    expect(body.commonProcedures[0].count).toBe(2)
-    expect(body.proceduresByCategory).toBeDefined()
+    expect(body.avgTreatmentDuration).toBe(42)
+    expect(body.commonProcedures).toEqual([
+      {
+        procedureId: 'proc1',
+        name: 'Root Canal',
+        code: 'RC001',
+        count: 2,
+        completed: 1,
+        successRate: 50,
+      },
+      {
+        procedureId: 'proc2',
+        name: 'Filling',
+        code: 'FL001',
+        count: 1,
+        completed: 1,
+        successRate: 100,
+      },
+    ])
+    expect(body.proceduresByCategory).toHaveLength(2)
   })
 
   it('handles no treatments', async () => {
     mockAuth()
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([])
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([] as any)
+    vi.mocked(prisma.procedure.findMany).mockResolvedValue([])
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ minutes: null }])
 
     const res = await analyticsGET(makeReq('/api/reports/analytics?type=clinical'))
     const body = await res.json()
@@ -202,33 +199,22 @@ describe('GET /api/reports/analytics?type=financial', () => {
 
   it('returns financial analytics data', async () => {
     mockAuth()
-    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
-      {
-        id: 'inv1',
-        totalAmount: 10000,
-        paidAmount: 8000,
-        balanceAmount: 2000,
-        createdAt: new Date(),
-        payments: [],
-      },
-      {
-        id: 'inv2',
-        totalAmount: 5000,
-        paidAmount: 5000,
-        balanceAmount: 0,
-        createdAt: new Date(),
-        payments: [],
-      },
-    ] as any)
-    vi.mocked(prisma.stockTransaction.findMany).mockResolvedValue([
-      { type: 'PURCHASE', totalPrice: 3000, createdAt: new Date() },
-    ] as any)
-    vi.mocked(prisma.payment.findMany).mockResolvedValue([
-      { paymentMethod: 'CASH', amount: 8000, paymentDate: new Date(), status: 'COMPLETED' },
-      { paymentMethod: 'UPI', amount: 5000, paymentDate: new Date(), status: 'COMPLETED' },
+    // Each record's month is how many month starts after the first it lies on.
+    vi.mocked(prisma.$queryRaw)
+      .mockReset()
+      .mockResolvedValueOnce([
+        { month: '0', total: '10000', paid: '8000', balance: '2000', count: 1n },
+        { month: '2', total: '5000', paid: '5000', balance: '0', count: 1n },
+      ])
+      .mockResolvedValueOnce([{ month: '1', total: '3000' }])
+    vi.mocked(prisma.payment.groupBy).mockResolvedValue([
+      { paymentMethod: 'CASH', _sum: { amount: '8000' } },
+      { paymentMethod: 'UPI', _sum: { amount: '5000' } },
     ] as any)
 
-    const res = await analyticsGET(makeReq('/api/reports/analytics?type=financial'))
+    const res = await analyticsGET(
+      makeReq('/api/reports/analytics?type=financial&dateFrom=2026-01-10&dateTo=2026-04-20')
+    )
     const body = await res.json()
 
     expect(res.status).toBe(200)
@@ -239,13 +225,20 @@ describe('GET /api/reports/analytics?type=financial', () => {
     expect(body.outstandingAmount).toBe(2000)
     expect(body.paymentMethodBreakdown).toBeDefined()
     expect(body.paymentMethodBreakdown).toHaveLength(2)
+    // A month with only expenses is listed; April, with neither, is not.
+    const month = (date: string) =>
+      new Date(date).toLocaleString('default', { month: 'short', year: '2-digit' })
+    expect(body.revenueByMonth).toEqual([
+      { month: month('2026-01-10'), revenue: 10000, expenses: 0, profit: 10000 },
+      { month: month('2026-02-10'), revenue: 0, expenses: 3000, profit: -3000 },
+      { month: month('2026-03-10'), revenue: 5000, expenses: 0, profit: 5000 },
+    ])
   })
 
   it('handles zero revenue', async () => {
     mockAuth()
-    vi.mocked(prisma.invoice.findMany).mockResolvedValue([])
-    vi.mocked(prisma.stockTransaction.findMany).mockResolvedValue([])
-    vi.mocked(prisma.payment.findMany).mockResolvedValue([])
+    vi.mocked(prisma.$queryRaw).mockReset().mockResolvedValue([])
+    vi.mocked(prisma.payment.groupBy).mockResolvedValue([] as any)
 
     const res = await analyticsGET(makeReq('/api/reports/analytics?type=financial'))
     const body = await res.json()
@@ -266,33 +259,36 @@ describe('GET /api/reports/analytics?type=operational', () => {
 
   it('returns operational analytics data', async () => {
     mockAuth()
-    vi.mocked(prisma.appointment.findMany).mockResolvedValue([
+    vi.mocked(prisma.appointment.groupBy).mockResolvedValue([
       {
-        id: 'a1',
+        doctorId: 'd1',
         status: 'COMPLETED',
-        doctorId: 'd1',
-        waitTime: 10,
-        doctor: { firstName: 'Dr', lastName: 'Smith', user: { role: 'DOCTOR' } },
+        _count: { _all: 1, waitTime: 1 },
+        _sum: { waitTime: 10 },
       },
       {
-        id: 'a2',
+        doctorId: 'd1',
         status: 'CANCELLED',
-        doctorId: 'd1',
-        waitTime: null,
-        doctor: { firstName: 'Dr', lastName: 'Smith', user: { role: 'DOCTOR' } },
+        _count: { _all: 1, waitTime: 0 },
+        _sum: { waitTime: null },
       },
       {
-        id: 'a3',
-        status: 'NO_SHOW',
         doctorId: 'd1',
-        waitTime: null,
-        doctor: { firstName: 'Dr', lastName: 'Smith', user: { role: 'DOCTOR' } },
+        status: 'NO_SHOW',
+        _count: { _all: 1, waitTime: 0 },
+        _sum: { waitTime: null },
       },
     ] as any)
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([
-      { doctorId: 'd1', status: 'COMPLETED', cost: 5000 },
+    vi.mocked(prisma.staff.findMany).mockResolvedValue([
+      { id: 'd1', firstName: 'Dr', lastName: 'Smith', user: { role: 'DOCTOR' } },
     ] as any)
-    vi.mocked(prisma.stockTransaction.findMany).mockResolvedValue([])
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([
+      { doctorId: 'd1', status: 'COMPLETED', _count: 1, _sum: { cost: '5000' } },
+      { doctorId: 'd2', status: 'COMPLETED', _count: 4, _sum: { cost: '900' } },
+    ] as any)
+    vi.mocked(prisma.stockTransaction.aggregate).mockResolvedValue({
+      _sum: { quantity: 25 },
+    } as any)
     vi.mocked(prisma.inventoryItem.aggregate).mockResolvedValue({
       _sum: { currentStock: 100 },
     } as any)
@@ -308,15 +304,29 @@ describe('GET /api/reports/analytics?type=operational', () => {
     expect(body.noShowCount).toBe(1)
     expect(body.noShowRate).toBeCloseTo(33.33, 0)
     expect(body.avgWaitTime).toBe(10)
-    expect(body.staffProductivity).toBeDefined()
-    expect(body.staffProductivity[0].appointmentsHandled).toBe(3)
+    // Only those who had appointments, as before.
+    expect(body.staffProductivity).toEqual([
+      {
+        staffId: 'd1',
+        name: 'Dr Smith',
+        role: 'DOCTOR',
+        appointmentsHandled: 3,
+        treatmentsCompleted: 1,
+        revenue: 5000,
+      },
+    ])
+    expect(body.inventoryTurnover).toBe(0.25)
+    expect(body.lowStockItems).toBe(5)
   })
 
   it('handles no appointments', async () => {
     mockAuth()
-    vi.mocked(prisma.appointment.findMany).mockResolvedValue([])
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([])
-    vi.mocked(prisma.stockTransaction.findMany).mockResolvedValue([])
+    vi.mocked(prisma.appointment.groupBy).mockResolvedValue([] as any)
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([] as any)
+    vi.mocked(prisma.staff.findMany).mockResolvedValue([])
+    vi.mocked(prisma.stockTransaction.aggregate).mockResolvedValue({
+      _sum: { quantity: null },
+    } as any)
     vi.mocked(prisma.inventoryItem.aggregate).mockResolvedValue({
       _sum: { currentStock: 0 },
     } as any)
@@ -336,7 +346,10 @@ describe('GET /api/reports/analytics?type=operational', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('GET /api/reports/analytics — date presets', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$queryRaw).mockReset().mockResolvedValue([])
+  })
 
   it('uses custom date range when provided', async () => {
     mockAuth()

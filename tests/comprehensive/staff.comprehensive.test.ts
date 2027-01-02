@@ -6,12 +6,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-// Mock bcrypt
-vi.mock('bcryptjs', () => ({
-  default: {
-    hash: vi.fn().mockResolvedValue('hashed_password'),
-    compare: vi.fn().mockResolvedValue(true),
-  },
+// Mock password hashing
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('hashed_password'),
+  verifyPassword: vi.fn().mockResolvedValue(true),
 }))
 
 // Mock Prisma
@@ -399,9 +397,8 @@ describe('Staff API - Comprehensive Tests', () => {
       })
       await POST(request)
 
-      // bcrypt.hash should have been called
-      const bcrypt = await import('bcryptjs')
-      expect(bcrypt.default.hash).toHaveBeenCalledWith('PlainText1!', 10)
+      const { hashPassword } = await import('@/lib/password-hash')
+      expect(hashPassword).toHaveBeenCalledWith('PlainText1!')
     })
 
     it('should generate unique employee ID', async () => {

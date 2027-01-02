@@ -66,14 +66,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           take: 20,
         },
         dentalChart: true,
-        _count: {
-          select: {
-            appointments: true,
-            treatments: true,
-            invoices: true,
-            documents: true,
-          },
-        },
       },
     })
 
@@ -83,6 +75,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         { status: 404 }
       )
     }
+
+    // Counted for this patient alone: as a `_count` in the query above, MySQL
+    // would first count the records of every patient there is.
+    const ofPatient = { where: { patientId: patient.id } }
+    const [appointmentCount, treatmentCount, invoiceCount, documentCount] = await Promise.all([
+      prisma.appointment.count(ofPatient),
+      prisma.treatment.count(ofPatient),
+      prisma.invoice.count(ofPatient),
+      prisma.document.count(ofPatient),
+    ])
 
     const withCharges = seesCharges(user.role)
     const { invoices, ...rest } = redactPatient(patient, user.role)
@@ -96,6 +98,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           : rest.treatments.map(({ cost: _cost, ...treatment }) => treatment),
         // Left out, not empty: the page hides its billing tab then.
         ...(withCharges && { invoices }),
+        _count: {
+          appointments: appointmentCount,
+          treatments: treatmentCount,
+          invoices: invoiceCount,
+          documents: documentCount,
+        },
       },
     })
   } catch (error: any) {

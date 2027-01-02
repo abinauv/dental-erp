@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getDateRangeFromPreset } from '@/lib/billing-utils'
+import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
+// The reports are added up by MySQL. Loading a year of payments or treatments to
+// add them up here took seconds, and kept the server from answering anyone else.
+
 // GET - Generate billing reports
+//
+// ?details=false leaves out the records behind the figures (the invoices of
+// `outstanding`, each day's payments of `daily_collection`).
 export async function GET(request: NextRequest) {
   const { error, hospitalId, session } = await requireAuthAndRole()
   if (error || !hospitalId) {
@@ -28,6 +35,7 @@ export async function GET(request: NextRequest) {
     const preset = searchParams.get('preset') || 'this_month'
     const dateFrom = searchParams.get('dateFrom')
     const dateTo = searchParams.get('dateTo')
+    const details = searchParams.get('details') !== 'false'
 
     // Determine date range
     let startDate: Date
@@ -51,13 +59,17 @@ export async function GET(request: NextRequest) {
       case 'payments':
         return await getPaymentsReport(startDate, endDate, hospitalId)
       case 'outstanding':
-        return await getOutstandingReport(hospitalId)
+        return details
+          ? await getOutstandingReport(hospitalId)
+          : await getOutstandingTotals(hospitalId)
       case 'procedure_revenue':
         return await getProcedureRevenueReport(startDate, endDate, hospitalId)
       case 'doctor_revenue':
         return await getDoctorRevenueReport(startDate, endDate, hospitalId)
       case 'daily_collection':
-        return await getDailyCollectionReport(startDate, endDate, hospitalId)
+        return details
+          ? await getDailyCollectionReport(startDate, endDate, hospitalId)
+          : await getDailyCollectionTotals(startDate, endDate, hospitalId)
       default:
         return NextResponse.json(
           { error: await translateError('Invalid report type') },
@@ -80,7 +92,14 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
     lte: endDate,
   }
 
-  const [invoiceSummary, paymentSummary, outstandingSummary, insuranceSummary] = await Promise.all([
+  const [
+    invoiceSummary,
+    paymentSummary,
+    outstandingSummary,
+    insuranceSummary,
+    paymentMethodBreakdown,
+    invoiceStatusBreakdown,
+  ] = await Promise.all([
     // Invoice summary
     prisma.invoice.aggregate({
       where: { hospitalId, createdAt: dateFilter },
@@ -116,27 +135,25 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
       _sum: { claimAmount: true, settledAmount: true },
       _count: true,
     }),
+    // Payment method breakdown
+    prisma.payment.groupBy({
+      by: ['paymentMethod'],
+      where: {
+        hospitalId,
+        paymentDate: dateFilter,
+        status: 'COMPLETED',
+      },
+      _sum: { amount: true },
+      _count: true,
+    }),
+    // Invoice status breakdown
+    prisma.invoice.groupBy({
+      by: ['status'],
+      where: { hospitalId, createdAt: dateFilter },
+      _sum: { totalAmount: true },
+      _count: true,
+    }),
   ])
-
-  // Payment method breakdown
-  const paymentMethodBreakdown = await prisma.payment.groupBy({
-    by: ['paymentMethod'],
-    where: {
-      hospitalId,
-      paymentDate: dateFilter,
-      status: 'COMPLETED',
-    },
-    _sum: { amount: true },
-    _count: true,
-  })
-
-  // Invoice status breakdown
-  const invoiceStatusBreakdown = await prisma.invoice.groupBy({
-    by: ['status'],
-    where: { hospitalId, createdAt: dateFilter },
-    _sum: { totalAmount: true },
-    _count: true,
-  })
 
   return NextResponse.json({
     period: { startDate, endDate },
@@ -169,62 +186,35 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
 
 // Revenue Report
 async function getRevenueReport(startDate: Date, endDate: Date, hospitalId: string) {
-  // Get daily revenue data
-  const invoices = await prisma.invoice.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: startDate,
-        lte: endDate,
-      },
-      status: { not: 'CANCELLED' },
-    },
-    select: {
-      createdAt: true,
-      totalAmount: true,
-      paidAmount: true,
-      discountAmount: true,
-      cgstAmount: true,
-      sgstAmount: true,
-      taxAmount: true,
-    },
-    orderBy: { createdAt: 'asc' },
-  })
+  // Each day's figures. taxAmount is the country-agnostic scalar total (IGST/VAT
+  // included); it is backfilled from cgst+sgst for historical rows, but guard
+  // just in case.
+  const days = await prisma.$queryRaw<
+    Record<'date' | 'billed' | 'collected' | 'discount' | 'tax' | 'count', unknown>[]
+  >`
+    SELECT
+      DATE_FORMAT(createdAt, '%Y-%m-%d') as date,
+      SUM(totalAmount) as billed,
+      SUM(paidAmount) as collected,
+      SUM(discountAmount) as discount,
+      SUM(IF(taxAmount <> 0, taxAmount, cgstAmount + sgstAmount)) as tax,
+      COUNT(*) as count
+    FROM \`Invoice\`
+    WHERE hospitalId = ${hospitalId}
+    AND createdAt >= ${startDate}
+    AND createdAt <= ${endDate}
+    AND status <> 'CANCELLED'
+    GROUP BY DATE_FORMAT(createdAt, '%Y-%m-%d')
+    ORDER BY date ASC`
 
-  // Group by date
-  const dailyRevenue: Record<
-    string,
-    {
-      date: string
-      billed: number
-      collected: number
-      discount: number
-      tax: number
-      count: number
-    }
-  > = {}
-
-  invoices.forEach((invoice) => {
-    const dateKey = invoice.createdAt.toISOString().split('T')[0]
-    if (!dailyRevenue[dateKey]) {
-      dailyRevenue[dateKey] = {
-        date: dateKey,
-        billed: 0,
-        collected: 0,
-        discount: 0,
-        tax: 0,
-        count: 0,
-      }
-    }
-    dailyRevenue[dateKey].billed += Number(invoice.totalAmount)
-    dailyRevenue[dateKey].collected += Number(invoice.paidAmount)
-    dailyRevenue[dateKey].discount += Number(invoice.discountAmount)
-    // taxAmount is the country-agnostic scalar total (IGST/VAT included); it is
-    // backfilled from cgst+sgst for historical rows, but guard just in case.
-    dailyRevenue[dateKey].tax +=
-      Number(invoice.taxAmount) || Number(invoice.cgstAmount) + Number(invoice.sgstAmount)
-    dailyRevenue[dateKey].count += 1
-  })
+  const dailyData = days.map((day) => ({
+    date: String(day.date),
+    billed: Number(day.billed),
+    collected: Number(day.collected),
+    discount: Number(day.discount),
+    tax: Number(day.tax),
+    count: Number(day.count),
+  }))
 
   // Calculate totals
   const totals = {
@@ -235,7 +225,7 @@ async function getRevenueReport(startDate: Date, endDate: Date, hospitalId: stri
     invoiceCount: 0,
   }
 
-  Object.values(dailyRevenue).forEach((day) => {
+  dailyData.forEach((day) => {
     totals.totalBilled += day.billed
     totals.totalCollected += day.collected
     totals.totalDiscount += day.discount
@@ -245,7 +235,7 @@ async function getRevenueReport(startDate: Date, endDate: Date, hospitalId: stri
 
   return NextResponse.json({
     period: { startDate, endDate },
-    dailyData: Object.values(dailyRevenue),
+    dailyData,
     totals,
   })
 }
@@ -385,9 +375,58 @@ async function getOutstandingReport(hospitalId: string) {
   })
 }
 
+/** The outstanding report's figures without the invoices, for Billing's overview. */
+async function getOutstandingTotals(hospitalId: string) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const daysAgo = (days: number) => {
+    const date = new Date(today)
+    date.setDate(date.getDate() - days)
+    return date
+  }
+
+  // The bucket is how many of these dates an invoice's due date lies before.
+  const due = Prisma.sql`COALESCE(dueDate, createdAt)`
+  const rows = await prisma.$queryRaw<Record<'bucket' | 'amount' | 'count', unknown>[]>`
+    SELECT
+      (${due} < ${today}) + (${due} < ${daysAgo(30)}) + (${due} < ${daysAgo(60)})
+        + (${due} < ${daysAgo(90)}) as bucket,
+      SUM(balanceAmount) as amount,
+      COUNT(*) as count
+    FROM \`Invoice\`
+    WHERE hospitalId = ${hospitalId}
+    AND status IN ('PENDING', 'PARTIALLY_PAID', 'OVERDUE')
+    AND balanceAmount > 0
+    GROUP BY bucket`
+
+  const bucket = (n: number) => {
+    const row = rows.find((r) => Number(r.bucket) === n)
+    return { amount: Number(row?.amount ?? 0), count: Number(row?.count ?? 0) }
+  }
+  const aging = {
+    current: bucket(0),
+    days1_30: bucket(1),
+    days31_60: bucket(2),
+    days61_90: bucket(3),
+    over90: bucket(4),
+  }
+  const buckets = Object.values(aging)
+  return NextResponse.json({
+    aging,
+    totals: {
+      totalOutstanding: cents(buckets.reduce((sum, b) => sum + b.amount, 0)),
+      invoiceCount: buckets.reduce((sum, b) => sum + b.count, 0),
+    },
+  })
+}
+
+/** Adding decimals up in JavaScript leaves traces like 0.30000000000000004. */
+const cents = (amount: number) => Math.round(amount * 100) / 100
+
 // Procedure Revenue Report
 async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospitalId: string) {
-  const treatments = await prisma.treatment.findMany({
+  const groups = await prisma.treatment.groupBy({
+    by: ['procedureId'],
     where: {
       hospitalId,
       createdAt: {
@@ -396,19 +435,15 @@ async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospita
       },
       status: { in: ['COMPLETED', 'IN_PROGRESS'] },
     },
-    include: {
-      procedure: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          category: true,
-        },
-      },
-    },
+    _sum: { cost: true },
+    _count: true,
+  })
+  const procedures = await prisma.procedure.findMany({
+    where: { id: { in: groups.map((group) => group.procedureId) } },
+    select: { id: true, code: true, name: true, category: true },
   })
 
-  // Group by procedure
+  // By procedure
   const byProcedure: Record<
     string,
     {
@@ -422,23 +457,17 @@ async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospita
     }
   > = {}
 
-  treatments.forEach((treatment) => {
-    if (!treatment.procedure) return
-
-    const procId = treatment.procedure.id
-    if (!byProcedure[procId]) {
-      byProcedure[procId] = {
-        procedureId: procId,
-        code: treatment.procedure.code,
-        name: treatment.procedure.name,
-        category: treatment.procedure.category,
-        totalRevenue: 0,
-        count: 0,
-        avgRevenue: 0,
-      }
+  procedures.forEach((procedure) => {
+    const group = groups.find((g) => g.procedureId === procedure.id)!
+    byProcedure[procedure.id] = {
+      procedureId: procedure.id,
+      code: procedure.code,
+      name: procedure.name,
+      category: procedure.category,
+      totalRevenue: Number(group._sum.cost ?? 0),
+      count: group._count,
+      avgRevenue: 0,
     }
-    byProcedure[procId].totalRevenue += Number(treatment.cost || 0)
-    byProcedure[procId].count += 1
   })
 
   // Calculate averages
@@ -484,7 +513,8 @@ async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospita
 
 // Doctor Revenue Report
 async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId: string) {
-  const treatments = await prisma.treatment.findMany({
+  const groups = await prisma.treatment.groupBy({
+    by: ['doctorId', 'procedureId'],
     where: {
       hospitalId,
       createdAt: {
@@ -493,25 +523,22 @@ async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId
       },
       status: { in: ['COMPLETED', 'IN_PROGRESS'] },
     },
-    include: {
-      doctor: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          specialization: true,
-        },
-      },
-      procedure: {
-        select: {
-          name: true,
-          category: true,
-        },
-      },
-    },
+    _sum: { cost: true },
+    _count: true,
   })
+  const [doctors, procedures] = await Promise.all([
+    prisma.staff.findMany({
+      where: { id: { in: [...new Set(groups.map((group) => group.doctorId))] } },
+      select: { id: true, firstName: true, lastName: true, specialization: true },
+    }),
+    prisma.procedure.findMany({
+      where: { id: { in: [...new Set(groups.map((group) => group.procedureId))] } },
+      select: { id: true, name: true },
+    }),
+  ])
+  const procedureNames = new Map(procedures.map((p) => [p.id, p.name]))
 
-  // Group by doctor
+  // By doctor
   const byDoctor: Record<
     string,
     {
@@ -525,31 +552,23 @@ async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId
     }
   > = {}
 
-  treatments.forEach((treatment) => {
-    if (!treatment.doctor) return
-
-    const docId = treatment.doctor.id
-    const docName = `${treatment.doctor.firstName} ${treatment.doctor.lastName}`
-
-    if (!byDoctor[docId]) {
-      byDoctor[docId] = {
-        doctorId: docId,
-        name: docName,
-        specialization: treatment.doctor.specialization,
-        totalRevenue: 0,
-        treatmentCount: 0,
-        avgPerTreatment: 0,
-        procedures: {},
-      }
-    }
-
-    byDoctor[docId].totalRevenue += Number(treatment.cost || 0)
-    byDoctor[docId].treatmentCount += 1
-
-    if (treatment.procedure) {
-      const procName = treatment.procedure.name
-      byDoctor[docId].procedures[procName] = (byDoctor[docId].procedures[procName] || 0) + 1
-    }
+  doctors.forEach((doctor) => {
+    const entry = (byDoctor[doctor.id] = {
+      doctorId: doctor.id,
+      name: `${doctor.firstName} ${doctor.lastName}`,
+      specialization: doctor.specialization,
+      totalRevenue: 0,
+      treatmentCount: 0,
+      avgPerTreatment: 0,
+      procedures: {} as Record<string, number>,
+    })
+    groups.forEach((group) => {
+      if (group.doctorId !== doctor.id) return
+      entry.totalRevenue = cents(entry.totalRevenue + Number(group._sum.cost ?? 0))
+      entry.treatmentCount += group._count
+      const name = procedureNames.get(group.procedureId)
+      if (name) entry.procedures[name] = (entry.procedures[name] || 0) + group._count
+    })
   })
 
   // Calculate averages and format procedures
@@ -580,6 +599,58 @@ async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId
       totalRevenue,
       totalTreatments,
       doctorCount: doctorsList.length,
+    },
+  })
+}
+
+/** The daily collection's figures without the payments, as its page shows them. */
+async function getDailyCollectionTotals(startDate: Date, endDate: Date, hospitalId: string) {
+  const rows = await prisma.$queryRaw<
+    Record<'date' | 'paymentMethod' | 'amount' | 'count', unknown>[]
+  >`
+    SELECT
+      DATE_FORMAT(paymentDate, '%Y-%m-%d') as date,
+      paymentMethod,
+      SUM(amount) as amount,
+      COUNT(*) as count
+    FROM \`Payment\`
+    WHERE hospitalId = ${hospitalId}
+    AND paymentDate >= ${startDate}
+    AND paymentDate <= ${endDate}
+    AND status = 'COMPLETED'
+    GROUP BY DATE_FORMAT(paymentDate, '%Y-%m-%d'), paymentMethod
+    ORDER BY date ASC`
+
+  // ONLINE has no column of its own; it counts towards the day's total.
+  const columns: Record<string, keyof typeof none> = {
+    CASH: 'cash',
+    CARD: 'card',
+    UPI: 'upi',
+    BANK_TRANSFER: 'bankTransfer',
+    CHEQUE: 'cheque',
+    INSURANCE: 'insurance',
+    WALLET: 'wallet',
+  }
+  const none = { cash: 0, card: 0, upi: 0, bankTransfer: 0, cheque: 0, insurance: 0, wallet: 0 }
+  const days = new Map<string, { date: string; total: number; count: number } & typeof none>()
+  for (const row of rows) {
+    const date = String(row.date)
+    const day = days.get(date) ?? { date, ...none, total: 0, count: 0 }
+    const column = columns[String(row.paymentMethod)]
+    if (column) day[column] = Number(row.amount)
+    day.total = cents(day.total + Number(row.amount))
+    day.count += Number(row.count)
+    days.set(date, day)
+  }
+  const dailyData = [...days.values()]
+
+  return NextResponse.json({
+    period: { startDate, endDate },
+    dailyData,
+    totals: {
+      totalCollection: cents(dailyData.reduce((sum, day) => sum + day.total, 0)),
+      totalPayments: dailyData.reduce((sum, day) => sum + day.count, 0),
+      daysWithCollection: dailyData.length,
     },
   })
 }

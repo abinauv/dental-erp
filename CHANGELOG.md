@@ -11,6 +11,61 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.5.0] - 2027-01-02
+
+Makes the app faster, above all for clinics with years of records. One database
+migration, which only adds indexes.
+
+The figures are from an invented clinic with over 20,000 patients, 100,000
+appointments and 60,000 invoices, 3.4.1 against this version on the same computer.
+What was measured and how is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
+### Changed
+
+- **The dashboard, lists, searches and reports are faster in clinics with many
+  records.** The dashboard's figures take 0.04 seconds instead of 0.4 to 1.2, the
+  search bar 0.09 instead of 1.4 for a patient number, and a year's financial
+  report 0.14 instead of 3.2. That report also kept everyone else waiting for 1.6
+  seconds; now it is a few milliseconds.
+- **Importing 3,000 patients takes 2 seconds instead of 32.** Rows are saved
+  hundreds at a time. A row that can't be saved is still reported on its own, and
+  doesn't stop the others. Payments are imported in smaller steps, so that
+  payments at the desk and online get their numbers in between.
+- **Pages are lighter.** The app's texts are a file the browser keeps, instead of
+  part of every page: the HTML of the dashboard is 9 KB over the network instead
+  of 76. The dashboard's figures appear before its charts.
+- **Booking an appointment no longer downloads every patient.** The patient search
+  asks the server as you type, and finds people by full name and email too.
+- **Signing in no longer holds up everyone else.** Ten people signing in at once
+  take 0.2 seconds instead of 0.6, and others wait 0.1 seconds instead of 0.5.
+  Passwords are checked by compiled code (`@node-rs/bcrypt`, written in Rust).
+  Existing passwords keep working and are stored as before.
+- Records that share the same date or time may come in another order among
+  themselves than before, so which of several equals make a list of five may differ.
+  The dashboard lists appointment statuses in a fixed order.
+- `GET /api/billing/reports` takes `details=false` with `type=outstanding` and
+  `type=daily_collection`, to get the figures without the records behind them.
+
+### Fixed
+
+- **Lab orders, treatments and treatment plans couldn't be made for every patient.**
+  Their forms knew only the 100 newest patients. They now search all of them, and
+  open with the right patient when started from a patient's page.
+
+### Security
+
+- `unzipper`, which the spreadsheet library ExcelJS brings along, is now a version
+  without the known flaw in unpacking archives to disk. The app never used that part.
+
+### Upgrading
+
+- **One migration**, `20270105120000_indexes_for_large_clinics`, adds eight indexes
+  and changes no data. It took 3 seconds for the clinic above, and the app could be
+  used meanwhile. Going back to 3.4.1 needs no change to the database.
+- No configuration changes.
+- Importing payments works as before and doesn't change their invoices: an imported
+  invoice brings its own paid amount (the field "Amount already paid").
+
 ## [3.4.1] - 2027-01-02
 
 Fixes for payments, installments, refunds and the patient portal, and for six everyday

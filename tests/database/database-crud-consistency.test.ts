@@ -39,6 +39,12 @@ const prismaMock = vi.hoisted(() => {
       update: vi.fn(),
       count: vi.fn(),
     },
+    treatment: {
+      count: vi.fn(),
+    },
+    document: {
+      count: vi.fn(),
+    },
     hospital: {
       findUnique: vi.fn(),
     },
@@ -193,11 +199,25 @@ describe('8.1 CRUD Operations', () => {
         lastName: 'Doe',
         hospitalId: HOSPITAL_A,
       })
+      prismaMock.appointment.count.mockResolvedValueOnce(4)
+      prismaMock.treatment.count.mockResolvedValueOnce(3)
+      prismaMock.invoice.count.mockResolvedValueOnce(2)
+      prismaMock.document.count.mockResolvedValueOnce(1)
 
       const req = makeRequest(`/api/patients/${PATIENT_ID}`)
       const res = await getPatientById(req, makeParams({ id: PATIENT_ID }))
 
-      expect(res.status).toBeLessThan(400)
+      expect(res.status).toBe(200)
+      // The counts are of this patient's records.
+      expect((await res.json()).patient._count).toEqual({
+        appointments: 4,
+        treatments: 3,
+        invoices: 2,
+        documents: 1,
+      })
+      for (const records of ['appointment', 'treatment', 'invoice', 'document']) {
+        expect(prismaMock[records].count).toHaveBeenCalledWith({ where: { patientId: PATIENT_ID } })
+      }
       expect(prismaMock.patient.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({

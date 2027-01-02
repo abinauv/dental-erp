@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server'
 // Mock Prisma
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: vi.fn(),
     treatment: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('@/lib/prisma', () => ({
       delete: vi.fn(),
     },
     patient: {
+      findMany: vi.fn(),
       findUnique: vi.fn(),
     },
     staff: {
@@ -196,6 +198,7 @@ describe('Treatments API - Comprehensive Tests', () => {
     it('should search treatments by various fields', async () => {
       mockPrisma.treatment.findMany.mockResolvedValue([])
       mockPrisma.treatment.count.mockResolvedValue(0)
+      mockPrisma.patient.findMany.mockResolvedValue([{ id: 'p1' }])
 
       const request = new NextRequest('http://localhost/api/treatments?search=cavity')
       await GET(request)
@@ -207,6 +210,7 @@ describe('Treatments API - Comprehensive Tests', () => {
               { treatmentNo: { contains: 'cavity' } },
               { chiefComplaint: { contains: 'cavity' } },
               { diagnosis: { contains: 'cavity' } },
+              { patientId: { in: ['p1'] } },
             ]),
           }),
         })

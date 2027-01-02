@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { patientMatches } from '@/lib/record-search'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -62,9 +63,7 @@ export async function GET(request: NextRequest) {
         { treatmentNo: { contains: search } },
         { chiefComplaint: { contains: search } },
         { diagnosis: { contains: search } },
-        { patient: { firstName: { contains: search } } },
-        { patient: { lastName: { contains: search } } },
-        { patient: { patientId: { contains: search } } },
+        await patientMatches(hospitalId, search, ['firstName', 'lastName', 'patientId']),
       ]
     }
 

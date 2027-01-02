@@ -13,8 +13,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 describe('Security — Authentication', () => {
   describe('Password Hashing', () => {
     it('bcrypt hash is generated with correct format', async () => {
-      const bcrypt = await import('bcryptjs')
-      const hash = await bcrypt.hash('TestPassword123!', 10)
+      const { hashPassword } = await import('@/lib/password-hash')
+      const hash = await hashPassword('TestPassword123!')
       // bcrypt hashes start with $2a$ or $2b$
       expect(hash).toMatch(/^\$2[aby]\$\d+\$/)
       // bcrypt hash length is typically 60 chars
@@ -22,23 +22,23 @@ describe('Security — Authentication', () => {
     })
 
     it('bcrypt correctly verifies matching password', async () => {
-      const bcrypt = await import('bcryptjs')
-      const hash = await bcrypt.hash('MySecurePassword', 10)
-      const matches = await bcrypt.compare('MySecurePassword', hash)
+      const { hashPassword, verifyPassword } = await import('@/lib/password-hash')
+      const hash = await hashPassword('MySecurePassword')
+      const matches = await verifyPassword('MySecurePassword', hash)
       expect(matches).toBe(true)
     })
 
     it('bcrypt rejects incorrect password', async () => {
-      const bcrypt = await import('bcryptjs')
-      const hash = await bcrypt.hash('CorrectPassword', 10)
-      const matches = await bcrypt.compare('WrongPassword', hash)
+      const { hashPassword, verifyPassword } = await import('@/lib/password-hash')
+      const hash = await hashPassword('CorrectPassword')
+      const matches = await verifyPassword('WrongPassword', hash)
       expect(matches).toBe(false)
     })
 
     it('bcrypt produces different hashes for same password (salt)', async () => {
-      const bcrypt = await import('bcryptjs')
-      const hash1 = await bcrypt.hash('SamePassword', 10)
-      const hash2 = await bcrypt.hash('SamePassword', 10)
+      const { hashPassword } = await import('@/lib/password-hash')
+      const hash1 = await hashPassword('SamePassword')
+      const hash2 = await hashPassword('SamePassword')
       expect(hash1).not.toBe(hash2)
     })
   })

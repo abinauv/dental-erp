@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from '@/lib/password-policy.server'
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params
 
-    const staff = await prisma.staff.findUnique({
+    const found = await prisma.staff.findUnique({
       where: { id, hospitalId },
       include: {
         user: {
@@ -35,19 +35,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         shifts: {
           orderBy: { dayOfWeek: 'asc' },
         },
-        _count: {
-          select: {
-            appointments: true,
-            treatments: true,
-            prescriptions: true,
-          },
-        },
       },
     })
 
-    if (!staff) {
+    if (!found) {
       return NextResponse.json({ error: await translateError('Staff not found') }, { status: 404 })
     }
+
+    // Counted for this person alone: as a `_count` in the query above, MySQL
+    // would first count everyone's appointments, treatments and prescriptions.
+    const ofDoctor = { where: { doctorId: found.id } }
+    const [appointments, treatments, prescriptions] = await Promise.all([
+      prisma.appointment.count(ofDoctor),
+      prisma.treatment.count(ofDoctor),
+      prisma.prescription.count(ofDoctor),
+    ])
+    const staff = { ...found, _count: { appointments, treatments, prescriptions } }
 
     const canSeeAll = session?.user.role === 'ADMIN' || staff.userId === session?.user.id
     return NextResponse.json(canSeeAll ? staff : redactStaff(staff))
@@ -137,7 +140,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         if (role) userUpdateData.role = role
         if (isActive !== undefined) userUpdateData.isActive = isActive
         if (newPassword) {
-          userUpdateData.password = await bcrypt.hash(newPassword, 10)
+          userUpdateData.password = await hashPassword(newPassword)
           // A password an admin sets for someone else only gets them in once:
           // they're asked for their own at their next sign-in.
           userUpdateData.mustChangePassword = existingStaff.userId !== session.user.id

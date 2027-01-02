@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole, checkStaffLimit } from '@/lib/api-helpers'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/password-hash'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from '@/lib/password-policy.server'
@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
     const employeeId = await generateEmployeeId(hospitalId)
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await hashPassword(password)
 
     // Create user and staff in transaction
     const result = await prisma.$transaction(async (tx) => {

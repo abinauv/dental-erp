@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { numberMatches, patientMatches } from '@/lib/record-search'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -42,10 +43,14 @@ export async function GET(request: NextRequest) {
       where.OR = [
         { paymentNo: { contains: search } },
         { transactionId: { contains: search } },
-        { invoice: { invoiceNo: { contains: search } } },
-        { invoice: { patient: { firstName: { contains: search } } } },
-        { invoice: { patient: { lastName: { contains: search } } } },
-        { invoice: { patient: { patientId: { contains: search } } } },
+        {
+          invoice: {
+            OR: await Promise.all([
+              numberMatches('Invoice', hospitalId, search),
+              patientMatches(hospitalId, search, ['firstName', 'lastName', 'patientId']),
+            ]),
+          },
+        },
       ]
     }
 
@@ -77,7 +82,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const [payments, total] = await Promise.all([
+    // Calculate summary stats
+    const summaryWhere = { ...where }
+    delete summaryWhere.OR // Remove search for summary
+
+    const [payments, total, totalReceived, totalRefunded] = await Promise.all([
       prisma.payment.findMany({
         where,
         include: {
@@ -105,13 +114,6 @@ export async function GET(request: NextRequest) {
         take: limit,
       }),
       prisma.payment.count({ where }),
-    ])
-
-    // Calculate summary stats
-    const summaryWhere = { ...where }
-    delete summaryWhere.OR // Remove search for summary
-
-    const [totalReceived, totalRefunded] = await Promise.all([
       prisma.payment.aggregate({
         where: { ...summaryWhere, status: 'COMPLETED' },
         _sum: { amount: true },

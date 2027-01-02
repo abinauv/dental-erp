@@ -127,12 +127,19 @@ describe('GET /api/payments', () => {
     vi.mocked(prisma.payment.count).mockResolvedValue(0)
     vi.mocked(prisma.payment.aggregate).mockResolvedValue({ _sum: { amount: null } } as any)
 
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'i1' }])
+    vi.mocked(prisma.patient.findMany).mockResolvedValue([{ id: 'p1' }] as any)
+
     await paymentsGET(makeReq('/api/payments?search=PAY001'))
 
     expect(prisma.payment.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: expect.arrayContaining([{ paymentNo: { contains: 'PAY001' } }]),
+          OR: [
+            { paymentNo: { contains: 'PAY001' } },
+            { transactionId: { contains: 'PAY001' } },
+            { invoice: { OR: [{ id: { in: ['i1'] } }, { patientId: { in: ['p1'] } }] } },
+          ],
         }),
       })
     )

@@ -53,7 +53,7 @@ vi.mock('jose', () => ({
     }
   },
 }))
-vi.mock('bcryptjs', () => ({ default: { compare: h.compare } }))
+vi.mock('@/lib/password-hash', () => ({ verifyPassword: h.compare }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true }),
   getClientIp: () => '1.2.3.4',

@@ -23,15 +23,11 @@ import { DentalChart } from '@/components/treatments/dental-chart'
 import { procedureCategoryConfig } from '@/lib/treatment-utils'
 import { TreatmentAssist } from '@/components/ai/treatment-assist'
 import { VoiceInput } from '@/components/clinical/voice-input'
-
-interface Patient {
-  id: string
-  patientId: string
-  firstName: string
-  lastName: string
-  phone: string
-  email: string | null
-}
+import {
+  fetchPatientOption,
+  usePatientSearch,
+  type PatientOption,
+} from '@/hooks/use-patient-search'
 
 interface Doctor {
   id: string
@@ -67,7 +63,6 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
   const preselectedPatientId = searchParams.get('patientId')
   const preselectedAppointmentId = searchParams.get('appointmentId')
 
-  const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [procedures, setProcedures] = useState<Procedure[]>([])
   const [loading, setLoading] = useState(false)
@@ -76,7 +71,7 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
 
   // Form state
   const [formData, setFormData] = useState({
-    patientId: preselectedPatientId || '',
+    patientId: '',
     doctorId: '',
     procedureId: '',
     appointmentId: preselectedAppointmentId || '',
@@ -91,7 +86,9 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
     cost: '',
   })
 
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
+  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null)
+  // The server searches: a clinic has far more patients than fit in a list.
+  const patients = usePatientSearch(selectedPatient ? null : patientSearch, 10)
   const [selectedProcedure, setSelectedProcedure] = useState<Procedure | null>(null)
   const [treatmentNo, setTreatmentNo] = useState('')
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'notEditable' | 'error'>(
@@ -139,20 +136,15 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [patientsRes, doctorsRes, proceduresRes] = await Promise.all([
-          fetch('/api/patients?limit=100'),
+        const [patient, doctorsRes, proceduresRes] = await Promise.all([
+          preselectedPatientId ? fetchPatientOption(preselectedPatientId) : null,
           fetch('/api/staff/doctors'),
           fetch('/api/procedures?all=true&isActive=true'),
         ])
 
-        if (patientsRes.ok) {
-          const data = await patientsRes.json()
-          setPatients(data.patients)
-          // Set preselected patient if available
-          if (preselectedPatientId) {
-            const patient = data.patients.find((p: Patient) => p.id === preselectedPatientId)
-            if (patient) setSelectedPatient(patient)
-          }
+        if (patient) {
+          setSelectedPatient(patient)
+          setFormData((prev) => ({ ...prev, patientId: patient.id }))
         }
 
         if (doctorsRes.ok) {
@@ -172,17 +164,6 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
     fetchData()
   }, [preselectedPatientId])
 
-  // Filter patients by search
-  const filteredPatients = patients.filter((patient) => {
-    const searchLower = patientSearch.toLowerCase()
-    return (
-      patient.firstName.toLowerCase().includes(searchLower) ||
-      patient.lastName.toLowerCase().includes(searchLower) ||
-      patient.phone.includes(patientSearch) ||
-      patient.patientId.toLowerCase().includes(searchLower)
-    )
-  })
-
   // Group procedures by category
   const groupedProcedures = procedures.reduce(
     (acc, proc) => {
@@ -195,10 +176,9 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
     {} as Record<string, Procedure[]>
   )
 
-  const handlePatientSelect = (patientId: string) => {
-    const patient = patients.find((p) => p.id === patientId)
-    setSelectedPatient(patient || null)
-    setFormData({ ...formData, patientId })
+  const handlePatientSelect = (patient: PatientOption) => {
+    setSelectedPatient(patient)
+    setFormData({ ...formData, patientId: patient.id })
   }
 
   const handleProcedureSelect = (procedureId: string) => {
@@ -380,14 +360,14 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
                   />
                 </div>
                 <div className="max-h-60 overflow-y-auto border rounded-lg">
-                  {filteredPatients.length === 0 ? (
+                  {patients?.length === 0 ? (
                     <div className="p-4 text-center text-muted-foreground">{t('noPatients')}</div>
                   ) : (
-                    filteredPatients.slice(0, 10).map((patient) => (
+                    patients?.map((patient) => (
                       <button
                         key={patient.id}
                         type="button"
-                        onClick={() => handlePatientSelect(patient.id)}
+                        onClick={() => handlePatientSelect(patient)}
                         className="w-full flex items-center gap-4 p-3 hover:bg-muted/50 border-b last:border-b-0 text-left"
                       >
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

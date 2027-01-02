@@ -387,16 +387,16 @@ describe('GET /api/billing/reports', () => {
   it('returns revenue report with daily data', async () => {
     const { GET } = await import('@/app/api/billing/reports/route')
 
-    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
       {
-        createdAt: new Date('2026-01-15'),
-        totalAmount: 5000,
-        paidAmount: 5000,
-        discountAmount: 0,
-        cgstAmount: 450,
-        sgstAmount: 450,
+        date: '2026-01-15',
+        billed: '5000',
+        collected: '5000',
+        discount: '0',
+        tax: '900',
+        count: 1n,
       },
-    ] as any)
+    ])
 
     const req = makeRequest(
       'http://localhost/api/billing/reports?type=revenue&dateFrom=2026-01-01&dateTo=2026-01-31'
@@ -405,8 +405,10 @@ describe('GET /api/billing/reports', () => {
     const data = await res.json()
 
     expect(res.status).toBe(200)
-    expect(data.dailyData).toBeDefined()
-    expect(data.totals).toBeDefined()
+    expect(data.dailyData).toEqual([
+      { date: '2026-01-15', billed: 5000, collected: 5000, discount: 0, tax: 900, count: 1 },
+    ])
+    expect(data.totals).toMatchObject({ totalBilled: 5000, totalTax: 900, invoiceCount: 1 })
   })
 
   it('returns outstanding report with aging buckets', async () => {
@@ -456,11 +458,13 @@ describe('GET /api/billing/reports', () => {
   it('returns procedure_revenue report', async () => {
     const { GET } = await import('@/app/api/billing/reports/route')
 
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([
-      {
-        cost: 5000,
-        procedure: { id: 'proc1', code: 'RCT', name: 'Root Canal', category: 'Endodontics' },
-      },
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([
+      { procedureId: 'proc1', _sum: { cost: '5000' }, _count: 2 },
+      { procedureId: 'proc2', _sum: { cost: '900.50' }, _count: 1 },
+    ] as any)
+    vi.mocked(prisma.procedure.findMany).mockResolvedValue([
+      { id: 'proc2', code: 'PA', name: 'Pulp Cap', category: 'Endodontics' },
+      { id: 'proc1', code: 'RCT', name: 'Root Canal', category: 'Endodontics' },
     ] as any)
 
     const req = makeRequest('http://localhost/api/billing/reports?type=procedure_revenue')
@@ -468,19 +472,27 @@ describe('GET /api/billing/reports', () => {
     const data = await res.json()
 
     expect(res.status).toBe(200)
-    expect(data.byProcedure).toBeDefined()
-    expect(data.byCategory).toBeDefined()
+    expect(data.byProcedure).toMatchObject([
+      { procedureId: 'proc1', code: 'RCT', totalRevenue: 5000, count: 2, avgRevenue: 2500 },
+      { procedureId: 'proc2', code: 'PA', totalRevenue: 900.5, count: 1, avgRevenue: 900.5 },
+    ])
+    expect(data.byCategory).toEqual([{ category: 'Endodontics', totalRevenue: 5900.5, count: 3 }])
+    expect(data.totals).toEqual({ totalRevenue: 5900.5, totalTreatments: 3 })
   })
 
   it('returns doctor_revenue report', async () => {
     const { GET } = await import('@/app/api/billing/reports/route')
 
-    vi.mocked(prisma.treatment.findMany).mockResolvedValue([
-      {
-        cost: 8000,
-        doctor: { id: 'd1', firstName: 'John', lastName: 'Smith', specialization: 'Ortho' },
-        procedure: { name: 'Braces', category: 'Ortho' },
-      },
+    vi.mocked(prisma.treatment.groupBy).mockResolvedValue([
+      { doctorId: 'd1', procedureId: 'p1', _sum: { cost: '8000.10' }, _count: 1 },
+      { doctorId: 'd1', procedureId: 'p2', _sum: { cost: '1000.20' }, _count: 3 },
+    ] as any)
+    vi.mocked(prisma.staff.findMany).mockResolvedValue([
+      { id: 'd1', firstName: 'John', lastName: 'Smith', specialization: 'Ortho' },
+    ] as any)
+    vi.mocked(prisma.procedure.findMany).mockResolvedValue([
+      { id: 'p1', name: 'Braces' },
+      { id: 'p2', name: 'Retainer' },
     ] as any)
 
     const req = makeRequest('http://localhost/api/billing/reports?type=doctor_revenue')
@@ -489,7 +501,74 @@ describe('GET /api/billing/reports', () => {
 
     expect(res.status).toBe(200)
     expect(data.byDoctor).toBeDefined()
-    expect(data.byDoctor[0].name).toBe('John Smith')
+    expect(data.byDoctor).toEqual([
+      {
+        doctorId: 'd1',
+        name: 'John Smith',
+        specialization: 'Ortho',
+        totalRevenue: 9000.3,
+        treatmentCount: 4,
+        avgPerTreatment: 2250.075,
+        procedures: { Braces: 1, Retainer: 3 },
+        topProcedures: [
+          { name: 'Retainer', count: 3 },
+          { name: 'Braces', count: 1 },
+        ],
+      },
+    ])
+  })
+
+  it('gives the outstanding figures alone with details=false', async () => {
+    const { GET } = await import('@/app/api/billing/reports/route')
+
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { bucket: '0', amount: '5000.10', count: 2n },
+      { bucket: '4', amount: '300.20', count: 1n },
+    ])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/billing/reports?type=outstanding&details=false')
+    )
+    const data = await res.json()
+
+    expect(data).toEqual({
+      aging: {
+        current: { amount: 5000.1, count: 2 },
+        days1_30: { amount: 0, count: 0 },
+        days31_60: { amount: 0, count: 0 },
+        days61_90: { amount: 0, count: 0 },
+        over90: { amount: 300.2, count: 1 },
+      },
+      totals: { totalOutstanding: 5300.3, invoiceCount: 3 },
+    })
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
+  })
+
+  it('gives the daily figures alone with details=false', async () => {
+    const { GET } = await import('@/app/api/billing/reports/route')
+
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { date: '2026-01-15', paymentMethod: 'CASH', amount: '500.10', count: 2n },
+      { date: '2026-01-15', paymentMethod: 'ONLINE', amount: '99.20', count: 1n },
+      { date: '2026-01-16', paymentMethod: 'UPI', amount: '50', count: 1n },
+    ])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/billing/reports?type=daily_collection&details=false')
+    )
+    const data = await res.json()
+
+    // Online payments have no column, but count towards the day.
+    expect(data.dailyData).toMatchObject([
+      { date: '2026-01-15', cash: 500.1, upi: 0, total: 599.3, count: 3 },
+      { date: '2026-01-16', cash: 0, upi: 50, total: 50, count: 1 },
+    ])
+    expect(data.totals).toEqual({
+      totalCollection: 649.3,
+      totalPayments: 4,
+      daysWithCollection: 2,
+    })
+    expect(prisma.payment.findMany).not.toHaveBeenCalled()
   })
 
   it('returns daily_collection report', async () => {

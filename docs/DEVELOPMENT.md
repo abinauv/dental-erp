@@ -199,6 +199,8 @@ tests, so push from PowerShell too.
 - [docs/LOCALIZATION.md](LOCALIZATION.md): adding UI text and API messages in
   every language.
 - [docs/STORAGE.md](STORAGE.md): the local and S3 storage drivers.
+- [docs/PERFORMANCE.md](PERFORMANCE.md): what the app spends time on, and how to
+  measure a change with a large clinic's records.
 
 ## Releasing a security fix
 

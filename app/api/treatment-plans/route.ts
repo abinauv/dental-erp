@@ -104,11 +104,6 @@ export async function GET(request: NextRequest) {
               priority: 'asc',
             },
           },
-          _count: {
-            select: {
-              items: true,
-            },
-          },
         },
         orderBy: {
           createdAt: 'desc',
@@ -120,7 +115,12 @@ export async function GET(request: NextRequest) {
     ])
 
     return NextResponse.json({
-      treatmentPlans,
+      // Every item is listed, so count those: as a `_count`, MySQL would first
+      // count the items of all plans there are.
+      treatmentPlans: treatmentPlans.map((plan) => ({
+        ...plan,
+        _count: { items: plan.items.length },
+      })),
       pagination: {
         page,
         limit,

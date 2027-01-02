@@ -13,8 +13,9 @@ vi.mock('next-auth', () => ({
 vi.mock('next-auth/providers/credentials', () => ({
   default: vi.fn(() => ({})),
 }))
-vi.mock('bcryptjs', () => ({
-  default: { compare: vi.fn() },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn(),
+  verifyPassword: vi.fn(),
 }))
 vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findUnique: vi.fn() } },

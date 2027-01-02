@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { numberMatches, patientMatches } from '@/lib/record-search'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -37,6 +38,12 @@ export async function GET(req: NextRequest) {
   const withStaff = user.role === 'ADMIN'
 
   try {
+    // The matching patients and document numbers first, then the records: see
+    // lib/record-search.
+    let found: ReturnType<typeof patientMatches> | undefined
+    const byPatient = () =>
+      (found ??= patientMatches(hospitalId, q, ['firstName', 'lastName', 'patientId']))
+
     const [patients, appointments, invoices, staff, treatments] = await Promise.all([
       // Patients
       prisma.patient.findMany({
@@ -57,52 +64,43 @@ export async function GET(req: NextRequest) {
       }),
 
       // Appointments
-      prisma.appointment.findMany({
-        where: {
-          hospitalId,
-          OR: [
-            { appointmentNo: { contains: q } },
-            { patient: { firstName: { contains: q } } },
-            { patient: { lastName: { contains: q } } },
-            { patient: { phone: { contains: q } } },
-          ],
-        },
-        select: {
-          id: true,
-          appointmentNo: true,
-          scheduledDate: true,
-          scheduledTime: true,
-          status: true,
-          patient: { select: { firstName: true, lastName: true } },
-          doctor: { select: { firstName: true, lastName: true } },
-        },
-        take: 5,
-        orderBy: { scheduledDate: 'desc' },
-      }),
+      Promise.all([
+        numberMatches('Appointment', hospitalId, q),
+        patientMatches(hospitalId, q, ['firstName', 'lastName', 'phone']),
+      ]).then((OR) =>
+        prisma.appointment.findMany({
+          where: { hospitalId, OR },
+          select: {
+            id: true,
+            appointmentNo: true,
+            scheduledDate: true,
+            scheduledTime: true,
+            status: true,
+            patient: { select: { firstName: true, lastName: true } },
+            doctor: { select: { firstName: true, lastName: true } },
+          },
+          take: 5,
+          orderBy: { scheduledDate: 'desc' },
+        })
+      ),
 
       // Invoices
       !withInvoices
         ? []
-        : prisma.invoice.findMany({
-            where: {
-              hospitalId,
-              OR: [
-                { invoiceNo: { contains: q } },
-                { patient: { firstName: { contains: q } } },
-                { patient: { lastName: { contains: q } } },
-                { patient: { patientId: { contains: q } } },
-              ],
-            },
-            select: {
-              id: true,
-              invoiceNo: true,
-              totalAmount: true,
-              status: true,
-              patient: { select: { firstName: true, lastName: true } },
-            },
-            take: 5,
-            orderBy: { createdAt: 'desc' },
-          }),
+        : Promise.all([numberMatches('Invoice', hospitalId, q), byPatient()]).then((OR) =>
+            prisma.invoice.findMany({
+              where: { hospitalId, OR },
+              select: {
+                id: true,
+                invoiceNo: true,
+                totalAmount: true,
+                status: true,
+                patient: { select: { firstName: true, lastName: true } },
+              },
+              take: 5,
+              orderBy: { createdAt: 'desc' },
+            })
+          ),
 
       // Staff
       !withStaff
@@ -134,26 +132,20 @@ export async function GET(req: NextRequest) {
       // Treatments
       !withTreatments
         ? []
-        : prisma.treatment.findMany({
-            where: {
-              hospitalId,
-              OR: [
-                { treatmentNo: { contains: q } },
-                { patient: { firstName: { contains: q } } },
-                { patient: { lastName: { contains: q } } },
-                { patient: { patientId: { contains: q } } },
-              ],
-            },
-            select: {
-              id: true,
-              treatmentNo: true,
-              status: true,
-              patient: { select: { firstName: true, lastName: true } },
-              procedure: { select: { name: true } },
-            },
-            take: 5,
-            orderBy: { createdAt: 'desc' },
-          }),
+        : Promise.all([numberMatches('Treatment', hospitalId, q), byPatient()]).then((OR) =>
+            prisma.treatment.findMany({
+              where: { hospitalId, OR },
+              select: {
+                id: true,
+                treatmentNo: true,
+                status: true,
+                patient: { select: { firstName: true, lastName: true } },
+                procedure: { select: { name: true } },
+              },
+              take: 5,
+              orderBy: { createdAt: 'desc' },
+            })
+          ),
     ])
 
     // Map to uniform search result shape
