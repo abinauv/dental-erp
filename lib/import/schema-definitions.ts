@@ -2,6 +2,7 @@
  * Entity schema definitions for data import — defines target fields,
  * validation rules, enum aliases, and FK resolution hints for each entity.
  */
+import { isFuture, parseDate, parseDateTime, parsePastDate, type DateOrder } from './dates'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -15,6 +16,8 @@ export interface FieldDefinition {
   enumAliases?: Record<string, string>
   maxLength?: number
   pattern?: RegExp
+  /** For a date that can't be in the future. */
+  past?: boolean
   foreignKey?: {
     model: string
     lookupFields: string[]
@@ -191,7 +194,13 @@ const PATIENT_FIELDS: FieldDefinition[] = [
     pattern: /^\d{10}$/,
   },
   { name: 'email', type: 'string', required: false, description: 'Email address' },
-  { name: 'dateOfBirth', type: 'date', required: false, description: 'Date of birth' },
+  {
+    name: 'dateOfBirth',
+    type: 'date',
+    required: false,
+    description: 'Date of birth',
+    past: true,
+  },
   { name: 'age', type: 'integer', required: false, description: 'Age in years' },
   {
     name: 'gender',
@@ -273,7 +282,13 @@ const STAFF_FIELDS: FieldDefinition[] = [
     required: false,
     description: 'Role: DOCTOR, RECEPTIONIST, NURSE, LAB_TECH, ADMIN',
   },
-  { name: 'dateOfBirth', type: 'date', required: false, description: 'Date of birth' },
+  {
+    name: 'dateOfBirth',
+    type: 'date',
+    required: false,
+    description: 'Date of birth',
+    past: true,
+  },
   {
     name: 'gender',
     type: 'enum',
@@ -682,41 +697,13 @@ export function resolveEnum(
   return null
 }
 
-/** Try to parse a date string in common Indian/international formats */
-export function parseDate(value: string): Date | null {
-  if (!value) return null
-  const trimmed = value.trim()
-
-  // ISO: 2025-02-17
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    const d = new Date(trimmed)
-    if (!isNaN(d.getTime())) return d
-  }
-
-  // DD/MM/YYYY or DD-MM-YYYY (Indian standard — try first)
-  const ddmm = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/)
-  if (ddmm) {
-    const [, day, month, year] = ddmm
-    const d = new Date(+year, +month - 1, +day)
-    if (!isNaN(d.getTime()) && d.getDate() === +day) return d
-  }
-
-  // DD MMM YYYY (e.g., 17 Feb 2025)
-  const ddmmm = trimmed.match(/^(\d{1,2})\s+(\w{3,})\s+(\d{4})$/)
-  if (ddmmm) {
-    const d = new Date(trimmed)
-    if (!isNaN(d.getTime())) return d
-  }
-
-  // Fallback: let JS parse it
-  const d = new Date(trimmed)
-  if (!isNaN(d.getTime())) return d
-
-  return null
-}
-
 /** Coerce a string value to the target field type */
-export function coerceValue(value: string, field: FieldDefinition): { value: any; error?: string } {
+export function coerceValue(
+  value: string,
+  field: FieldDefinition,
+  /** How the field's column writes dates: see lib/import/dates. */
+  dates?: DateOrder
+): { value: any; error?: string } {
   const trimmed = (value ?? '').trim()
 
   if (!trimmed) {
@@ -750,14 +737,17 @@ export function coerceValue(value: string, field: FieldDefinition): { value: any
     }
 
     case 'date': {
-      const d = parseDate(trimmed)
+      const d = field.past ? parsePastDate(trimmed, dates) : parseDate(trimmed, dates)
       if (!d) return { value: null, error: `"${trimmed}" is not a valid date` }
+      if (field.past && isFuture(d)) {
+        return { value: null, error: `"${trimmed}" is in the future` }
+      }
       return { value: d }
     }
 
     case 'datetime': {
-      const d = new Date(trimmed)
-      if (isNaN(d.getTime())) return { value: null, error: `"${trimmed}" is not a valid date/time` }
+      const d = parseDateTime(trimmed, dates)
+      if (!d) return { value: null, error: `"${trimmed}" is not a valid date/time` }
       return { value: d }
     }
 

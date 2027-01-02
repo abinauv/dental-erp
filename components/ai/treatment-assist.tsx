@@ -69,10 +69,16 @@ export function TreatmentAssist({
         const data = await res.json()
         setResults((prev) => ({
           ...prev,
-          [type]: data.success ? data.data : { error: data.error || t('requestFailed') },
+          [type]: {
+            ...(data.success ? data.data : { error: data.error || t('requestFailed') }),
+            checkedDrug: body.newMedication,
+          },
         }))
       } catch {
-        setResults((prev) => ({ ...prev, [type]: { error: t('networkError') } }))
+        setResults((prev) => ({
+          ...prev,
+          [type]: { error: t('networkError'), checkedDrug: body.newMedication },
+        }))
       } finally {
         setLoading(null)
       }
@@ -136,7 +142,8 @@ export function TreatmentAssist({
         {activeTab === 'drug_check' && (
           <DrugCheck
             loading={isLoading}
-            result={result}
+            // An answer is about the drug it was asked for, not the one typed since.
+            result={result.checkedDrug === drugInput ? result : {}}
             drugInput={drugInput}
             setDrugInput={setDrugInput}
             onCheck={() => callClinical('drug_check', { medications, newMedication: drugInput })}
@@ -223,7 +230,10 @@ function DrugCheck({
           value={drugInput}
           onChange={(e) => setDrugInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') onCheck()
+            if (e.key !== 'Enter') return
+            // The field sits in the treatment form, which Enter would submit.
+            e.preventDefault()
+            if (!loading && drugInput.trim()) onCheck()
           }}
           placeholder={t('drugPlaceholder')}
           className="flex-1 rounded-md border px-3 py-1.5 text-sm outline-hidden focus:ring-2 focus:ring-primary"
@@ -251,6 +261,9 @@ function DrugCheck({
           >
             {result.safe ? t('noInteractions') : t('interactionsDetected')}
           </p>
+          {result.historyRecorded === false && (
+            <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">{t('noHistory')}</p>
+          )}
 
           {(result.interactions as any[])?.map((interaction, i) => (
             <div
