@@ -11,6 +11,8 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.4.1] - 2027-01-02
+
 Fixes for payments, installments, refunds and the patient portal, and for six everyday
 problems. No database migration.
 
