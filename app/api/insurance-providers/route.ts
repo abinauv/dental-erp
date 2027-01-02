@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { providerForResponse } from '@/lib/insurance-provider'
 
 export async function GET(req: NextRequest) {
   const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
     orderBy: { name: 'asc' },
   })
 
-  return NextResponse.json(providers)
+  return NextResponse.json(providers.map(providerForResponse))
 }
 
 export async function POST(req: NextRequest) {
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    return NextResponse.json(provider, { status: 201 })
+    return NextResponse.json(providerForResponse(provider), { status: 201 })
   } catch (err: any) {
     if (err?.code === 'P2002') {
       return NextResponse.json(
