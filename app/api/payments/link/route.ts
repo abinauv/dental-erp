@@ -4,6 +4,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { randomBytes } from 'crypto'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { isPayable } from '@/lib/invoice-status'
 
 /**
  * POST: Generate a short-lived payment link for an invoice.
@@ -54,6 +55,13 @@ export async function POST(req: NextRequest) {
     if (balance <= 0) {
       return NextResponse.json(
         { error: await translateError('Invoice is already fully paid') },
+        { status: 400 }
+      )
+    }
+
+    if (!isPayable(invoice.status)) {
+      return NextResponse.json(
+        { error: await translateError('This invoice is not open for payment') },
         { status: 400 }
       )
     }

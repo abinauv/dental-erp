@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listLimit, MAX_LIST_LIMIT } from '@/lib/list-limit'
+import { listLimit, listPage, MAX_LIST_LIMIT } from '@/lib/list-limit'
 
 const limit = (query: string) => listLimit(new URLSearchParams(query), 20)
 
@@ -15,4 +15,16 @@ describe('listLimit', () => {
       expect(limit(query)).toBe(20)
     }
   )
+})
+
+describe('listPage', () => {
+  it.each([
+    ['page=3', 3],
+    ['', 1],
+    ['page=0', 1],
+    ['page=-2', 1],
+    ['page=x', 1],
+  ])('"%s" is page %i', (query, page) => {
+    expect(listPage(new URLSearchParams(query))).toBe(page)
+  })
 })

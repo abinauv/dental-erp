@@ -274,6 +274,7 @@ describe('POST /api/payments/create-order', () => {
     vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
       id: 'inv1',
       invoiceNo: 'INV001',
+      status: 'PENDING',
       balanceAmount: 5000,
       totalAmount: 10000,
       patient: { firstName: 'John', lastName: 'Doe', email: 'j@test.com', phone: '9876543210' },
@@ -297,6 +298,7 @@ describe('POST /api/payments/create-order', () => {
     vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
       id: 'inv1',
       invoiceNo: 'INV001',
+      status: 'PENDING',
       balanceAmount: 5000,
       totalAmount: 10000,
       patient: { firstName: 'John', lastName: 'Doe', email: 'j@test.com', phone: '9876543210' },
@@ -339,6 +341,7 @@ describe('POST /api/payments/create-order', () => {
     vi.mocked(prisma.invoice.findFirst).mockResolvedValue({
       id: 'inv1',
       invoiceNo: 'INV001',
+      status: 'PENDING',
       balanceAmount: 3000,
       totalAmount: 10000,
       patient: { firstName: 'John', lastName: 'Doe', email: null, phone: '9876543210' },
