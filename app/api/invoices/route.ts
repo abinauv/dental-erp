@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { numberMatches, patientMatches } from '@/lib/record-search'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { generateInvoiceNo, calculateInvoiceTotals, gstConfig } from '@/lib/billing-utils'
 import { DiscountType, InvoiceStatus, Prisma } from '@/lib/generated/prisma/client'
@@ -33,13 +34,10 @@ export async function GET(request: NextRequest) {
     const where: any = { hospitalId }
 
     if (search) {
-      where.OR = [
-        { invoiceNo: { contains: search } },
-        { patient: { firstName: { contains: search } } },
-        { patient: { lastName: { contains: search } } },
-        { patient: { patientId: { contains: search } } },
-        { patient: { phone: { contains: search } } },
-      ]
+      where.OR = await Promise.all([
+        numberMatches('Invoice', hospitalId, search),
+        patientMatches(hospitalId, search, ['firstName', 'lastName', 'patientId', 'phone']),
+      ])
     }
 
     if (status) {
@@ -129,12 +127,6 @@ export async function GET(request: NextRequest) {
               approvedAmount: true,
             },
           },
-          _count: {
-            select: {
-              payments: true,
-              items: true,
-            },
-          },
         },
         orderBy: {
           createdAt: 'desc',
@@ -146,7 +138,12 @@ export async function GET(request: NextRequest) {
     ])
 
     return NextResponse.json({
-      invoices,
+      // Every payment and item is listed, so count those: as a `_count`, MySQL
+      // would first count the payments and items of all invoices there are.
+      invoices: invoices.map((invoice) => ({
+        ...invoice,
+        _count: { payments: invoice.payments.length, items: invoice.items.length },
+      })),
       pagination: {
         page,
         limit,

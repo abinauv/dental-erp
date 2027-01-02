@@ -26,6 +26,7 @@ vi.mock('@/lib/billing-utils', () => ({
 // Mock Prisma
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: vi.fn(),
     invoice: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@/lib/prisma', () => ({
       delete: vi.fn(),
     },
     patient: {
+      findMany: vi.fn(),
       findUnique: vi.fn(),
     },
     hospital: {
@@ -207,6 +209,8 @@ describe('Invoices API - Comprehensive Tests', () => {
     it('should search invoices by various fields', async () => {
       mockPrisma.invoice.findMany.mockResolvedValue([])
       mockPrisma.invoice.count.mockResolvedValue(0)
+      mockPrisma.$queryRaw.mockResolvedValue([{ id: 'i1' }])
+      mockPrisma.patient.findMany.mockResolvedValue([{ id: 'p1' }])
 
       const request = new NextRequest('http://localhost/api/invoices?search=INV2025')
       await GET(request)
@@ -214,31 +218,23 @@ describe('Invoices API - Comprehensive Tests', () => {
       expect(mockPrisma.invoice.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            OR: expect.arrayContaining([{ invoiceNo: { contains: 'INV2025' } }]),
+            OR: [{ id: { in: ['i1'] } }, { patientId: { in: ['p1'] } }],
           }),
         })
       )
     })
 
     it('should include payment and item counts', async () => {
-      mockPrisma.invoice.findMany.mockResolvedValue([])
-      mockPrisma.invoice.count.mockResolvedValue(0)
+      mockPrisma.invoice.findMany.mockResolvedValue([
+        { id: 'i1', items: [{ id: 'a' }, { id: 'b' }], payments: [{ id: 'c' }] },
+      ])
+      mockPrisma.invoice.count.mockResolvedValue(1)
 
       const request = new NextRequest('http://localhost/api/invoices')
-      await GET(request)
+      const response = await GET(request)
 
-      expect(mockPrisma.invoice.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          include: expect.objectContaining({
-            _count: {
-              select: {
-                payments: true,
-                items: true,
-              },
-            },
-          }),
-        })
-      )
+      const { invoices } = await response.json()
+      expect(invoices[0]._count).toEqual({ payments: 1, items: 2 })
     })
   })
 

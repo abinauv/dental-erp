@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server'
 // Mock Prisma
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: vi.fn(),
     appointment: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('@/lib/prisma', () => ({
       delete: vi.fn(),
     },
     patient: {
+      findMany: vi.fn(),
       findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
@@ -222,19 +224,29 @@ describe('Appointments API - Comprehensive Tests', () => {
     it('should search appointments by patient name or phone', async () => {
       mockPrisma.appointment.findMany.mockResolvedValue([])
       mockPrisma.appointment.count.mockResolvedValue(0)
+      mockPrisma.$queryRaw.mockResolvedValue([{ id: 'a7' }])
+      mockPrisma.patient.findMany.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }])
 
       const request = new NextRequest('http://localhost/api/appointments?search=John')
       await GET(request)
 
+      expect(mockPrisma.patient.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            hospitalId: expect.any(String),
+            OR: [
+              { firstName: { contains: 'John' } },
+              { lastName: { contains: 'John' } },
+              { phone: { contains: 'John' } },
+            ],
+          },
+        })
+      )
+
       expect(mockPrisma.appointment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            OR: expect.arrayContaining([
-              { appointmentNo: { contains: 'John' } },
-              { patient: { firstName: { contains: 'John' } } },
-              { patient: { lastName: { contains: 'John' } } },
-              { patient: { phone: { contains: 'John' } } },
-            ]),
+            OR: [{ id: { in: ['a7'] } }, { patientId: { in: ['p1', 'p2'] } }],
           }),
         })
       )
