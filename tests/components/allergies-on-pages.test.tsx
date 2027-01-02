@@ -71,6 +71,7 @@ const procedure = {
 const at = '2027-01-05T00:00:00.000Z'
 
 const answers = {
+  '/api/patients/p101': { patient: { ...person('p101', 'Meera'), isActive: true } },
   '/api/patients/p1/timeline': { timeline: [] },
   '/api/patients/p1': {
     patient: {
@@ -82,7 +83,6 @@ const answers = {
       _count: { appointments: 0, treatments: 0, invoices: 0, documents: 0 },
     },
   },
-  '/api/patients/p101': { patient: { ...person('p101', 'Meera'), isActive: true } },
   '/api/patients': { patients: [kavya, rahul], data: [kavya, rahul] },
   '/api/staff/doctors': { doctors: [doctor] },
   '/api/staff': { staff: [doctor] },
