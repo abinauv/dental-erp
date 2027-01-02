@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { getStorage, StorageNotFoundError, toStorageKey } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { contentDisposition } from '@/lib/file-safety'
 
 // GET /api/patients/[id]/documents/[documentId] - Get/download a specific document
 export async function GET(
@@ -69,8 +70,9 @@ export async function GET(
 
     return new NextResponse(new Uint8Array(object.body), {
       headers: {
-        'Content-Type': document.fileType,
-        'Content-Disposition': `attachment; filename="${document.originalName}"`,
+        'Content-Type': object.contentType,
+        'Content-Disposition': contentDisposition('attachment', document.originalName),
+        'X-Content-Type-Options': 'nosniff',
         // The stored size, not the recorded one — they disagree if a file was
         // ever replaced out of band, and a wrong Content-Length truncates.
         'Content-Length': object.size.toString(),

@@ -51,7 +51,7 @@ describe('Forms API', () => {
         data: { 'Patient Name': 'John Doe' },
       })
 
-      ;(prisma.patient.findUnique as any).mockResolvedValue({
+      ;(prisma.patient.findFirst as any).mockResolvedValue({
         firstName: 'John',
         lastName: 'Doe',
         phone: '9876543210',
@@ -82,6 +82,40 @@ describe('Forms API', () => {
           patientName: 'John Doe',
           formTitle: 'General Consent',
         })
+      )
+      // Only a patient of this clinic.
+      expect((prisma.patient.findFirst as any).mock.calls[0][0].where).toEqual({
+        id: 'p1',
+        hospitalId: 'hospital-1',
+      })
+    })
+
+    it('sends the page without scripts, and under a name in any script', async () => {
+      ;(prisma.formSubmission.findFirst as any).mockResolvedValue({
+        id: 'sub-1',
+        patientId: 'p1',
+        createdAt: new Date('2024-06-15'),
+        template: { name: 'सहमति "A"', type: 'CONSENT', fields: [] },
+        data: {},
+      })
+      ;(prisma.patient.findFirst as any).mockResolvedValue({ firstName: 'आशा', lastName: 'राव' })
+      ;(prisma.hospital.findUnique as any).mockResolvedValue({ name: 'My Clinic' })
+      mockPdfGenerator.generateFormPdfHtml.mockReturnValue('<html></html>')
+
+      const res = await pdfModule.GET(
+        new Request('http://localhost/api/forms/sub-1/pdf'),
+        makeCtx('sub-1')
+      )
+
+      expect(res.status).toBe(200)
+      const csp = res.headers.get('Content-Security-Policy')
+      expect(csp).toContain("default-src 'none'")
+      expect(csp).toContain('sandbox')
+      expect(csp).not.toContain('allow-scripts')
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
+      const disposition = res.headers.get('Content-Disposition')!
+      expect(decodeURIComponent(disposition.split("filename*=UTF-8''")[1])).toBe(
+        'सहमति-"A"-आशा-राव.html'
       )
     })
 

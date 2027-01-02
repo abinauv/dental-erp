@@ -23,8 +23,14 @@ before it are not itemized here; see the git history and the
 - **An email attachment is always its own content.** The email API accepts a file
   name, a type and the content, at most ten per message, and the mail connection
   refuses anything that would have to be read from a file or an address.
+- **Uploaded files are checked by what they contain.** A photo or document is
+  accepted for what its first bytes say it is, and is stored and served as that.
+  Anything but ordinary images and PDFs is downloaded rather than opened in the
+  browser, and no stored file can act as a page of the app.
+- **Form signatures must be a drawn image**, and a printed form runs no scripts.
 - **Staff documents are for admins and the person they are about**, and import
-  spreadsheets for admins.
+  spreadsheets for admins. Forms and documents can only refer to patients,
+  appointments and treatments of the same clinic.
 
 ### Upgrading
 

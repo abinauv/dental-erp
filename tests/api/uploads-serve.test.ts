@@ -167,6 +167,37 @@ describe('GET /api/uploads/[...path] — what a role may open', () => {
   })
 })
 
+describe('GET /api/uploads/[...path] — how a file is handed to the browser', () => {
+  const headersFor = async (type: string, name: string) => {
+    mockDriver.get.mockResolvedValue(stored('bytes', type))
+    return (await mod.GET(...request(['hosp-1', 'documents', 'pat-1', name]))).headers
+  }
+
+  it('shows images and PDFs, and has everything else downloaded', async () => {
+    for (const [type, name] of [
+      ['image/png', 'x.png'],
+      ['application/pdf', 'x.pdf'],
+    ]) {
+      expect((await headersFor(type, name)).get('Content-Disposition')).toMatch(/^inline;/)
+    }
+    for (const [type, name] of [
+      ['image/svg+xml', 'x.svg'],
+      ['application/octet-stream', 'x.html'],
+      ['text/csv', 'x.csv'],
+    ]) {
+      const headers = await headersFor(type, name)
+      expect(headers.get('Content-Disposition')).toBe(
+        `attachment; filename="${name}"; filename*=UTF-8''${name}`
+      )
+      expect(headers.get('Content-Security-Policy')).toContain('sandbox')
+    }
+  })
+
+  it('tells the browser not to guess another type', async () => {
+    expect((await headersFor('image/png', 'x.png')).get('X-Content-Type-Options')).toBe('nosniff')
+  })
+})
+
 describe('GET /api/uploads/[...path] — storage outcomes', () => {
   it('answers 404 when the key resolves to nothing', async () => {
     mockDriver.get.mockRejectedValue(new StorageNotFoundError('hosp-1/gone.png'))

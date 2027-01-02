@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
+import { CONTENT, uploadedFile } from '@/tests/helpers/files'
 
 const mockAuth = vi.hoisted(() => ({
   requireAuthAndRole: vi.fn(),
@@ -63,12 +64,7 @@ describe('POST /api/patients/[id]/documents', () => {
       documentType: 'REPORT',
     })
 
-    const mockFile = {
-      name: 'report.pdf',
-      type: 'application/pdf',
-      size: 102400,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('report.pdf', 'application/pdf', CONTENT.pdf)
 
     const req = makeMockFormDataRequest({
       file: mockFile,
@@ -96,12 +92,7 @@ describe('POST /api/patients/[id]/documents', () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
     ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
 
-    const mockFile = {
-      name: 'report.pdf',
-      type: 'application/pdf',
-      size: 1024,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('report.pdf', 'application/pdf', CONTENT.pdf)
 
     await mod.POST(makeMockFormDataRequest({ file: mockFile, documentType: 'REPORT' }), {
       params: Promise.resolve({ id: 'p1' }),
@@ -121,21 +112,87 @@ describe('POST /api/patients/[id]/documents', () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
     ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
 
-    const mockFile = {
-      name: '../../../etc/passwd.png',
-      type: 'image/png',
-      size: 1024,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('../../../etc/passwd.png', 'image/png', CONTENT.png)
 
     await mod.POST(makeMockFormDataRequest({ file: mockFile, documentType: 'XRAY' }), {
       params: Promise.resolve({ id: 'p1' }),
     })
 
-    // The stem is a UUID and the extension is reduced to a safe character set,
-    // so nothing from "../../../etc/passwd.png" survives into the key.
+    // The stem is a UUID and the extension follows from the content, so nothing
+    // from "../../../etc/passwd.png" survives into the key.
     const [key] = mockStorage.put.mock.calls[0] as any[]
     expect(key).toMatch(/^hospital-1\/documents\/p1\/[0-9a-f-]+\.png$/)
+  })
+
+  it('goes by what the file holds, not by the type and name the browser sends', async () => {
+    ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
+    ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
+
+    const res = await mod.POST(
+      makeMockFormDataRequest({
+        file: uploadedFile('folder/scan.html', 'text/html', CONTENT.png),
+        documentType: 'XRAY',
+      }),
+      { params: Promise.resolve({ id: 'p1' }) }
+    )
+
+    expect(res.status).toBe(200)
+    const [key, , options] = mockStorage.put.mock.calls[0] as any[]
+    expect(key).toMatch(/\.png$/)
+    expect(options).toEqual({ contentType: 'image/png' })
+    expect((prisma.document.create as any).mock.calls[0][0].data).toMatchObject({
+      fileType: 'image/png',
+      originalName: 'scan.png',
+      fileName: expect.stringMatching(/\.png$/),
+    })
+  })
+
+  it.each([
+    ['a web page', CONTENT.html],
+    ['an SVG', CONTENT.svg],
+    ['another zip', CONTENT.zip],
+    ['an empty file', new Uint8Array()],
+  ])('refuses %s sent as a PDF', async (_what, content) => {
+    ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
+
+    const res = await mod.POST(
+      makeMockFormDataRequest({
+        file: uploadedFile('report.pdf', 'application/pdf', content),
+        documentType: 'REPORT',
+      }),
+      { params: Promise.resolve({ id: 'p1' }) }
+    )
+
+    expect(res.status).toBe(400)
+    expect(mockStorage.put).not.toHaveBeenCalled()
+    expect(prisma.document.create).not.toHaveBeenCalled()
+  })
+
+  it('takes only a treatment of this patient', async () => {
+    ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
+    ;(prisma.document.create as any).mockResolvedValue({ id: 'doc-1' })
+    const upload = () =>
+      mod.POST(
+        makeMockFormDataRequest({
+          file: uploadedFile('x.png', 'image/png', CONTENT.png),
+          documentType: 'XRAY',
+          treatmentId: 't1',
+        }),
+        { params: Promise.resolve({ id: 'p1' }) }
+      )
+
+    ;(prisma.treatment.findFirst as any).mockResolvedValue(null)
+    expect((await upload()).status).toBe(404)
+    expect(mockStorage.put).not.toHaveBeenCalled()
+    expect((prisma.treatment.findFirst as any).mock.calls[0][0].where).toEqual({
+      id: 't1',
+      hospitalId: 'hospital-1',
+      patientId: 'p1',
+    })
+
+    ;(prisma.treatment.findFirst as any).mockResolvedValue({ id: 't1' })
+    expect((await upload()).status).toBe(200)
+    expect((prisma.document.create as any).mock.calls[0][0].data.treatmentId).toBe('t1')
   })
 
   it('removes the stored file when the database row cannot be written', async () => {
@@ -145,12 +202,7 @@ describe('POST /api/patients/[id]/documents', () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
     ;(prisma.document.create as any).mockRejectedValue(new Error('Invalid value for documentType'))
 
-    const mockFile = {
-      name: 'report.pdf',
-      type: 'application/pdf',
-      size: 1024,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('report.pdf', 'application/pdf', CONTENT.pdf)
 
     const res = await mod.POST(
       makeMockFormDataRequest({ file: mockFile, documentType: 'NOT_A_REAL_TYPE' }),
@@ -167,12 +219,7 @@ describe('POST /api/patients/[id]/documents', () => {
     ;(prisma.document.create as any).mockRejectedValue(new Error('database is down'))
     mockStorage.delete.mockRejectedValue(new Error('bucket unreachable'))
 
-    const mockFile = {
-      name: 'report.pdf',
-      type: 'application/pdf',
-      size: 1024,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('report.pdf', 'application/pdf', CONTENT.pdf)
 
     const res = await mod.POST(
       makeMockFormDataRequest({ file: mockFile, documentType: 'LAB_REPORT' }),
@@ -207,12 +254,7 @@ describe('POST /api/patients/[id]/documents', () => {
 
   it('returns 400 when documentType missing', async () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
-    const mockFile = {
-      name: 'x.pdf',
-      type: 'application/pdf',
-      size: 100,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(1)),
-    }
+    const mockFile = uploadedFile('x.pdf', 'application/pdf', CONTENT.pdf)
 
     const req = makeMockFormDataRequest({ file: mockFile })
     const ctx = { params: Promise.resolve({ id: 'p1' }) }
@@ -224,12 +266,7 @@ describe('POST /api/patients/[id]/documents', () => {
 
   it('returns 400 for disallowed file type', async () => {
     ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1', hospitalId: 'hospital-1' })
-    const mockFile = {
-      name: 'script.exe',
-      type: 'application/x-msdownload',
-      size: 100,
-      arrayBuffer: vi.fn(),
-    }
+    const mockFile = uploadedFile('notes.zip', 'application/zip', CONTENT.zip)
 
     const req = makeMockFormDataRequest({ file: mockFile, documentType: 'REPORT' })
     const ctx = { params: Promise.resolve({ id: 'p1' }) }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getStorage, keyBelongsToHospital, StorageNotFoundError, toStorageKey } from '@/lib/storage'
+import { storedFileHeaders } from '@/lib/file-safety'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
 
     return new NextResponse(new Uint8Array(object.body), {
       headers: {
-        'Content-Type': object.contentType,
+        ...storedFileHeaders(object.contentType, key.split('/').pop() ?? 'file'),
         'Content-Length': String(object.size),
         'Cache-Control': 'private, max-age=3600',
       },

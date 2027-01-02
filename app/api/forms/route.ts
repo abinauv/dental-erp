@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { signatureImage } from '@/lib/file-safety'
 
 // GET: List form submissions for the hospital (staff view)
 export async function GET(req: NextRequest) {
@@ -81,12 +82,49 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (signature && !signatureImage(signature)) {
+      return NextResponse.json(
+        { error: await translateError('The signature is not a valid image') },
+        { status: 400 }
+      )
+    }
+
+    // Both must be this clinic's, and the appointment that patient's.
+    const patient = patientId
+      ? await prisma.patient.findFirst({
+          where: { id: String(patientId), hospitalId },
+          select: { id: true },
+        })
+      : null
+    if (patientId && !patient) {
+      return NextResponse.json(
+        { error: await translateError('Patient not found') },
+        { status: 404 }
+      )
+    }
+    const appointment = appointmentId
+      ? await prisma.appointment.findFirst({
+          where: {
+            id: String(appointmentId),
+            hospitalId,
+            ...(patient && { patientId: patient.id }),
+          },
+          select: { id: true },
+        })
+      : null
+    if (appointmentId && !appointment) {
+      return NextResponse.json(
+        { error: await translateError('Appointment not found') },
+        { status: 404 }
+      )
+    }
+
     const submission = await prisma.formSubmission.create({
       data: {
         hospitalId,
         templateId,
-        patientId: patientId || null,
-        appointmentId: appointmentId || null,
+        patientId: patient?.id ?? null,
+        appointmentId: appointment?.id ?? null,
         data: data || {},
         signature: signature || null,
         signedAt: signature ? new Date() : null,

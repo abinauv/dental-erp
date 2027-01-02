@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { requirePatientAuth } from '@/lib/patient-auth'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { signatureImage } from '@/lib/file-safety'
+import { clientAddress } from '@/lib/trusted-proxies'
 
 // GET: List pending/completed forms for the patient
 export async function GET(req: NextRequest) {
@@ -61,9 +63,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     const { templateId, data, signature, appointmentId } = body
 
-    if (!templateId) {
+    if (typeof templateId !== 'string' || !templateId) {
       return NextResponse.json(
         { error: await translateError('templateId is required') },
+        { status: 400 }
+      )
+    }
+
+    if (signature && !signatureImage(signature)) {
+      return NextResponse.json(
+        { error: await translateError('The signature is not a valid image') },
         { status: 400 }
       )
     }
@@ -82,22 +91,25 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Get client IP
-    const ip =
-      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      req.headers.get('x-real-ip') ||
-      'unknown'
+    // The appointment must be this patient's own.
+    const appointment =
+      typeof appointmentId === 'string' && appointmentId
+        ? await prisma.appointment.findFirst({
+            where: { id: appointmentId, hospitalId, patientId },
+            select: { id: true },
+          })
+        : null
 
     const submission = await prisma.formSubmission.create({
       data: {
         hospitalId,
         templateId,
         patientId,
-        appointmentId: appointmentId || null,
+        appointmentId: appointment?.id ?? null,
         data: data || {},
         signature: signature || null,
         signedAt: signature ? new Date() : null,
-        ipAddress: ip,
+        ipAddress: clientAddress(req.headers) ?? 'unknown',
       },
     })
 

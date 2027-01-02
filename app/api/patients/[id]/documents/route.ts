@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
-import path from 'path'
 import { randomUUID } from 'crypto'
 import { buildStorageKey, getStorage } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { DOCUMENT_KINDS, checkUpload, originalNameFor } from '@/lib/file-safety'
 
 // GET /api/patients/[id]/documents - Get all documents for a patient
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -125,18 +125,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
-    // Validate file type
-    const allowedTypes = [
-      'image/jpeg',
-      'image/png',
-      'image/gif',
-      'image/webp',
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ]
+    // Validate file size (max 10MB)
+    const maxSize = 10 * 1024 * 1024
+    if (file.size > maxSize) {
+      return NextResponse.json(
+        { error: await translateError('File size exceeds 10MB limit') },
+        { status: 400 }
+      )
+    }
 
-    if (!allowedTypes.includes(file.type)) {
+    // What the file is, from its content rather than what the browser says.
+    const bytes = Buffer.from(await file.arrayBuffer())
+    const kind = checkUpload(bytes, DOCUMENT_KINDS)
+    if (!kind) {
       return NextResponse.json(
         {
           error: await translateError(
@@ -147,30 +148,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024
-    if (file.size > maxSize) {
-      return NextResponse.json(
-        { error: await translateError('File size exceeds 10MB limit') },
-        { status: 400 }
-      )
+    // The treatment must be this patient's own.
+    if (treatmentId) {
+      const treatment = await prisma.treatment.findFirst({
+        where: { id: treatmentId, hospitalId, patientId: id },
+        select: { id: true },
+      })
+      if (!treatment) {
+        return NextResponse.json(
+          { error: await translateError('Treatment not found') },
+          { status: 404 }
+        )
+      }
     }
 
-    // Stored name is a UUID, so nothing attacker-controlled reaches the key.
-    // The extension is kept for content-type sniffing on the way back out and
-    // is reduced to a safe character set first.
-    const ext = path
-      .extname(file.name)
-      .toLowerCase()
-      .replace(/[^.a-z0-9]/g, '')
-    const fileName = `${randomUUID()}${ext}`
+    // Stored name is a UUID, so nothing from the uploaded name reaches the
+    // key; the extension follows from the content.
+    const fileName = `${randomUUID()}${kind.ext}`
 
     // Tenant-prefixed storage key. Whether this lands on local disk or in a
     // bucket is the driver's business, not this route's.
     const key = buildStorageKey(hospitalId, 'documents', id, fileName)
 
-    const bytes = await file.arrayBuffer()
-    await getStorage().put(key, Buffer.from(bytes), { contentType: file.type })
+    await getStorage().put(key, bytes, { contentType: kind.type })
 
     // Create document record. If this fails the bytes are already stored, so
     // drop them again — otherwise the file survives with no row pointing at
@@ -184,8 +184,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           hospitalId,
           treatmentId: treatmentId || null,
           fileName,
-          originalName: file.name,
-          fileType: file.type,
+          originalName: originalNameFor(file.name, kind),
+          fileType: kind.type,
           fileSize: file.size,
           filePath: key,
           documentType: documentType as any,
