@@ -62,6 +62,14 @@ type Load = () => Promise<Record<string, unknown>>
 const routes: [string, Load, Record<string, string[]>][] = [
   ['patients/[id]', () => import('@/app/api/patients/[id]/route'), { DELETE: ADMIN }],
   [
+    'patients/[id]/allergies',
+    () => import('@/app/api/patients/[id]/allergies/route'),
+    {
+      GET: ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'LAB_TECH'],
+      PUT: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+    },
+  ],
+  [
     'appointments/[id]',
     () => import('@/app/api/appointments/[id]/route'),
     { DELETE: ['ADMIN', 'RECEPTIONIST'] },
