@@ -39,7 +39,7 @@ beforeEach(() => {
   mockAuth.requireAuthAndRole.mockResolvedValue({
     error: null,
     hospitalId: 'hosp-1',
-    session: { user: { id: 'user-1', role: 'ADMIN' } },
+    user: { id: 'user-1', role: 'ADMIN' },
   })
   mockDriver.get.mockResolvedValue(stored('bytes'))
 })
@@ -123,6 +123,50 @@ describe('GET /api/uploads/[...path] — tenant isolation', () => {
   })
 })
 
+describe('GET /api/uploads/[...path] — what a role may open', () => {
+  const as = (role: string, staffId?: string) =>
+    mockAuth.requireAuthAndRole.mockResolvedValue({
+      error: null,
+      hospitalId: 'hosp-1',
+      user: { id: 'user-2', role, staffId },
+    })
+  const statusOf = async (...segments: string[]) => (await mod.GET(...request(segments))).status
+
+  it('keeps staff papers to admins and the person they are about', async () => {
+    const paper = ['hosp-1', 'staff', 'staff-2', 'contract.pdf']
+    expect(await statusOf(...paper)).toBe(200)
+
+    as('RECEPTIONIST', 'staff-2')
+    expect(await statusOf(...paper)).toBe(200)
+
+    mockDriver.get.mockClear()
+    as('DOCTOR', 'staff-3')
+    expect(await statusOf(...paper)).toBe(403)
+    expect(await statusOf('uploads', ...paper)).toBe(403)
+    as('DOCTOR', undefined)
+    expect(await statusOf(...paper)).toBe(403)
+    expect(mockDriver.get).not.toHaveBeenCalled()
+  })
+
+  it('keeps import spreadsheets to admins', async () => {
+    const sheet = ['hosp-1', 'imports', 'patients.xlsx']
+    expect(await statusOf(...sheet)).toBe(200)
+
+    mockDriver.get.mockClear()
+    as('RECEPTIONIST', 'staff-2')
+    expect(await statusOf(...sheet)).toBe(403)
+    expect(await statusOf('uploads', ...sheet)).toBe(403)
+    expect(mockDriver.get).not.toHaveBeenCalled()
+  })
+
+  it('lets every role open patients’ files and the logo', async () => {
+    as('DOCTOR', 'staff-2')
+    expect(await statusOf('hosp-1', 'documents', 'pat-1', 'x.png')).toBe(200)
+    expect(await statusOf('hosp-1', 'patients', 'pat-1', 'triage', 'x.png')).toBe(200)
+    expect(await statusOf('hosp-1', 'logo.png')).toBe(200)
+  })
+})
+
 describe('GET /api/uploads/[...path] — storage outcomes', () => {
   it('answers 404 when the key resolves to nothing', async () => {
     mockDriver.get.mockRejectedValue(new StorageNotFoundError('hosp-1/gone.png'))
@@ -136,6 +180,8 @@ describe('GET /api/uploads/[...path] — storage outcomes', () => {
     mockDriver.get.mockRejectedValue(new Error('connection refused'))
     const res = await mod.GET(...request(['hosp-1', 'x.png']))
     expect(res.status).toBe(500)
+    // What went wrong is for the log, not for the browser.
+    expect((await res.json()).error).toBe('Failed to serve file')
   })
 
   it('reports the content type and length the driver gives it', async () => {

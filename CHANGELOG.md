@@ -23,6 +23,8 @@ before it are not itemized here; see the git history and the
 - **An email attachment is always its own content.** The email API accepts a file
   name, a type and the content, at most ten per message, and the mail connection
   refuses anything that would have to be read from a file or an address.
+- **Staff documents are for admins and the person they are about**, and import
+  spreadsheets for admins.
 
 ### Upgrading
 

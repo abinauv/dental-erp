@@ -22,9 +22,10 @@ async function verifyStaff(id: string, hospitalId: string) {
   return prisma.staff.findFirst({ where: { id, hospitalId }, select: { id: true } })
 }
 
-// GET /api/staff/[id]/documents — list a staff member's documents
+// GET /api/staff/[id]/documents — list a staff member's documents. Contracts and
+// ID proofs: for admins, and for the person they're about.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -33,6 +34,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   try {
     const { id } = await params
+    if (user.role !== 'ADMIN' && user.staffId !== id) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+    }
     if (!(await verifyStaff(id, hospitalId))) {
       return NextResponse.json(
         { error: await translateError('Staff member not found') },
