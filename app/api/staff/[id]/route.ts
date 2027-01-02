@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params
 
-    const staff = await prisma.staff.findUnique({
+    const found = await prisma.staff.findUnique({
       where: { id, hospitalId },
       include: {
         user: {
@@ -35,19 +35,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         shifts: {
           orderBy: { dayOfWeek: 'asc' },
         },
-        _count: {
-          select: {
-            appointments: true,
-            treatments: true,
-            prescriptions: true,
-          },
-        },
       },
     })
 
-    if (!staff) {
+    if (!found) {
       return NextResponse.json({ error: await translateError('Staff not found') }, { status: 404 })
     }
+
+    // Counted for this person alone: as a `_count` in the query above, MySQL
+    // would first count everyone's appointments, treatments and prescriptions.
+    const ofDoctor = { where: { doctorId: found.id } }
+    const [appointments, treatments, prescriptions] = await Promise.all([
+      prisma.appointment.count(ofDoctor),
+      prisma.treatment.count(ofDoctor),
+      prisma.prescription.count(ofDoctor),
+    ])
+    const staff = { ...found, _count: { appointments, treatments, prescriptions } }
 
     const canSeeAll = session?.user.role === 'ADMIN' || staff.userId === session?.user.id
     return NextResponse.json(canSeeAll ? staff : redactStaff(staff))

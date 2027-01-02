@@ -65,14 +65,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           take: 20,
         },
         dentalChart: true,
-        _count: {
-          select: {
-            appointments: true,
-            treatments: true,
-            invoices: true,
-            documents: true,
-          },
-        },
       },
     })
 
@@ -83,9 +75,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       )
     }
 
+    // Counted for this patient alone: as a `_count` in the query above, MySQL
+    // would first count the records of every patient there is.
+    const ofPatient = { where: { patientId: patient.id } }
+    const [appointments, treatments, invoices, documents] = await Promise.all([
+      prisma.appointment.count(ofPatient),
+      prisma.treatment.count(ofPatient),
+      prisma.invoice.count(ofPatient),
+      prisma.document.count(ofPatient),
+    ])
+
     return NextResponse.json({
       success: true,
-      patient,
+      patient: { ...patient, _count: { appointments, treatments, invoices, documents } },
     })
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching patient:')
