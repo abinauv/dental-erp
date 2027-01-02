@@ -50,6 +50,10 @@ offered through Razorpay only. One small database migration.
   Lab technicians see it, too, together with the infection risks that are recorded
   (hepatitis, HIV). Accountants don't.
 
+  The line costs a moment: with the processor slowed down four times, a patient's page
+  appears after 0.96 seconds instead of 0.88. The line is asked for together with the
+  patient, so that it isn't the last thing to appear.
+
 - **A place to record allergies.** There was none: the app showed allergies but had no
   field for them. Admins, doctors and receptionists can now enter them when registering
   a patient, and later from the line itself, without leaving the page they are on. The
