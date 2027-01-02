@@ -44,8 +44,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // Get patient info for audit trail
   let patientName = 'Unknown'
   if (submission.patientId) {
-    const patient = await prisma.patient.findUnique({
-      where: { id: submission.patientId },
+    const patient = await prisma.patient.findFirst({
+      where: { id: submission.patientId, hospitalId: hospitalId! },
       select: { firstName: true, lastName: true },
     })
     if (patient) patientName = `${patient.firstName} ${patient.lastName}`

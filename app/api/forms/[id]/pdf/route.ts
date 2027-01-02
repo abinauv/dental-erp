@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
 import { generateFormPdfHtml } from '@/lib/services/pdf-generator'
 import { translateError } from '@/lib/i18n/api-messages'
+import { contentDisposition } from '@/lib/file-safety'
 
 /**
  * GET /api/forms/[id]/pdf
@@ -36,8 +37,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   let patientDob = ''
   let patientDisplayId = ''
   if (submission.patientId) {
-    const patient = await prisma.patient.findUnique({
-      where: { id: submission.patientId },
+    const patient = await prisma.patient.findFirst({
+      where: { id: submission.patientId, hospitalId: hospitalId! },
       select: { firstName: true, lastName: true, phone: true, dateOfBirth: true, patientId: true },
     })
     if (patient) {
@@ -112,7 +113,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Disposition': `inline; filename="${submission.template.name.replace(/\s+/g, '-')}-${patientName.replace(/\s+/g, '-')}.html"`,
+      'Content-Disposition': contentDisposition(
+        'inline',
+        `${submission.template.name}-${patientName}.html`.replace(/\s+/g, '-')
+      ),
+      // A printed form: no scripts, nothing loaded from elsewhere.
+      'Content-Security-Policy':
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox allow-modals allow-same-origin",
+      'X-Content-Type-Options': 'nosniff',
     },
   })
 }

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { buildStorageKey, getStorage } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { detectFileKind } from '@/lib/file-safety'
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml']
 const MAX_SIZE = 2 * 1024 * 1024 // 2 MB
@@ -70,6 +71,15 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // An SVG is text; every other type must be what it says it is.
+    const bytes = Buffer.from(await file.arrayBuffer())
+    if (file.type !== 'image/svg+xml' && detectFileKind(bytes)?.type !== file.type) {
+      return NextResponse.json(
+        { error: await translateError('Only JPEG, PNG, WebP, GIF and SVG images are allowed') },
+        { status: 400 }
+      )
+    }
+
     // Remove any previous logo before writing the new one, so switching from
     // logo.png to logo.svg does not leave the old file being served.
     await clearStoredLogos(hospitalId)
@@ -77,8 +87,7 @@ export async function POST(req: NextRequest) {
     const ext = mimeToExt(file.type)
     const fileName = `logo${ext}`
     const key = buildStorageKey(hospitalId, fileName)
-    const bytes = await file.arrayBuffer()
-    await getStorage().put(key, Buffer.from(bytes), { contentType: file.type })
+    await getStorage().put(key, bytes, { contentType: file.type })
 
     const logoPath = `/api/uploads/${key}`
 
@@ -92,7 +101,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Logo upload error:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to upload logo') },
+      { error: await translateError('Failed to upload logo') },
       { status: 500 }
     )
   }
@@ -120,7 +129,7 @@ export async function DELETE() {
   } catch (err: any) {
     logger.error({ err }, 'Logo delete error:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to delete logo') },
+      { error: await translateError('Failed to delete logo') },
       { status: 500 }
     )
   }

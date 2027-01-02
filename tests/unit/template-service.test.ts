@@ -128,6 +128,20 @@ describe('TemplateService - replaceVariables', () => {
     expect(result).toBe("Patient: Dr. O'Brien & Partners <test>")
   })
 
+  it('escapes the values, not the template, for an HTML body', () => {
+    const result = templateService.replaceVariables(
+      '<p>{{patientName}}</p>',
+      { patientName: 'A <b>B</b> & Co' },
+      { html: true }
+    )
+    expect(result).toBe('<p>A &lt;b&gt;B&lt;/b&gt; &amp; Co</p>')
+  })
+
+  it('inserts a value that looks like a replacement pattern as it is', () => {
+    const values = { patientName: "$& $' $1" }
+    expect(templateService.replaceVariables('[{{patientName}}]', values)).toBe("[$& $' $1]")
+  })
+
   it('handles currency symbols', () => {
     const result = templateService.replaceVariables('Amount: ₹{{invoiceAmount}}', {
       invoiceAmount: '5,000',

@@ -4,10 +4,11 @@ import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { redactPatient, seesCharges } from '@/lib/patient-privacy'
 
 // GET /api/patients/[id] - Get a specific patient with all details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -78,21 +79,37 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Counted for this patient alone: as a `_count` in the query above, MySQL
     // would first count the records of every patient there is.
     const ofPatient = { where: { patientId: patient.id } }
-    const [appointments, treatments, invoices, documents] = await Promise.all([
+    const [appointmentCount, treatmentCount, invoiceCount, documentCount] = await Promise.all([
       prisma.appointment.count(ofPatient),
       prisma.treatment.count(ofPatient),
       prisma.invoice.count(ofPatient),
       prisma.document.count(ofPatient),
     ])
 
+    const withCharges = seesCharges(user.role)
+    const { invoices, ...rest } = redactPatient(patient, user.role)
+
     return NextResponse.json({
       success: true,
-      patient: { ...patient, _count: { appointments, treatments, invoices, documents } },
+      patient: {
+        ...rest,
+        treatments: withCharges
+          ? rest.treatments
+          : rest.treatments.map(({ cost: _cost, ...treatment }) => treatment),
+        // Left out, not empty: the page hides its billing tab then.
+        ...(withCharges && { invoices }),
+        _count: {
+          appointments: appointmentCount,
+          treatments: treatmentCount,
+          invoices: invoiceCount,
+          documents: documentCount,
+        },
+      },
     })
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching patient:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to fetch patient') },
+      { error: await translateError('Failed to fetch patient') },
       { status: 500 }
     )
   }
@@ -100,7 +117,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
 // PUT /api/patients/[id] - Update a patient
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -170,20 +187,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     return NextResponse.json({
       success: true,
-      patient,
+      patient: redactPatient(patient, user.role),
     })
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating patient:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update patient') },
+      { error: await translateError('Failed to update patient') },
       { status: 500 }
     )
   }
 }
 
-// DELETE /api/patients/[id] - Soft delete a patient
+// DELETE /api/patients/[id] - Soft delete a patient. For admins, like the other
+// deletions: it cancels the patient's appointments and no screen undoes it.
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -231,7 +249,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting patient:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete patient') },
+      { error: await translateError('Failed to delete patient') },
       { status: 500 }
     )
   }

@@ -981,6 +981,22 @@ describe('POST /api/ai/clinical', () => {
     expect(prisma.auditLog.findMany).not.toHaveBeenCalled()
   })
 
+  it.each(['RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'])(
+    'keeps the drug check to admins and doctors: %s',
+    async (role) => {
+      mockAuth({ user: { id: 'u5', name: 'Staff', role } })
+      const res = await clinicalPOST(
+        new NextRequest('http://localhost/api/ai/clinical', {
+          method: 'POST',
+          body: JSON.stringify({ type: 'drug_check', patientId: 'p1', newMedication: 'X' }),
+        })
+      )
+      expect(res.status).toBe(403)
+      expect(prisma.patient.findFirst).not.toHaveBeenCalled()
+      expect(complete).not.toHaveBeenCalled()
+    }
+  )
+
   it('returns 400 for unknown clinical type', async () => {
     const req = new NextRequest('http://localhost/api/ai/clinical', {
       method: 'POST',

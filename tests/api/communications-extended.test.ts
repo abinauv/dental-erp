@@ -476,10 +476,14 @@ describe('GET /api/communications/triggers', () => {
     process.env.NODE_ENV = origEnv
   })
 
-  it('runs triggers in non-production', async () => {
+  it('runs triggers in non-production, for the scheduler', async () => {
     mockTriggersService.runAllTriggers.mockResolvedValue(undefined)
-    const res = await triggersGET(makeReq('/api/communications/triggers'))
-    const body = await res.json()
+    expect((await triggersGET(makeReq('/api/communications/triggers'))).status).toBe(401)
+    expect(mockTriggersService.runAllTriggers).not.toHaveBeenCalled()
+
+    const req = makeReq('/api/communications/triggers')
+    req.headers.set('authorization', `Bearer ${process.env.CRON_SECRET}`)
+    const body = await (await triggersGET(req)).json()
     expect(body.success).toBe(true)
   })
 })

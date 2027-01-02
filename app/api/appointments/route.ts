@@ -6,6 +6,7 @@ import { createRoom } from '@/lib/services/video.service'
 import { logger } from '@/lib/logger'
 import { clinicDateTime, clinicNow } from '@/lib/clinic-time'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // Generate unique appointment number for the hospital
 async function generateAppointmentNo(hospitalId: string): Promise<string> {
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '10')
+    const limit = listLimit(searchParams, 10)
     const search = searchParams.get('search') || ''
     const status = searchParams.get('status') || ''
     const date = searchParams.get('date') || ''
@@ -55,6 +56,12 @@ export async function GET(request: NextRequest) {
     const view = searchParams.get('view') || 'list' // list, day, week, month
 
     const skip = (page - 1) * limit
+
+    // The calendar views aren't paged: the day, week or month is their limit.
+    const calendar = ['day', 'week', 'month'].includes(view)
+    if (calendar && isNaN(new Date(date).getTime())) {
+      return NextResponse.json({ error: await translateError('Date is required') }, { status: 400 })
+    }
 
     // Build where clause - always include hospitalId
     const where: any = { hospitalId }
@@ -146,8 +153,8 @@ export async function GET(request: NextRequest) {
           },
         },
         orderBy: [{ scheduledDate: 'asc' }, { scheduledTime: 'asc' }],
-        skip: view === 'list' ? skip : undefined,
-        take: view === 'list' ? limit : undefined,
+        skip: calendar ? undefined : skip,
+        take: calendar ? undefined : limit,
       }),
       prisma.appointment.count({ where }),
     ])
@@ -319,8 +326,7 @@ export async function POST(request: NextRequest) {
     // Auto-create video consultation for virtual appointments
     if (isVirtual) {
       try {
-        const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-        const room = await createRoom(tempId)
+        const room = await createRoom()
 
         // Combine date + time into a scheduledAt DateTime
         const scheduledAt = clinicDateTime(scheduledDay, scheduledTime, hospital?.timezone)

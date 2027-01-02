@@ -39,6 +39,9 @@ vi.mock('jose', () => ({
     setProtectedHeader() {
       return this
     }
+    setAudience() {
+      return this
+    }
     setIssuedAt() {
       return this
     }
@@ -67,6 +70,14 @@ const webSession = {
   user: { id: 'u1', email: 'a@clinic.test', name: 'A', role: 'DOCTOR', hospitalId: 'h1' },
 }
 
+const savedUser = {
+  role: 'DOCTOR',
+  hospitalId: 'h1',
+  isHospitalAdmin: false,
+  isActive: true,
+  mustChangePassword: false,
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.headers = new Headers()
@@ -77,7 +88,7 @@ beforeEach(() => {
 describe('the API', () => {
   it('refuses a web session until the password is changed', async () => {
     h.getSession.mockResolvedValue(webSession)
-    h.userFindUnique.mockResolvedValue({ mustChangePassword: true })
+    h.userFindUnique.mockResolvedValue({ ...savedUser, mustChangePassword: true })
 
     const res = await getAuthenticatedHospital()
 
@@ -88,7 +99,7 @@ describe('the API', () => {
 
   it('lets a web session through once it has been changed', async () => {
     h.getSession.mockResolvedValue(webSession)
-    h.userFindUnique.mockResolvedValue({ mustChangePassword: false })
+    h.userFindUnique.mockResolvedValue(savedUser)
     const res = await getAuthenticatedHospital()
     expect(res.error).toBeNull()
     expect(res.hospitalId).toBe('h1')

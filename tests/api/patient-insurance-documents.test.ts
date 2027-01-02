@@ -66,7 +66,7 @@ describe('Patient Insurance & Documents API', () => {
       error: null,
       hospitalId: 'hospital-1',
       session: { user: { id: 'user-1', role: 'ADMIN' } },
-      user: { id: 'user-1' },
+      user: { id: 'user-1', role: 'ADMIN' },
     })
   })
 
@@ -115,6 +115,8 @@ describe('Patient Insurance & Documents API', () => {
   // ─── POST /api/patients/[id]/insurance ────────────
   describe('POST /api/patients/[id]/insurance', () => {
     it('creates a new insurance policy', async () => {
+      ;(prisma.patient.findFirst as any).mockResolvedValue({ id: 'p1' })
+      ;(prisma.insuranceProviderMaster.findFirst as any).mockResolvedValue({ id: 'prov-1' })
       ;(prisma.patientInsurance.create as any).mockResolvedValue({
         id: 'ins-new',
         policyNumber: 'POL999',

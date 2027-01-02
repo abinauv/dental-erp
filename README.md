@@ -1,9 +1,11 @@
 > [!CAUTION]
-> **Please update to version 3.3.3 or later.** In older versions:
+> **Please update to version 3.4.0 or later.** In older versions:
 >
-> - anyone with a login could get the server's secret keys and the saved mail password (before 3.3.2)
+> - strangers could create a login on your server, and files from patients could run code in your
+>   staff's browser (before 3.4.0)
 > - online payments could go missing, the AI drug check ignored recorded allergies, and importing a
 >   file could save wrong birth dates (before 3.3.3)
+> - anyone with a login could get the server's secret keys and the saved mail password (before 3.3.2)
 >
 > [What to do](https://github.com/abinauv/dental-erp/issues/151) ·
 > [Latest version](https://github.com/abinauv/dental-erp/releases/latest) ·

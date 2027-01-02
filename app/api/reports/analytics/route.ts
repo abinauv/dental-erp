@@ -445,7 +445,7 @@ async function getOperationalAnalytics(dateFrom: Date, dateTo: Date, hospitalId:
 }
 
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT', 'DOCTOR'])
 
   if (error || !hospitalId) {
     return (

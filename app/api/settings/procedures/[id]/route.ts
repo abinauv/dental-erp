@@ -60,7 +60,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Get procedure error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get procedure') },
+      { error: await translateError('Failed to get procedure') },
       { status: 500 }
     )
   }
@@ -119,7 +119,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Update procedure error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update procedure') },
+      { error: await translateError('Failed to update procedure') },
       { status: 500 }
     )
   }
@@ -162,7 +162,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   } catch (error: any) {
     logger.error({ err: error }, 'Delete procedure error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete procedure') },
+      { error: await translateError('Failed to delete procedure') },
       { status: 500 }
     )
   }

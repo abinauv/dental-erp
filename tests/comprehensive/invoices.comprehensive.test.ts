@@ -49,6 +49,7 @@ vi.mock('@/lib/prisma', () => ({
       aggregate: vi.fn(),
     },
     treatment: {
+      count: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
     },
@@ -268,6 +269,8 @@ describe('Invoices API - Comprehensive Tests', () => {
 
       expect(response.status).toBe(201)
       expect(data.invoiceNo).toBe('INV202501290001')
+      // The next number in this clinic's own series.
+      expect(mockGenerateInvoiceNo).toHaveBeenCalledWith(mockPrisma, mockHospitalId)
     })
 
     it('should reject invoice without patient', async () => {
@@ -438,6 +441,7 @@ describe('Invoices API - Comprehensive Tests', () => {
 
     it('should create invoice items with treatment links', async () => {
       const mockTreatmentId = 'treatment-123'
+      mockPrisma.treatment.count.mockResolvedValue(1)
       mockPrisma.invoice.create.mockResolvedValue({ id: 'inv-1' })
 
       const request = new NextRequest('http://localhost/api/invoices', {

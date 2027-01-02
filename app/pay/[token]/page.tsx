@@ -5,6 +5,7 @@ import { resolvePublicLocale } from '@/lib/i18n/config'
 import enIN from '@/messages/en-IN.json'
 import enUS from '@/messages/en-US.json'
 import deDE from '@/messages/de-DE.json'
+import { isPayable } from '@/lib/invoice-status'
 import { PayPage } from './pay-page'
 
 // Static catalogues for the public pay page. It resolves its own locale from
@@ -65,21 +66,23 @@ export default async function PublicPayPage({
     },
   })
 
-  if (!link) {
+  // A draft is the clinic's own until it's issued
+  if (!link || link.invoice.status === 'DRAFT') {
     notFound()
   }
-
-  // Check if expired
-  const isExpired = new Date() > new Date(link.expiresAt)
   // Check if already used
   const isUsed = !!link.usedAt
   // Check if invoice is already paid
   const isPaid = Number(link.invoice.balanceAmount) <= 0
+  // Nothing is due any more on a cancelled or refunded invoice
+  const isOpen = isPayable(link.invoice.status)
+  // Check if expired
+  const isExpired = new Date() > new Date(link.expiresAt) || (!isOpen && !isPaid)
 
   const amount = Number(link.amount)
   const currentBalance = Number(link.invoice.balanceAmount)
   // Use the lesser of link amount and current balance (in case partial payments were made)
-  const payableAmount = Math.min(amount, currentBalance)
+  const payableAmount = isOpen ? Math.min(amount, currentBalance) : 0
 
   // Anonymous visitor: there is no account to hang a preference on, so the
   // clinic's locale is the baseline and `?lang=` applies to this render only.

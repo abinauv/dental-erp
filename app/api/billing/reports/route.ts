@@ -79,10 +79,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     logger.error({ err: error }, 'Error generating report:')
     return NextResponse.json(
-      {
-        error: await translateError('Failed to generate report'),
-        details: error instanceof Error ? error.message : String(error),
-      },
+      { error: await translateError('Failed to generate report') },
       { status: 500 }
     )
   }

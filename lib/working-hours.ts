@@ -27,7 +27,16 @@ export const DEFAULT_CLINIC_HOURS: ClinicHours = {
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/
 
-const isTime = (value: unknown): value is string => typeof value === 'string' && TIME.test(value)
+/** Whether this is a time of day, "9:00" or "18:30". */
+export const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && TIME.test(value)
+
+/** A doctor's shift, or null when it isn't two times of day (then the clinic's hours apply). */
+export function usableShift<T extends { startTime: string; endTime: string }>(
+  shift: T | null | undefined
+): T | null {
+  return shift && isTime(shift.startTime) && isTime(shift.endTime) ? shift : null
+}
 
 /**
  * The day of the week of a `YYYY-MM-DD` date, which `new Date()` reads as UTC

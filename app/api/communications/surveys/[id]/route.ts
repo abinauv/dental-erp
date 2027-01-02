@@ -14,7 +14,7 @@ const updateSurveySchema = z.object({
 
 // GET /api/communications/surveys/[id] - Get survey by ID
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
 
   if (error || !hospitalId) {
     return (
@@ -29,6 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id, hospitalId },
       include: {
         responses: {
+          omit: { ipAddress: true, userAgent: true },
           orderBy: {
             createdAt: 'desc',
           },
@@ -51,6 +52,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       questions: JSON.parse(survey.questions),
       responses: survey.responses.map((r) => ({
         ...r,
+        // Anonymous means to the clinic too
+        patientId: survey.isAnonymous ? null : r.patientId,
         answers: JSON.parse(r.answers),
       })),
     }
@@ -62,7 +65,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Get survey error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get survey') },
+      { error: await translateError('Failed to get survey') },
       { status: 500 }
     )
   }
@@ -114,7 +117,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Update survey error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update survey') },
+      { error: await translateError('Failed to update survey') },
       { status: 500 }
     )
   }
@@ -157,7 +160,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   } catch (error: any) {
     logger.error({ err: error }, 'Delete survey error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete survey') },
+      { error: await translateError('Failed to delete survey') },
       { status: 500 }
     )
   }

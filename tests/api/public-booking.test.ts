@@ -17,6 +17,7 @@ vi.mock('@/lib/rate-limit', () => ({
 import { GET as publicDoctorsGET } from '@/app/api/public/[slug]/doctors/route'
 import { POST as publicBookPOST } from '@/app/api/public/[slug]/book/route'
 import { prisma } from '@/lib/prisma'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ describe('GET /api/public/[slug]/doctors', () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
       name: 'Test Clinic',
+      isActive: true,
       patientPortalEnabled: false,
     } as any)
 
@@ -69,6 +71,7 @@ describe('GET /api/public/[slug]/doctors', () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
       name: 'Smile Dental',
+      isActive: true,
       patientPortalEnabled: true,
     } as any)
     vi.mocked(prisma.staff.findMany).mockResolvedValue([
@@ -103,6 +106,75 @@ describe('POST /api/public/[slug]/book', () => {
     expect(res.status).toBe(400)
   })
 
+  describe('what is sent', () => {
+    const booking = { phone: '9876543210', doctorId: 'd1', date: '2026-03-15', time: '10:00' }
+    const book = (body: any) =>
+      publicBookPOST(makeReq('/api/public/test/book', 'POST', body), makeParams('test'))
+
+    beforeEach(() => {
+      vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
+        id: 'h1',
+        isActive: true,
+        patientPortalEnabled: true,
+      } as any)
+      vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1' } as any)
+      vi.mocked(prisma.staff.findFirst).mockResolvedValue({ id: 'd1' } as any)
+      vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.appointment.create).mockResolvedValue({} as any)
+    })
+
+    it.each([
+      { phone: { not: '' } },
+      { phone: 9876543210 },
+      { phone: 'my number' },
+      { doctorId: { not: '' } },
+      { date: 20260315 },
+      { date: 'tomorrow' },
+      { time: '25:00' },
+      { time: 'noon' },
+      { chiefComplaint: 'x'.repeat(501) },
+    ])('is refused before any lookup when it isn’t a booking: %j', async (wrong) => {
+      expect((await book({ ...booking, ...wrong })).status).toBe(400)
+      expect(prisma.hospital.findUnique).not.toHaveBeenCalled()
+      expect(prisma.patient.findFirst).not.toHaveBeenCalled()
+    })
+
+    it('is refused for a day that does not exist', async () => {
+      expect((await book({ ...booking, date: '2026-13-45' })).status).toBe(400)
+      expect(prisma.appointment.create).not.toHaveBeenCalled()
+    })
+
+    it('books the day that was sent, whatever follows it, as a known type', async () => {
+      const res = await book({ ...booking, date: '2026-03-15T22:30:00-10:00', type: 'ANYTHING' })
+      expect(res.status).toBe(201)
+      const { data } = vi.mocked(prisma.appointment.create).mock.calls[0][0]
+      expect(data.scheduledDate).toEqual(new Date('2026-03-15'))
+      expect(data.appointmentType).toBe('CONSULTATION')
+
+      await book({ ...booking, type: 'FOLLOW_UP' })
+      expect(vi.mocked(prisma.appointment.create).mock.lastCall[0].data.appointmentType).toBe(
+        'FOLLOW_UP'
+      )
+    })
+
+    it('counts per address first, then per number however it is written', async () => {
+      const keys = () => vi.mocked(checkRateLimit).mock.calls.map(([key]) => key)
+      await book({ ...booking, phone: '98765 43210' })
+      expect(keys()).toEqual(['public-book-ip:test-ip', 'public-book:test:9876543210'])
+
+      vi.mocked(checkRateLimit).mockClear()
+      vi.mocked(prisma.hospital.findUnique).mockClear()
+      vi.mocked(checkRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        remaining: 0,
+        retryAfterMs: 1,
+      })
+      expect((await book({})).status).toBe(429)
+      expect(keys()).toEqual(['public-book-ip:test-ip'])
+      expect(prisma.hospital.findUnique).not.toHaveBeenCalled()
+    })
+  })
+
   it('returns 404 when clinic not found', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue(null)
 
@@ -121,6 +193,7 @@ describe('POST /api/public/[slug]/book', () => {
   it('returns 403 when portal not enabled', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
+      isActive: true,
       patientPortalEnabled: false,
     } as any)
 
@@ -139,6 +212,7 @@ describe('POST /api/public/[slug]/book', () => {
   it('returns 404 when patient not found', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
+      isActive: true,
       patientPortalEnabled: true,
     } as any)
     vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
@@ -158,6 +232,7 @@ describe('POST /api/public/[slug]/book', () => {
   it('returns 404 when doctor not found', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
+      isActive: true,
       patientPortalEnabled: true,
     } as any)
     vi.mocked(prisma.patient.findFirst).mockResolvedValue({
@@ -182,6 +257,7 @@ describe('POST /api/public/[slug]/book', () => {
   it('returns 409 for duplicate booking', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
+      isActive: true,
       patientPortalEnabled: true,
     } as any)
     vi.mocked(prisma.patient.findFirst).mockResolvedValue({
@@ -212,6 +288,7 @@ describe('POST /api/public/[slug]/book', () => {
   it('books appointment successfully', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
       id: 'h1',
+      isActive: true,
       patientPortalEnabled: true,
     } as any)
     vi.mocked(prisma.patient.findFirst).mockResolvedValue({

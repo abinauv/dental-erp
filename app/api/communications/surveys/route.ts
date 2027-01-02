@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Create survey error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to create survey') },
+      { error: await translateError('Failed to create survey') },
       { status: 500 }
     )
   }
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
 
 // GET /api/communications/surveys - Get surveys
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
 
   if (error || !hospitalId) {
     return (
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get surveys error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get surveys') },
+      { error: await translateError('Failed to get surveys') },
       { status: 500 }
     )
   }

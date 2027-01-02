@@ -295,7 +295,13 @@ describe('email: a separate log body', () => {
 })
 
 // What every connection is opened with, whoever's settings it uses.
-const connectionRules = { disableFileAccess: true, disableUrlAccess: true }
+const connectionRules = {
+  disableFileAccess: true,
+  disableUrlAccess: true,
+  connectionTimeout: 15_000,
+  greetingTimeout: 15_000,
+  socketTimeout: 60_000,
+}
 
 describe('email: attachments', () => {
   const dispatch = async (attachments: any[]) => {
@@ -311,7 +317,7 @@ describe('email: attachments', () => {
     return h.sendMail.mock.calls[0][0].attachments
   }
 
-  it('opens the connection with file and web access off', async () => {
+  it('opens the connection with file and web access off, and with time limits', async () => {
     await dispatch([])
     expect(h.createTransport).toHaveBeenCalledWith(expect.objectContaining(connectionRules))
   })

@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { recordSignIn } from '@/lib/audit-log'
 import { clientAddress } from '@/lib/trusted-proxies'
+import { MOBILE_AUDIENCE } from '@/lib/api-helpers'
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -15,9 +16,16 @@ const loginSchema = z.object({
 })
 
 // Brute-force throttle: this custom route is outside Better Auth's built-in
-// rate limiter, so cap attempts per client IP + email.
+// rate limiter, so cap attempts per client IP and account, per client IP, and
+// per account from anywhere.
 const MAX_ATTEMPTS = 5
+const MAX_PER_ADDRESS = 30
+const MAX_PER_ACCOUNT = 50
 const WINDOW_MS = 5 * 60 * 1000
+
+// Compared against when there is no such account, so that the answer takes as
+// long as for one that exists. The hash of a random value nobody kept.
+const NO_ACCOUNT_HASH = '$2b$10$6jFt7yMvCs0aYfF9zIdx0O91MsG0kbF5OXqrBbH0IY5rPbefh6VIq'
 
 // Mobile-specific login endpoint that returns a JWT token directly
 // instead of setting cookies (which don't work well in native apps)
@@ -33,14 +41,19 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const { email, password } = validated.data
+    // The database ignores case and trailing spaces in an email address, so the
+    // limits must too.
+    const email = validated.data.email.trim().toLowerCase()
+    const { password } = validated.data
 
-    const limit = await checkRateLimit(
-      `mobile-token:${getClientIp(req)}:${email}`,
-      MAX_ATTEMPTS,
-      WINDOW_MS
-    )
-    if (!limit.allowed) {
+    const ip = getClientIp(req)
+    const limits = await Promise.all([
+      checkRateLimit(`mobile-token:${ip}:${email}`, MAX_ATTEMPTS, WINDOW_MS),
+      checkRateLimit(`mobile-token-ip:${ip}`, MAX_PER_ADDRESS, WINDOW_MS),
+      checkRateLimit(`mobile-token-account:${email}`, MAX_PER_ACCOUNT, WINDOW_MS),
+    ])
+    const limit = limits.find((l) => !l.allowed)
+    if (limit) {
       return NextResponse.json(
         { error: await translateError('Too many attempts. Please try again later.') },
         { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
@@ -55,24 +68,18 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    if (!user || !user.isActive) {
+    const passwordMatch = await verifyPassword(password, user?.password || NO_ACCOUNT_HASH)
+    if (!user || !user.isActive || !passwordMatch) {
       return NextResponse.json(
         { error: await translateError('Invalid credentials') },
         { status: 401 }
       )
     }
 
+    // Said only to someone who knows the password.
     if (!user.hospital || !user.hospital.isActive) {
       return NextResponse.json(
         { error: await translateError('Your clinic account is inactive') },
-        { status: 401 }
-      )
-    }
-
-    const passwordMatch = await verifyPassword(password, user.password)
-    if (!passwordMatch) {
-      return NextResponse.json(
-        { error: await translateError('Invalid credentials') },
         { status: 401 }
       )
     }
@@ -101,6 +108,7 @@ export async function POST(req: NextRequest) {
       isHospitalAdmin: user.isHospitalAdmin,
     })
       .setProtectedHeader({ alg: 'HS256' })
+      .setAudience(MOBILE_AUDIENCE)
       .setIssuedAt()
       .setExpirationTime('8h')
       .sign(secret)

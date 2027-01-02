@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
+import { CONTENT, uploadedFile } from '@/tests/helpers/files'
 
 const mockAuth = vi.hoisted(() => ({
   requireAuthAndRole: vi.fn(),
@@ -44,12 +45,7 @@ describe('POST /api/settings/clinic/logo', () => {
   })
 
   it('uploads a logo and updates hospital record', async () => {
-    const mockFile = {
-      name: 'logo.png',
-      type: 'image/png',
-      size: 50000,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('logo.png', 'image/png', CONTENT.png)
 
     ;(prisma.hospital.update as any).mockResolvedValue({})
 
@@ -68,12 +64,7 @@ describe('POST /api/settings/clinic/logo', () => {
   })
 
   it('stores the logo under a tenant-prefixed key', async () => {
-    const mockFile = {
-      name: 'new-logo.webp',
-      type: 'image/webp',
-      size: 30000,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('new-logo.webp', 'image/webp', CONTENT.webp)
     ;(prisma.hospital.update as any).mockResolvedValue({})
 
     const res = await mod.POST(makeMockFormDataRequest(mockFile))
@@ -89,12 +80,7 @@ describe('POST /api/settings/clinic/logo', () => {
     // The filename is attacker-controlled and need not agree with the content
     // type. Deriving it from the MIME type also keeps the set of keys a logo
     // can occupy closed, which is what makes the sweep below complete.
-    const mockFile = {
-      name: 'logo.jpeg.exe',
-      type: 'image/png',
-      size: 1000,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('logo.jpeg.exe', 'image/png', CONTENT.png)
     ;(prisma.hospital.update as any).mockResolvedValue({})
 
     await mod.POST(makeMockFormDataRequest(mockFile))
@@ -110,12 +96,7 @@ describe('POST /api/settings/clinic/logo', () => {
     // An object store has no directory to readdir, so replacing a logo clears
     // the whole known key set instead. Deletes are idempotent, so the ones that
     // do not exist cost a round trip and nothing else.
-    const mockFile = {
-      name: 'new-logo.webp',
-      type: 'image/webp',
-      size: 30000,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('new-logo.webp', 'image/webp', CONTENT.webp)
     ;(prisma.hospital.update as any).mockResolvedValue({})
 
     await mod.POST(makeMockFormDataRequest(mockFile))
@@ -130,19 +111,41 @@ describe('POST /api/settings/clinic/logo', () => {
   })
 
   it('never sweeps another clinic’s logo', async () => {
-    const mockFile = {
-      name: 'logo.png',
-      type: 'image/png',
-      size: 1000,
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
-    }
+    const mockFile = uploadedFile('logo.png', 'image/png', CONTENT.png)
     ;(prisma.hospital.update as any).mockResolvedValue({})
 
     await mod.POST(makeMockFormDataRequest(mockFile))
 
+    expect(mockStorage.delete).toHaveBeenCalled()
     for (const [key] of mockStorage.delete.mock.calls as any[][]) {
       expect(key.startsWith('hospital-1/')).toBe(true)
     }
+  })
+
+  it('refuses a file that isn’t the image it says it is, and keeps the old logo', async () => {
+    for (const [type, content] of [
+      ['image/png', CONTENT.html],
+      ['image/png', CONTENT.jpeg],
+      ['image/webp', CONTENT.svg],
+      ['image/gif', new Uint8Array()],
+    ] as const) {
+      const res = await mod.POST(makeMockFormDataRequest(uploadedFile('logo', type, content)))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('allowed')
+    }
+    expect(mockStorage.delete).not.toHaveBeenCalled()
+    expect(mockStorage.put).not.toHaveBeenCalled()
+    expect(prisma.hospital.update).not.toHaveBeenCalled()
+  })
+
+  it('still takes an SVG, which is text', async () => {
+    ;(prisma.hospital.update as any).mockResolvedValue({})
+    const svg = uploadedFile('logo.svg', 'image/svg+xml', CONTENT.svg)
+    const res = await mod.POST(makeMockFormDataRequest(svg))
+    expect(res.status).toBe(200)
+    expect(mockStorage.put).toHaveBeenCalledWith('hospital-1/logo.svg', expect.any(Buffer), {
+      contentType: 'image/svg+xml',
+    })
   })
 
   it('returns 400 when no file provided', async () => {

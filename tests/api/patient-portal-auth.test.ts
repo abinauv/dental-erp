@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
@@ -10,6 +10,7 @@ vi.mock('@/lib/prisma', () => import('../__mocks__/prisma'))
 vi.mock('@/lib/patient-auth', async (importOriginal) => ({
   hashOTP: ((await importOriginal()) as any).hashOTP,
   otpMatches: ((await importOriginal()) as any).otpMatches,
+  typedPhone: ((await importOriginal()) as any).typedPhone,
   generateOTP: vi.fn(() => '123456'),
   createPatientToken: vi.fn(() => Promise.resolve('mock-jwt-token')),
   setPatientCookie: vi.fn((response) => response),
@@ -32,7 +33,7 @@ import { POST as sendOtpPOST } from '@/app/api/patient-portal/auth/send-otp/rout
 import { POST as verifyOtpPOST } from '@/app/api/patient-portal/auth/verify-otp/route'
 import { POST as logoutPOST } from '@/app/api/patient-portal/auth/logout/route'
 import { GET as dashboardGET } from '@/app/api/patient-portal/dashboard/route'
-import { requirePatientAuth, hashOTP } from '@/lib/patient-auth'
+import { requirePatientAuth, createPatientToken, hashOTP } from '@/lib/patient-auth'
 
 // What PatientOTP holds for code 123456 sent to the test phone at clinic h1.
 const STORED_123456 = hashOTP('123456', 'h1', '9876543210')
@@ -51,119 +52,116 @@ function makeReq(path: string, method = 'POST', body?: any): NextRequest {
   return new NextRequest(url, init)
 }
 
+const CLINIC = { id: 'h1', name: 'Test Clinic', isActive: true, patientPortalEnabled: true }
+const PATIENT = {
+  id: 'p1',
+  hospitalId: 'h1',
+  patientId: 'PT001',
+  firstName: 'John',
+  lastName: 'Doe',
+  phone: '9876543210',
+  email: 'john@example.com',
+}
+const BLOCKED = { allowed: false, remaining: 0, retryAfterMs: 60000 }
+const ALLOWED = { allowed: true, remaining: 1, retryAfterMs: 0 }
+
+// Which limits a request was counted against.
+const countedKeys = () => vi.mocked(checkRateLimit).mock.calls.map(([key]) => key)
+/** Every limit is used up whose key starts with this. */
+const blockLimit = (prefix: string) =>
+  vi
+    .mocked(checkRateLimit)
+    .mockImplementation(async (key) => (key.startsWith(prefix) ? BLOCKED : ALLOWED))
+
+function reset() {
+  vi.clearAllMocks()
+  vi.mocked(checkRateLimit).mockResolvedValue(ALLOWED)
+  vi.mocked(prisma.hospital.findUnique).mockResolvedValue(CLINIC as any)
+  vi.mocked(prisma.patient.findFirst).mockResolvedValue(PATIENT as any)
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. POST /api/patient-portal/auth/send-otp
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/patient-portal/auth/send-otp', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('returns 400 when phone or hospitalSlug missing', async () => {
-    const res = await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', { phone: '9876543210' })
-    )
-    const body = await res.json()
-
-    expect(res.status).toBe(400)
-    expect(body.error).toContain('required')
-  })
-
-  it('returns 404 when hospital not found', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue(null)
-
-    const res = await sendOtpPOST(
+  const send = (body: any = {}) =>
+    sendOtpPOST(
       makeReq('/api/patient-portal/auth/send-otp', 'POST', {
         phone: '9876543210',
-        hospitalSlug: 'nonexistent-clinic',
+        hospitalSlug: 'test-clinic',
+        ...body,
       })
     )
-    const body = await res.json()
 
-    expect(res.status).toBe(404)
-    expect(body.error).toContain('Clinic not found')
+  beforeEach(() => {
+    reset()
+    vi.mocked(prisma.patientOTP.create).mockResolvedValue({ id: 'otp1' } as any)
+    vi.mocked(prisma.patientOTP.deleteMany).mockResolvedValue({ count: 1 } as any)
+    mockSendSMS.mockResolvedValue('sms-1')
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('returns 400 when phone or hospitalSlug missing', async () => {
+    for (const missing of [{ phone: undefined }, { hospitalSlug: undefined }]) {
+      const res = await send(missing)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('required')
+    }
+  })
+
+  it.each([
+    { phone: { not: '' } },
+    { phone: ['9876543210'] },
+    { phone: 'abc' },
+    { hospitalSlug: {} },
+  ])(
+    'returns 400 for a field that isn’t what it should be, before any lookup: %j',
+    async (body) => {
+      expect((await send(body)).status).toBe(400)
+      expect(prisma.hospital.findUnique).not.toHaveBeenCalled()
+      expect(prisma.patient.findFirst).not.toHaveBeenCalled()
+    }
+  )
+
+  it('returns 404 when hospital not found or not active', async () => {
+    for (const hospital of [null, { ...CLINIC, isActive: false }]) {
+      vi.mocked(prisma.hospital.findUnique).mockResolvedValue(hospital as any)
+      const res = await send()
+      expect(res.status).toBe(404)
+      expect((await res.json()).error).toContain('Clinic not found')
+    }
   })
 
   it('returns 403 when portal disabled', async () => {
     vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
-      id: 'h1',
-      name: 'Test Clinic',
+      ...CLINIC,
       patientPortalEnabled: false,
     } as any)
-
-    const res = await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', {
-        phone: '9876543210',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    const body = await res.json()
-
+    const res = await send()
     expect(res.status).toBe(403)
-    expect(body.error).toContain('not enabled')
+    expect((await res.json()).error).toContain('not enabled')
   })
 
-  it('returns 404 when patient not found', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
-      id: 'h1',
-      name: 'Test Clinic',
-      patientPortalEnabled: true,
-    } as any)
-    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
-
-    const res = await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', {
-        phone: '9876543210',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    const body = await res.json()
-
-    expect(res.status).toBe(404)
-    expect(body.error).toContain('No patient account')
+  it('counts a request per address before it looks anything up', async () => {
+    blockLimit('otp-send-ip:')
+    const res = await send({ hospitalSlug: 'no-such-clinic' })
+    expect(res.status).toBe(429)
+    expect(countedKeys()).toEqual(['otp-send-ip:test-ip'])
+    expect(prisma.hospital.findUnique).not.toHaveBeenCalled()
   })
 
   it('returns 429 when rate limited (5+ OTPs in 10 min)', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
-      id: 'h1',
-      name: 'Test Clinic',
-      patientPortalEnabled: true,
-    } as any)
-    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1', firstName: 'John' } as any)
-    // The shared limiter reports the per-phone window exhausted.
-    vi.mocked(checkRateLimit).mockResolvedValueOnce({
-      allowed: false,
-      remaining: 0,
-      retryAfterMs: 60000,
-    })
-
-    const res = await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', {
-        phone: '9876543210',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    const body = await res.json()
-
+    blockLimit('otp-send:')
+    const res = await send()
     expect(res.status).toBe(429)
-    expect(body.error).toContain('Too many OTP')
+    expect((await res.json()).error).toContain('Too many OTP')
+    expect(prisma.patientOTP.create).not.toHaveBeenCalled()
+    expect(mockSendSMS).not.toHaveBeenCalled()
   })
 
   it('sends OTP successfully', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
-      id: 'h1',
-      name: 'Test Clinic',
-      patientPortalEnabled: true,
-    } as any)
-    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1', firstName: 'John' } as any)
-    vi.mocked(prisma.patientOTP.count).mockResolvedValue(0)
-    vi.mocked(prisma.patientOTP.create).mockResolvedValue({} as any)
-
-    const res = await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', {
-        phone: '9876543210',
-        hospitalSlug: 'test-clinic',
-      })
-    )
+    const res = await send()
     const body = await res.json()
 
     expect(res.status).toBe(200)
@@ -179,27 +177,63 @@ describe('POST /api/patient-portal/auth/send-otp', () => {
     )
   })
 
-  it('texts the real code but keeps it out of the SMS log', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({
-      id: 'h1',
-      name: 'Test Clinic',
-      patientPortalEnabled: true,
-    } as any)
-    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1', firstName: 'John' } as any)
-    vi.mocked(prisma.patientOTP.create).mockResolvedValue({} as any)
-    mockSendSMS.mockResolvedValue('sms-1')
+  it('uses the number as the clinic has it for the limit, the code and the SMS', async () => {
+    await send({ phone: '９８７６５４３２１０' })
+    await send({ phone: '98765 43210' })
 
-    await sendOtpPOST(
-      makeReq('/api/patient-portal/auth/send-otp', 'POST', {
-        phone: '9876543210',
-        hospitalSlug: 'test-clinic',
-      })
-    )
+    expect(countedKeys().filter((key) => key.startsWith('otp-send:'))).toEqual([
+      'otp-send:h1:9876543210',
+      'otp-send:h1:9876543210',
+    ])
+    for (const [{ data }] of vi.mocked(prisma.patientOTP.create).mock.calls) {
+      expect(data).toMatchObject({ phone: '9876543210', otp: STORED_123456 })
+    }
+    for (const [sms] of mockSendSMS.mock.calls) expect(sms.phone).toBe('9876543210')
+  })
+
+  it('texts the real code but keeps it out of the SMS log', async () => {
+    await send()
 
     const sent = mockSendSMS.mock.calls[0][0]
     expect(sent.message).toContain('123456')
     expect(sent.logMessage).not.toContain('123456')
     expect(sent.logMessage).toContain('••••••')
+  })
+
+  it('answers the same for a number that is no patient’s, and sends nothing', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const known = await send()
+    mockSendSMS.mockClear()
+    vi.mocked(prisma.patientOTP.create).mockClear()
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
+    const unknown = await send({ phone: '9000000000' })
+
+    expect(known.status).toBe(200)
+    expect(unknown.status).toBe(200)
+    expect(await unknown.json()).toEqual(await known.json())
+    expect(prisma.patientOTP.create).not.toHaveBeenCalled()
+    expect(mockSendSMS).not.toHaveBeenCalled()
+  })
+
+  it('limits requests for such a number like a patient’s', async () => {
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
+    blockLimit('otp-send:h1:9000000000')
+    const res = await send({ phone: '9000 000 000' })
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toContain('Too many OTP')
+  })
+
+  it('never returns the code in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(JSON.stringify(await (await send()).json())).not.toContain('123456')
+  })
+
+  it('removes the code in production when it could not be sent', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    mockSendSMS.mockRejectedValue(new Error('no gateway'))
+    const res = await send()
+    expect(res.status).toBe(502)
+    expect(prisma.patientOTP.deleteMany).toHaveBeenCalledWith({ where: { id: 'otp1' } })
   })
 })
 
@@ -208,97 +242,108 @@ describe('POST /api/patient-portal/auth/send-otp', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/patient-portal/auth/verify-otp', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('returns 400 when fields missing', async () => {
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-      })
-    )
-    const body = await res.json()
-
-    expect(res.status).toBe(400)
-    expect(body.error).toContain('required')
-  })
-
-  it('returns 404 when hospital not found', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue(null)
-
-    const res = await verifyOtpPOST(
+  const verify = (body: any = {}) =>
+    verifyOtpPOST(
       makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
         phone: '9876543210',
         otp: '123456',
-        hospitalSlug: 'nonexistent',
+        hospitalSlug: 'test-clinic',
+        ...body,
       })
     )
+  const savedCode = (otp = STORED_123456) =>
+    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
+      id: 'otp1',
+      otp,
+      attempts: 0,
+      verified: false,
+    } as any)
 
-    expect(res.status).toBe(404)
+  beforeEach(() => {
+    reset()
+    savedCode()
+    vi.mocked(prisma.patientOTP.updateMany).mockResolvedValue({ count: 1 } as any)
+  })
+
+  it('returns 400 when fields missing or not text', async () => {
+    for (const body of [
+      { otp: undefined },
+      { hospitalSlug: undefined },
+      { phone: undefined },
+      { phone: { not: '' } },
+      { otp: { not: '' } },
+      { hospitalSlug: { not: '' } },
+    ]) {
+      const res = await verify(body)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('required')
+    }
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 when hospital not found, not active, or without its portal', async () => {
+    for (const hospital of [
+      null,
+      { ...CLINIC, isActive: false },
+      { ...CLINIC, patientPortalEnabled: false },
+    ]) {
+      vi.mocked(prisma.hospital.findUnique).mockResolvedValue(hospital as any)
+      expect((await verify()).status).toBe(404)
+    }
+  })
+
+  it('counts attempts per address first, then per patient’s number', async () => {
+    await verify({ phone: '98765-43210' })
+    expect(countedKeys()).toEqual(['otp-verify-ip:test-ip', 'otp-verify:h1:9876543210'])
+
+    for (const prefix of ['otp-verify-ip:', 'otp-verify:']) {
+      blockLimit(prefix)
+      vi.mocked(prisma.patientOTP.updateMany).mockClear()
+      expect((await verify()).status).toBe(429)
+      expect(prisma.patientOTP.updateMany).not.toHaveBeenCalled()
+    }
   })
 
   it('returns 400 when OTP expired or not found', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
     vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue(null)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '999999',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    const body = await res.json()
-
+    const res = await verify()
     expect(res.status).toBe(400)
-    expect(body.error).toContain('expired')
+    expect((await res.json()).error).toContain('expired')
   })
 
-  it('returns 429 when max attempts exceeded', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
-    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
-      id: 'otp1',
-      otp: STORED_123456,
-      attempts: 3,
-      verified: false,
-    } as any)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '123456',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-
-    expect(res.status).toBe(429)
+  it('answers the same for a number that is no patient’s', async () => {
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
+    const res = await verify()
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('expired')
+    expect(prisma.patientOTP.updateMany).not.toHaveBeenCalled()
   })
 
-  it('increments attempts on wrong OTP', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
-    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
-      id: 'otp1',
-      otp: STORED_123456,
-      attempts: 1,
-      verified: false,
-    } as any)
-    vi.mocked(prisma.patientOTP.update).mockResolvedValue({} as any)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '999999',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    const body = await res.json()
-
-    expect(res.status).toBe(400)
-    expect(body.error).toContain('Invalid OTP')
-    expect(prisma.patientOTP.update).toHaveBeenCalledWith(
-      expect.objectContaining({
+  it('counts an attempt before it looks at the code, whether right or wrong', async () => {
+    for (const otp of ['999999', '123456']) {
+      vi.mocked(prisma.patientOTP.updateMany).mockClear()
+      await verify({ otp })
+      // Counted by the database, and only while attempts are left, so two at
+      // the same moment are both counted.
+      expect(vi.mocked(prisma.patientOTP.updateMany).mock.calls[0][0]).toEqual({
+        where: { id: 'otp1', verified: false, attempts: { lt: 3 } },
         data: { attempts: { increment: 1 } },
       })
-    )
+    }
+  })
+
+  it('returns 429 when no attempt is left, even for the right code', async () => {
+    vi.mocked(prisma.patientOTP.updateMany).mockResolvedValue({ count: 0 } as any)
+    expect((await verify()).status).toBe(429)
+    expect(createPatientToken).not.toHaveBeenCalled()
+  })
+
+  it('refuses a wrong OTP and does not mark the code as used', async () => {
+    const res = await verify({ otp: '999999' })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('Invalid OTP')
+    expect(prisma.patientOTP.updateMany).toHaveBeenCalledTimes(1)
+    expect(createPatientToken).not.toHaveBeenCalled()
   })
 
   it('never stores the code itself', async () => {
@@ -307,77 +352,35 @@ describe('POST /api/patient-portal/auth/verify-otp', () => {
   })
 
   it('rejects the right code when the stored hash was for another phone', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
-    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
-      id: 'otp1',
-      otp: hashOTP('123456', 'h1', '9999999999'),
-      attempts: 0,
-      verified: false,
-    } as any)
-    vi.mocked(prisma.patientOTP.update).mockResolvedValue({} as any)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '123456',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    expect(res.status).toBe(400)
+    savedCode(hashOTP('123456', 'h1', '9999999999'))
+    expect((await verify()).status).toBe(400)
   })
 
   it('does not accept a code stored in plain text before this change', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
-    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
-      id: 'otp1',
-      otp: '123456',
-      attempts: 0,
-      verified: false,
-    } as any)
-    vi.mocked(prisma.patientOTP.update).mockResolvedValue({} as any)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '123456',
-        hospitalSlug: 'test-clinic',
-      })
-    )
-    expect(res.status).toBe(400)
+    savedCode('123456')
+    expect((await verify()).status).toBe(400)
   })
 
   it('verifies OTP and returns patient data', async () => {
-    vi.mocked(prisma.hospital.findUnique).mockResolvedValue({ id: 'h1', name: 'Clinic' } as any)
-    vi.mocked(prisma.patientOTP.findFirst).mockResolvedValue({
-      id: 'otp1',
-      otp: STORED_123456,
-      attempts: 0,
-      verified: false,
-    } as any)
-    vi.mocked(prisma.patientOTP.update).mockResolvedValue({} as any)
-    vi.mocked(prisma.patient.findFirst).mockResolvedValue({
-      id: 'p1',
-      hospitalId: 'h1',
-      patientId: 'PT001',
-      firstName: 'John',
-      lastName: 'Doe',
-      phone: '9876543210',
-      email: 'john@example.com',
-    } as any)
-
-    const res = await verifyOtpPOST(
-      makeReq('/api/patient-portal/auth/verify-otp', 'POST', {
-        phone: '9876543210',
-        otp: '123456',
-        hospitalSlug: 'test-clinic',
-      })
-    )
+    const res = await verify()
     const body = await res.json()
 
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
     expect(body.patient.name).toBe('John Doe')
     expect(body.patient.patientId).toBe('PT001')
+    expect(vi.mocked(prisma.patientOTP.updateMany).mock.lastCall![0]).toEqual({
+      where: { id: 'otp1', verified: false },
+      data: { verified: true },
+    })
+  })
+
+  it('accepts a code only once, also when it is used twice at the same moment', async () => {
+    vi.mocked(prisma.patientOTP.updateMany)
+      .mockResolvedValueOnce({ count: 1 } as any) // the attempt
+      .mockResolvedValueOnce({ count: 0 } as any) // used by the other request
+    expect((await verify()).status).toBe(429)
+    expect(createPatientToken).not.toHaveBeenCalled()
   })
 })
 

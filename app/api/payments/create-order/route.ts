@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthenticatedHospital } from '@/lib/api-helpers'
+import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getGateway } from '@/lib/payment-gateways'
 import { reservePendingPayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { isPayable } from '@/lib/invoice-status'
 
 export async function POST(req: NextRequest) {
   try {
-    const { error, user, hospitalId } = await getAuthenticatedHospital()
+    const { error, user, hospitalId } = await requireAuthAndRole([
+      'ADMIN',
+      'ACCOUNTANT',
+      'RECEPTIONIST',
+    ])
     if (error || !user || !hospitalId) {
       return (
         error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -50,6 +55,13 @@ export async function POST(req: NextRequest) {
     if (balance <= 0) {
       return NextResponse.json(
         { error: await translateError('Invoice is already fully paid') },
+        { status: 400 }
+      )
+    }
+
+    if (!isPayable(invoice.status)) {
+      return NextResponse.json(
+        { error: await translateError('This invoice is not open for payment') },
         { status: 400 }
       )
     }

@@ -4,10 +4,11 @@ import { prisma } from '@/lib/prisma'
 import { numberMatches, patientMatches } from '@/lib/record-search'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // GET — list prescriptions
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     const patientId = sp.get('patientId') || ''
     const doctorId = sp.get('doctorId') || ''
     const page = parseInt(sp.get('page') || '1')
-    const limit = parseInt(sp.get('limit') || '20')
+    const limit = listLimit(sp, 20)
     const skip = (page - 1) * limit
 
     const where: any = { hospitalId }
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Error fetching prescriptions:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to fetch prescriptions') },
+      { error: await translateError('Failed to fetch prescriptions') },
       { status: 500 }
     )
   }
@@ -100,6 +101,22 @@ export async function POST(request: NextRequest) {
     if (!patient) {
       return NextResponse.json(
         { error: await translateError('Patient not found') },
+        { status: 404 }
+      )
+    }
+
+    // Medicines picked from the catalogue are this clinic's own
+    const medicationIds: string[] = [
+      ...new Set<string>(
+        medications.flatMap((m: any) => (m.medicationId ? [String(m.medicationId)] : []))
+      ),
+    ]
+    const known = medicationIds.length
+      ? await prisma.medication.count({ where: { id: { in: medicationIds }, hospitalId } })
+      : 0
+    if (known !== medicationIds.length) {
+      return NextResponse.json(
+        { error: await translateError('Medication not found') },
         { status: 404 }
       )
     }
@@ -160,7 +177,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     logger.error({ err }, 'Error creating prescription:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to create prescription') },
+      { error: await translateError('Failed to create prescription') },
       { status: 500 }
     )
   }

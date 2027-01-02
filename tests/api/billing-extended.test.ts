@@ -10,12 +10,16 @@ vi.mock('@/lib/api-helpers', () => mockAuth)
 // Mock prisma
 vi.mock('@/lib/prisma', () => ({ prisma, default: prisma }))
 
-// Mock billing-utils
-const { mockGeneratePaymentNo } = vi.hoisted(() => ({
-  mockGeneratePaymentNo: vi.fn(),
+const { mockNextPaymentNo } = vi.hoisted(() => ({
+  mockNextPaymentNo: vi.fn(),
 }))
+vi.mock('@/lib/payment-number', () => ({
+  nextPaymentNo: mockNextPaymentNo,
+  retryTakenNumber: (write: () => Promise<unknown>) => write(),
+}))
+
+// Mock billing-utils
 vi.mock('@/lib/billing-utils', () => ({
-  generatePaymentNo: mockGeneratePaymentNo,
   getDateRangeFromPreset: vi.fn(() => ({
     startDate: new Date('2026-01-01'),
     endDate: new Date('2026-01-31'),
@@ -93,7 +97,7 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
         payments: [],
       } as any)
 
-    mockGeneratePaymentNo.mockResolvedValue('PAY001')
+    mockNextPaymentNo.mockResolvedValue('PAY001')
     vi.mocked(prisma.payment.create).mockResolvedValue({
       id: 'pay1',
       paymentNo: 'PAY001',
@@ -110,6 +114,8 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
 
     expect(res.status).toBe(201)
     expect(data.payment.paymentNo).toBe('PAY001')
+    // The next number in this clinic's own series.
+    expect(mockNextPaymentNo).toHaveBeenCalledWith(prisma, 'h1')
     expect(prisma.invoice.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'PAID' }),
@@ -131,7 +137,7 @@ describe('GET/POST /api/invoices/[id]/payments', () => {
       } as any)
       .mockResolvedValueOnce({ id: 'inv2' } as any)
 
-    mockGeneratePaymentNo.mockResolvedValue('PAY002')
+    mockNextPaymentNo.mockResolvedValue('PAY002')
     vi.mocked(prisma.payment.create).mockResolvedValue({ id: 'pay2' } as any)
     vi.mocked(prisma.invoice.update).mockResolvedValue({} as any)
 

@@ -49,3 +49,7 @@ If you discover a security vulnerability in DentalERP, please report it responsi
 - **Restrict database access** — don't expose MySQL to the public internet
 - **Keep dependencies updated** — run `npm audit` regularly
 - **Change default credentials** immediately after seeding the database
+- **Leave `CLINIC_SIGNUP` unset** unless new clinics should sign up on your server by
+  themselves: with `open`, anyone who can reach it can create a login
+- **Give each person their own login and the smallest role that fits**, and deactivate
+  it on their last day; it stops working at once

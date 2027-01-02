@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { communicationTriggersService } from '@/lib/services/communication-triggers.service'
+import { isCronRequest } from '@/lib/cron-auth'
 import { enqueue } from '@/lib/queue'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -8,13 +9,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 // This endpoint should be called by a cron job (e.g., every hour)
 export async function POST(req: NextRequest) {
   try {
-    // Verify cron secret to prevent unauthorized access
-    // No fallback: without CRON_SECRET nobody gets in (a default value would
-    // be a published password).
-    const authHeader = req.headers.get('authorization')
-    const cronSecret = process.env.CRON_SECRET
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isCronRequest(req)) {
       return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     }
 
@@ -34,7 +29,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Communication triggers error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to run communication triggers') },
+      { error: await translateError('Failed to run communication triggers') },
       { status: 500 }
     )
   }
@@ -43,12 +38,15 @@ export async function POST(req: NextRequest) {
 // GET /api/communications/triggers - Manual trigger (for testing)
 export async function GET(req: NextRequest) {
   try {
-    // Only allow in development or with admin authentication
+    // Only in development, and with the same secret
     if (process.env.NODE_ENV === 'production') {
       return NextResponse.json(
         { error: await translateError('Manual triggers not allowed in production') },
         { status: 403 }
       )
+    }
+    if (!isCronRequest(req)) {
+      return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     }
 
     await communicationTriggersService.runAllTriggers()
@@ -61,7 +59,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Communication triggers error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to run communication triggers') },
+      { error: await translateError('Failed to run communication triggers') },
       { status: 500 }
     )
   }

@@ -5,6 +5,7 @@ import { reservePendingPayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
+import { isPayable } from '@/lib/invoice-status'
 
 /**
  * POST: Create a payment order using a payment link token (no auth required).
@@ -75,6 +76,13 @@ export async function POST(req: NextRequest) {
     if (balance <= 0) {
       return NextResponse.json(
         { error: await translateError('Invoice is already paid') },
+        { status: 400 }
+      )
+    }
+
+    if (!isPayable(link.invoice.status)) {
+      return NextResponse.json(
+        { error: await translateError('This invoice is not open for payment') },
         { status: 400 }
       )
     }

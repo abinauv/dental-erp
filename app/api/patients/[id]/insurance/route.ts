@@ -62,6 +62,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
+    // Both the patient and the insurer are this clinic's own
+    const [patient, provider] = await Promise.all([
+      prisma.patient.findFirst({ where: { id: patientId, hospitalId }, select: { id: true } }),
+      prisma.insuranceProviderMaster.findFirst({
+        where: { id: String(providerId), hospitalId },
+        select: { id: true },
+      }),
+    ])
+    if (!patient) {
+      return NextResponse.json(
+        { error: await translateError('Patient not found') },
+        { status: 404 }
+      )
+    }
+    if (!provider) {
+      return NextResponse.json(
+        { error: await translateError('Provider not found') },
+        { status: 404 }
+      )
+    }
+
     const policy = await prisma.patientInsurance.create({
       data: {
         hospitalId,

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -23,12 +23,19 @@ vi.mock('@/lib/email-helpers', () => ({
   sendVerificationEmail: vi.fn().mockResolvedValue(true),
 }))
 
+// Shared rate limiter — allowed unless a test says otherwise.
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 1, retryAfterMs: 0 }),
+  getClientIp: vi.fn(() => 'test-ip'),
+}))
+
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { POST as signupPOST } from '@/app/api/public/signup/route'
 import { POST as verifyPOST, GET as verifyGET } from '@/app/api/public/verify-email/route'
 import { prisma } from '@/lib/prisma'
 import { sendVerificationEmail } from '@/lib/email-helpers'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -41,6 +48,11 @@ function makeReq(path: string, method = 'POST', body?: any): Request {
   }
   return new Request(url, init)
 }
+
+const limitReached = () =>
+  vi
+    .mocked(checkRateLimit)
+    .mockResolvedValueOnce({ allowed: false, remaining: 0, retryAfterMs: 90_000 })
 
 const validSignup = {
   hospitalName: 'Test Dental Clinic',
@@ -55,7 +67,56 @@ const validSignup = {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('POST /api/public/signup', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('CLINIC_SIGNUP', undefined)
+    // A server without a clinic yet: sign-up is open.
+    vi.mocked(prisma.hospital.findFirst).mockResolvedValue(null)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is closed once the server has a clinic', async () => {
+    vi.mocked(prisma.hospital.findFirst).mockResolvedValue({ id: 'h1' } as any)
+    vi.mocked(prisma.$transaction).mockClear()
+
+    const res = await signupPOST(makeReq('/api/public/signup', 'POST', validSignup))
+
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe('New clinics cannot sign up on this server.')
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('takes further clinics with CLINIC_SIGNUP=open', async () => {
+    vi.stubEnv('CLINIC_SIGNUP', 'open')
+    vi.mocked(prisma.hospital.findFirst).mockResolvedValue({ id: 'h1' } as any)
+    const res = await signupPOST(makeReq('/api/public/signup', 'POST', {}))
+    expect(res.status).toBe(400) // Open, so what was sent is checked.
+  })
+
+  it('allows five requests an hour from one address', async () => {
+    limitReached()
+    const res = await signupPOST(makeReq('/api/public/signup', 'POST', validSignup))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('90')
+    expect(checkRateLimit).toHaveBeenCalledWith('signup:test-ip', 5, 60 * 60 * 1000)
+    expect(prisma.hospital.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 for values longer than the database holds', async () => {
+    for (const long of [
+      { hospitalName: 'a'.repeat(151) },
+      { adminName: 'a'.repeat(151) },
+      { email: `${'a'.repeat(190)}@example.com` },
+      { phone: '9'.repeat(31) },
+      { password: 'Aa1!'.repeat(33) },
+    ]) {
+      const res = await signupPOST(
+        makeReq('/api/public/signup', 'POST', { ...validSignup, ...long })
+      )
+      expect(res.status).toBe(400)
+    }
+  })
 
   it('returns 400 for validation errors', async () => {
     const res = await signupPOST(
@@ -210,6 +271,14 @@ describe('POST /api/public/signup', () => {
 
 describe('POST /api/public/verify-email', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('allows twenty attempts in ten minutes from one address', async () => {
+    limitReached()
+    const res = await verifyPOST(makeReq('/api/public/verify-email', 'POST', { token: 't' }))
+    expect(res.status).toBe(429)
+    expect(checkRateLimit).toHaveBeenCalledWith('verify-email:test-ip', 20, 10 * 60 * 1000)
+    expect(prisma.hospital.findFirst).not.toHaveBeenCalled()
+  })
 
   it('returns 400 for missing token', async () => {
     const res = await verifyPOST(makeReq('/api/public/verify-email', 'POST', {}))

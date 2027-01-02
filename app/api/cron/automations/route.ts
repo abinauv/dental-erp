@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isCronRequest } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { ceilToUTCDay } from '@/lib/date-column'
@@ -19,8 +20,7 @@ import { translateError } from '@/lib/i18n/api-messages'
  *  - PAYMENT_OVERDUE: invoices overdue by X days
  */
 export async function POST(req: Request) {
-  const secret = req.headers.get('Authorization')?.replace('Bearer ', '')
-  if (!secret || secret !== process.env.CRON_SECRET) {
+  if (!isCronRequest(req)) {
     return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
   }
 

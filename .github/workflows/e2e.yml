@@ -101,6 +101,8 @@ jobs:
           NEXTAUTH_SECRET: 'ci-test-secret-at-least-32-chars-long'
           NEXTAUTH_URL: 'http://localhost:3000'
           CRON_SECRET: 'ci-cron-secret'
+          # onboarding.spec.ts signs up a second clinic on the seeded server.
+          CLINIC_SIGNUP: 'open'
           ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 
       - name: Upload Playwright report
