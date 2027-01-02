@@ -514,6 +514,7 @@
   "Template not found": "Vorlage nicht gefunden",
   "Template not found or inactive": "Vorlage nicht gefunden oder inaktiv",
   "Template validation failed": "Die Vorlage ist ungültig",
+  "The payment could not be started, and nothing was charged. Please try again.": "Die Zahlung konnte nicht gestartet werden, und es wurde nichts abgebucht. Bitte versuchen Sie es erneut.",
   "The signature is not a valid image": "Die Unterschrift ist kein gültiges Bild",
   "There is already a leave request for these dates": "Für diesen Zeitraum gibt es bereits einen Urlaubsantrag",
   "This hospital account is no longer active": "Dieses Praxiskonto ist nicht mehr aktiv",

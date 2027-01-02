@@ -398,7 +398,7 @@ export function formatDateTime(date: Date | string | null | undefined, locale?: 
   return baseFormatDateTime(date, { locale, hour12: true })
 }
 
-type NumberedTable = 'invoice' | 'payment' | 'insuranceClaim'
+type NumberedTable = 'invoice' | 'insuranceClaim'
 
 /**
  * The next number in a clinic's own monthly series: INV-202701-0001, -0002, …
@@ -439,10 +439,6 @@ async function nextDocumentNo(
 
 export function generateInvoiceNo(prisma: any, hospitalId: string, prefix = 'INV') {
   return nextDocumentNo(prisma, 'invoice', 'invoiceNo', hospitalId, prefix)
-}
-
-export function generatePaymentNo(prisma: any, hospitalId: string, prefix = 'PAY') {
-  return nextDocumentNo(prisma, 'payment', 'paymentNo', hospitalId, prefix)
 }
 
 export function generateClaimNo(prisma: any, hospitalId: string, prefix = 'CLM') {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getStorage, toStorageKey } from '@/lib/storage'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 import { parseFile } from '@/lib/import/parsers'
 import { ENTITY_SCHEMAS, coerceValue } from '@/lib/import/schema-definitions'
 import bcrypt from 'bcryptjs'
@@ -780,25 +781,25 @@ async function importPayments(
         throw new Error(`Row ${row._rowNum}: Amount and paymentMethod are required`)
       }
 
-      const paymentNo =
-        row.paymentNo || (await generateId(hospitalId, 'payment', 'PAY', 'paymentNo'))
-
-      await prisma.payment.create({
-        data: {
-          hospitalId,
-          paymentNo,
-          invoiceId,
-          amount: row.amount,
-          paymentMethod: row.paymentMethod,
-          paymentDate: row.paymentDate || new Date(),
-          transactionId: row.transactionId || undefined,
-          bankName: row.bankName || undefined,
-          chequeNumber: row.chequeNumber || undefined,
-          upiId: row.upiId || undefined,
-          status: row.status || 'COMPLETED',
-          notes: row.notes || undefined,
-        },
-      })
+      // Its own number from the file, or the clinic's next one
+      const save = async () =>
+        prisma.payment.create({
+          data: {
+            hospitalId,
+            paymentNo: row.paymentNo || (await nextPaymentNo(prisma, hospitalId)),
+            invoiceId,
+            amount: row.amount,
+            paymentMethod: row.paymentMethod,
+            paymentDate: row.paymentDate || new Date(),
+            transactionId: row.transactionId || undefined,
+            bankName: row.bankName || undefined,
+            chequeNumber: row.chequeNumber || undefined,
+            upiId: row.upiId || undefined,
+            status: row.status || 'COMPLETED',
+            notes: row.notes || undefined,
+          },
+        })
+      await (row.paymentNo ? save() : retryTakenNumber(save))
       successCount++
     } catch (err: any) {
       if (skipErrors) {

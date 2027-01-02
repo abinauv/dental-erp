@@ -508,7 +508,7 @@ describe('Command Executors', () => {
 
     it('records a payment up to the limit', async () => {
       ;(prisma.invoice.findFirst as any).mockResolvedValue(invoice)
-      ;(prisma.payment.count as any).mockResolvedValue(0)
+      ;(prisma.payment.create as any).mockResolvedValue({ paymentNo: 'PAY-202701-0001' })
       const result = await executeIntent(
         'record_payment',
         { invoiceNo: 'INV-1', amount: '5000' },

@@ -15,7 +15,6 @@ import {
   getPatientName,
   gstConfig,
   generateInvoiceNo,
-  generatePaymentNo,
   generateClaimNo,
 } from '@/lib/billing-utils'
 
@@ -475,7 +474,6 @@ describe('Billing Utils - document numbers', () => {
 
   it.each([
     ['invoice', 'invoiceNo', 'INV', generateInvoiceNo],
-    ['payment', 'paymentNo', 'PAY', generatePaymentNo],
     ['insuranceClaim', 'claimNumber', 'CLM', generateClaimNo],
   ] as const)(
     'counts each clinic’s %s numbers on their own',
