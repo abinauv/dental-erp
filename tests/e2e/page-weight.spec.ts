@@ -19,14 +19,18 @@ test.skip(!process.env.CI, 'needs the production build')
 
 for (const limit of LIMITS) {
   test(`${limit.page} stays light`, async ({ adminPage: page }) => {
-    const scripts: Promise<number>[] = []
-    page.on('response', (response) => {
-      if (response.request().resourceType() !== 'script') return
-      scripts.push(response.body().then((body) => body.length))
+    await page.goto(limit.page, { waitUntil: 'networkidle' })
+    const [html, script] = await page.evaluate(() => {
+      const [document] = performance.getEntriesByType('navigation') as PerformanceResourceTiming[]
+      const scripts = (
+        performance.getEntriesByType('resource') as PerformanceResourceTiming[]
+      ).filter((file) => new URL(file.name).pathname.endsWith('.js'))
+      // As unpacked, whether or not the browser had them already.
+      return [
+        document.decodedBodySize,
+        scripts.reduce((sum, file) => sum + file.decodedBodySize, 0),
+      ]
     })
-    const response = await page.goto(limit.page, { waitUntil: 'networkidle' })
-    const html = (await response!.body()).length
-    const script = (await Promise.all(scripts)).reduce((sum, size) => sum + size, 0)
 
     expect(script, 'scripts were counted').toBeGreaterThan(100_000)
     expect(Math.round(html / 1000), 'KB of HTML').toBeLessThanOrEqual(limit.html)
