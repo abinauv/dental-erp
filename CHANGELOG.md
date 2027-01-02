@@ -54,7 +54,7 @@ problems. No database migration.
   [Checking that invoices match their payments](docs/CHECKING_INVOICES.md) shows how to
   find invoices whose amounts went wrong before, and how to correct them.
 
-## [3.4.0]
+## [3.4.0] - 2027-01-02
 
 A security release: please update soon. On the server, each role now gets what its
 menu shows and nothing more, and what patients and other clinics send in is checked
