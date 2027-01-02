@@ -21,8 +21,12 @@ remote_ref_is_protected() {
 
 # git feeds pre-push one line per ref being pushed:
 #   <local ref> <local sha> <remote ref> <remote sha>
+refs=0
+version_tags=0
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   [ -z "$remote_ref" ] && continue
+  refs=$((refs + 1))
+  case "$remote_ref" in refs/tags/v[0-9]*) version_tags=$((version_tags + 1)) ;; esac
 
   if remote_ref_is_protected "$remote_ref"; then
     if [ "$ALLOW_PROTECTED_PUSH" = "1" ]; then
@@ -42,5 +46,20 @@ while read -r _local_ref _local_sha remote_ref _remote_sha; do
     fi
   fi
 done
+
+# The unit tests run here before code goes to GitHub, except in two cases where
+# GitHub runs the same tests first and nobody gets anything that failed them:
+#   - only version tags: release.yml tests before it builds and publishes
+#   - a private repository for test runs (its address ends in -private)
+if [ "$refs" -gt 0 ] && [ "$refs" -eq "$version_tags" ]; then
+  echo "pre-push: only version tags — GitHub runs the tests before publishing."
+  exit 0
+fi
+case "$2" in
+  https://github.com/*/*-private | https://github.com/*/*-private.git)
+    echo "pre-push: private test repository — GitHub runs the tests."
+    exit 0
+    ;;
+esac
 
 npm run test
