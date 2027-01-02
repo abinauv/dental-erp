@@ -27,6 +27,26 @@ export interface DateFormatOptions extends Intl.DateTimeFormatOptions {
   fallback?: string
 }
 
+// Making an Intl formatter takes far longer than using it, and a list formats
+// hundreds of values the same way, so each one is made once. The keys come from
+// our own code (locales, currencies, options), so there are only a few dozen.
+const numberFormats = new Map<string, Intl.NumberFormat>()
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+
+function numberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = locale + JSON.stringify(options)
+  let format = numberFormats.get(key)
+  if (!format) numberFormats.set(key, (format = new Intl.NumberFormat(locale, options)))
+  return format
+}
+
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = locale + JSON.stringify(options)
+  let format = dateFormats.get(key)
+  if (!format) dateFormats.set(key, (format = new Intl.DateTimeFormat(locale, options)))
+  return format
+}
+
 function toNumber(amount: number | string | null | undefined): number | null {
   if (amount === null || amount === undefined || amount === '') return null
   const value = typeof amount === 'string' ? parseFloat(amount) : amount
@@ -54,7 +74,7 @@ export function formatCurrency(
     maximumFractionDigits = 2,
     // Format the fallback rather than hardcoding a symbol, so a non-INR
     // clinic does not get a stray rupee sign on empty values.
-    fallback = new Intl.NumberFormat(locale, {
+    fallback = numberFormat(locale, {
       style: 'currency',
       currency,
       minimumFractionDigits,
@@ -65,7 +85,7 @@ export function formatCurrency(
   const value = toNumber(amount)
   if (value === null) return fallback
 
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits,
@@ -81,7 +101,7 @@ export function formatNumber(
   const { locale, fallback = '-', ...numberFormatOptions } = options
   const parsed = toNumber(value)
   if (parsed === null) return fallback
-  return new Intl.NumberFormat(resolveLocale(locale), numberFormatOptions).format(parsed)
+  return numberFormat(resolveLocale(locale), numberFormatOptions).format(parsed)
 }
 
 const DATE_DEFAULTS: Intl.DateTimeFormatOptions = {
@@ -98,7 +118,7 @@ export function formatDate(
   const value = toDate(date)
   if (value === null) return fallback
 
-  return new Intl.DateTimeFormat(resolveLocale(locale), {
+  return dateFormat(resolveLocale(locale), {
     ...DATE_DEFAULTS,
     ...dateTimeOptions,
   }).format(value)
@@ -112,7 +132,7 @@ export function formatDateTime(
   const value = toDate(date)
   if (value === null) return fallback
 
-  return new Intl.DateTimeFormat(resolveLocale(locale), {
+  return dateFormat(resolveLocale(locale), {
     ...DATE_DEFAULTS,
     hour: '2-digit',
     minute: '2-digit',
@@ -134,7 +154,7 @@ export function formatTime(
   const value = toDate(date)
   if (value === null) return fallback
 
-  return new Intl.DateTimeFormat(resolveLocale(locale), {
+  return dateFormat(resolveLocale(locale), {
     ...TIME_DEFAULTS,
     ...dateTimeOptions,
   }).format(value)
@@ -160,7 +180,7 @@ export function createFormatters(
   // via Intl, for places that need the glyph in a label rather than a formatted
   // amount. Falls back to the ISO code if no distinct symbol part is emitted.
   const currencySymbol =
-    new Intl.NumberFormat(resolved, { style: 'currency', currency })
+    numberFormat(resolved, { style: 'currency', currency })
       .formatToParts(0)
       .find((part) => part.type === 'currency')?.value || currency
 

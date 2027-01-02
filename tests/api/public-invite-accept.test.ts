@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
 
 vi.mock('@/lib/prisma', () => ({ prisma, default: prisma }))
-vi.mock('bcryptjs', () => ({
-  default: { hash: vi.fn().mockResolvedValue('hashed-password') },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('hashed-password'),
 }))
 
 const mockCheckRateLimit = vi.hoisted(() => vi.fn())

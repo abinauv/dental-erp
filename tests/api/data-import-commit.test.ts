@@ -25,8 +25,8 @@ vi.mock('@/lib/storage', async (importOriginal) => {
   return { ...actual, getStorage: () => mockStorage }
 })
 vi.mock('@/lib/import/parsers', () => mockParsers)
-vi.mock('bcryptjs', () => ({
-  default: { hash: vi.fn().mockResolvedValue('hashed-password') },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('hashed-password'),
 }))
 
 const mod = await import('@/app/api/data-import/commit/route')
@@ -91,6 +91,18 @@ describe('POST /api/data-import/commit', () => {
     expect(body.success).toBe(true)
     expect(body.imported).toBe(2)
     expect(body.skipped).toBe(0)
+    // Written together, each with its own number.
+    const year = new Date().getFullYear()
+    expect(prisma.patient.createMany).toHaveBeenCalledTimes(1)
+    expect((prisma.patient.createMany as any).mock.calls[0][0].data).toMatchObject([
+      {
+        hospitalId: 'hospital-1',
+        patientId: `PAT${year}00001`,
+        firstName: 'John',
+        lastName: 'Doe',
+      },
+      { hospitalId: 'hospital-1', patientId: `PAT${year}00002`, firstName: 'Jane' },
+    ])
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ action: 'DATA_IMPORT' }),
@@ -179,7 +191,7 @@ describe('POST /api/data-import/commit', () => {
     }
 
     it('returns each new account’s temporary password once, uncached', async () => {
-      const bcrypt = (await import('bcryptjs')).default as any
+      const { hashPassword } = await import('@/lib/password-hash')
 
       const res = await importStaffRows([
         { Name: 'Asha Rao', Email: 'asha@clinic.test', Phone: '9876500001', Role: 'Doctor' },
@@ -193,7 +205,7 @@ describe('POST /api/data-import/commit', () => {
       // The password handed back is the one whose hash was stored.
       const temporaryPassword = body.credentials[0].temporaryPassword
       expect(temporaryPassword).toMatch(/^[A-Za-z0-9_-]{12}$/)
-      expect(bcrypt.hash).toHaveBeenCalledWith(temporaryPassword, 10)
+      expect(hashPassword).toHaveBeenCalledWith(temporaryPassword)
     })
 
     it('maps role names onto the app’s roles, and unknown ones to RECEPTIONIST', async () => {
@@ -260,7 +272,8 @@ describe('POST /api/data-import/commit', () => {
       totalRows: 1,
     })
 
-    ;(prisma.inventoryItem.findFirst as any).mockResolvedValue(null) // no dup SKU
+    ;(prisma.inventoryItem.findFirst as any).mockResolvedValue(null)
+    ;(prisma.inventoryItem.findMany as any).mockResolvedValue([]) // no dup SKU
     ;(prisma.inventoryItem.create as any).mockResolvedValue({})
     ;(prisma.auditLog.create as any).mockResolvedValue({})
 
@@ -275,6 +288,50 @@ describe('POST /api/data-import/commit', () => {
     const body = await res.json()
     expect(body.success).toBe(true)
     expect(body.imported).toBe(1)
+  })
+
+  it('skips inventory rows whose SKU is taken, in the database or earlier in the file', async () => {
+    ;(prisma.dataImportJob.findFirst as any).mockResolvedValue({
+      id: 'job-5',
+      hospitalId: 'hospital-1',
+      entityType: 'inventory',
+      filePath: 'uploads/hospital-1/imports/inventory.csv',
+      fileType: 'csv',
+      fileName: 'inventory.csv',
+    })
+    ;(prisma.dataImportJob.update as any).mockResolvedValue({})
+    mockStorage.get.mockResolvedValue({
+      body: Buffer.from('data'),
+      contentType: 'text/csv',
+      size: 4,
+    })
+    mockParsers.parseFile.mockResolvedValue({
+      columns: ['SKU', 'Item', 'Unit', 'Price'],
+      rows: [
+        { SKU: 'glv-1', Item: 'Gloves', Unit: 'box', Price: '200' },
+        { SKU: 'BUR-1', Item: 'Burs', Unit: 'pcs', Price: '90' },
+        { SKU: 'bur-1', Item: 'Burs again', Unit: 'pcs', Price: '90' },
+      ],
+      totalRows: 3,
+    })
+    ;(prisma.inventoryItem.findFirst as any).mockResolvedValue(null)
+    ;(prisma.inventoryItem.findMany as any).mockResolvedValue([{ sku: 'GLV-1' }])
+    ;(prisma.inventoryItem.create as any).mockResolvedValue({})
+    ;(prisma.auditLog.create as any).mockResolvedValue({})
+
+    const res = await mod.POST(
+      makeRequest({
+        jobId: 'job-5',
+        mapping: { SKU: 'sku', Item: 'name', Unit: 'unit', Price: 'purchasePrice' },
+        skipErrorRows: true,
+      })
+    )
+    const body = await res.json()
+    expect(body.imported).toBe(1)
+    expect(body.errors).toEqual([
+      { row: 1, message: 'SKU "glv-1" already exists' },
+      { row: 3, message: 'SKU "bur-1" already exists' },
+    ])
   })
 
   it('skips error rows when skipErrorRows is true', async () => {

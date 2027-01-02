@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
-import { NextIntlClientProvider } from 'next-intl'
-import { getLocale, getMessages } from 'next-intl/server'
+import { getLocale, getTimeZone } from 'next-intl/server'
 import './globals.css'
 import { Toaster } from '@/components/ui/toaster'
 import { Providers } from '@/components/providers'
+import { MessagesProvider } from '@/components/i18n/messages-provider'
+import { resolveLocale } from '@/lib/i18n/config'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -72,21 +73,21 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Locale and messages come from the request config (lib/i18n/request.ts), which
-  // resolves the clinic/user/patient cascade. Passing them to the client provider
-  // is what lets client components use useTranslations.
-  const locale = await getLocale()
-  const messages = await getMessages()
+  // The locale comes from the request config (lib/i18n/request.ts), which
+  // resolves the clinic/user/patient cascade. MessagesProvider is what lets
+  // client components use useTranslations.
+  const locale = resolveLocale(await getLocale())
+  const timeZone = await getTimeZone()
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <body className={inter.className}>
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <MessagesProvider locale={locale} timeZone={timeZone}>
           <Providers>
             {children}
             <Toaster />
           </Providers>
-        </NextIntlClientProvider>
+        </MessagesProvider>
       </body>
     </html>
   )

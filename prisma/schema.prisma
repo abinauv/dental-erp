@@ -565,6 +565,8 @@ model Patient {
   @@index([hospitalId])
   @@index([phone])
   @@index([firstName, lastName])
+  // The patient list, and the dashboard's patient counts.
+  @@index([hospitalId, isActive, createdAt])
 }
 
 model MedicalHistory {
@@ -693,6 +695,9 @@ model Appointment {
   @@index([patientId])
   @@index([doctorId])
   @@index([status])
+  // The appointment list and calendar, in their order; with the status, the
+  // dashboard counts from the index alone.
+  @@index([hospitalId, scheduledDate, scheduledTime, status])
 }
 
 model AppointmentReminder {
@@ -966,6 +971,7 @@ model Treatment {
   @@index([patientId])
   @@index([appointmentId])
   @@index([doctorId])
+  @@index([hospitalId, createdAt])
 }
 
 enum TreatmentStatus {
@@ -999,6 +1005,7 @@ model Prescription {
   @@index([hospitalId])
   @@index([patientId])
   @@index([doctorId])
+  @@index([hospitalId, createdAt])
 }
 
 model PrescriptionMedication {
@@ -1101,6 +1108,7 @@ model Invoice {
   @@index([patientId])
   @@index([status])
   @@index([createdAt])
+  @@index([hospitalId, createdAt])
 }
 
 model InvoiceItem {
@@ -1159,6 +1167,8 @@ model Payment {
   @@index([invoiceId])
   @@index([paymentDate])
   @@index([gatewayOrderId])
+  // Revenue figures: summed from the index alone.
+  @@index([hospitalId, status, createdAt, amount])
 }
 
 model InsuranceClaim {
@@ -2155,6 +2165,7 @@ model SMSLog {
   @@index([phone])
   @@index([status])
   @@index([sentAt])
+  @@index([hospitalId, createdAt])
 }
 
 model EmailLog {
@@ -2195,6 +2206,7 @@ model EmailLog {
   @@index([email])
   @@index([status])
   @@index([sentAt])
+  @@index([hospitalId, createdAt])
 }
 
 model PatientCommunicationPreference {

@@ -5,6 +5,11 @@ import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import {
+  fetchPatientOption,
+  usePatientSearch,
+  type PatientOption,
+} from '@/hooks/use-patient-search'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -38,14 +43,6 @@ import {
   GripVertical,
 } from 'lucide-react'
 import { procedureCategoryConfig } from '@/lib/treatment-utils'
-
-interface Patient {
-  id: string
-  patientId: string
-  firstName: string
-  lastName: string
-  phone: string
-}
 
 interface Procedure {
   id: string
@@ -85,14 +82,15 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
 
-  const [patients, setPatients] = useState<Patient[]>([])
   const [procedures, setProcedures] = useState<Procedure[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [patientSearch, setPatientSearch] = useState('')
 
   // Form state
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
+  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null)
+  // The server searches: a clinic has far more patients than fit in a list.
+  const patients = usePatientSearch(selectedPatient ? null : patientSearch, 10)
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
   const [startDate, setStartDate] = useState('')
@@ -145,19 +143,12 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [patientsRes, proceduresRes] = await Promise.all([
-          fetch('/api/patients?limit=100'),
+        const [patient, proceduresRes] = await Promise.all([
+          preselectedPatientId ? fetchPatientOption(preselectedPatientId) : null,
           fetch('/api/procedures?all=true&isActive=true'),
         ])
 
-        if (patientsRes.ok) {
-          const data = await patientsRes.json()
-          setPatients(data.patients)
-          if (preselectedPatientId) {
-            const patient = data.patients.find((p: Patient) => p.id === preselectedPatientId)
-            if (patient) setSelectedPatient(patient)
-          }
-        }
+        if (patient) setSelectedPatient(patient)
 
         if (proceduresRes.ok) {
           const data = await proceduresRes.json()
@@ -170,16 +161,6 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
 
     fetchData()
   }, [preselectedPatientId])
-
-  const filteredPatients = patients.filter((patient) => {
-    const searchLower = patientSearch.toLowerCase()
-    return (
-      patient.firstName.toLowerCase().includes(searchLower) ||
-      patient.lastName.toLowerCase().includes(searchLower) ||
-      patient.phone.includes(patientSearch) ||
-      patient.patientId.toLowerCase().includes(searchLower)
-    )
-  })
 
   const groupedProcedures = procedures.reduce(
     (acc, proc) => {
@@ -401,7 +382,7 @@ export function TreatmentPlanEditor({ planId }: { planId?: string }) {
                   />
                 </div>
                 <div className="max-h-60 overflow-y-auto border rounded-lg">
-                  {filteredPatients.slice(0, 10).map((patient) => (
+                  {patients?.map((patient) => (
                     <button
                       key={patient.id}
                       type="button"

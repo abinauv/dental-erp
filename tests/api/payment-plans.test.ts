@@ -553,9 +553,8 @@ describe('POST /api/payment-plans/[id]/pay', () => {
         status: 'PARTIALLY_PAID',
       })
     )
-    vi.mocked(prisma.payment.findFirst).mockResolvedValue({
-      paymentNo: 'PAY00010',
-    } as any)
+    // No payment in this month's series yet
+    vi.mocked(prisma.payment.findFirst).mockResolvedValue(null)
 
     vi.mocked(prisma.payment.create).mockResolvedValue({
       id: 'pay1',

@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({ compare: vi.fn(), checkRateLimit: vi.fn() }))
 
 vi.mock('@/lib/prisma', () => import('../__mocks__/prisma'))
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }))
-vi.mock('bcryptjs', () => ({ default: { compare: h.compare } }))
+vi.mock('@/lib/password-hash', () => ({ verifyPassword: h.compare }))
 vi.mock('@/lib/audit-log', () => ({ recordSignIn: vi.fn() }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: h.checkRateLimit,
@@ -102,6 +102,12 @@ describe('POST /api/auth/mobile-token', () => {
     expect(wrongPassword.status).toBe(401)
     expect(await unknown.json()).toEqual(await wrongPassword.json())
     expect(h.compare).toHaveBeenCalledTimes(2)
+    // Every refusal takes the same steps: one lookup, one comparison.
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(2)
+    expect(prisma.user.findUnique.mock.calls.map(([query]) => Object.keys(query.select))).toEqual([
+      ['id', 'password', 'isActive'],
+      ['id', 'password', 'isActive'],
+    ])
     // A real bcrypt hash at the cost the app hashes with, or it answers early.
     expect(h.compare.mock.calls[1][1]).toMatch(/^\$2b\$10\$[./A-Za-z0-9]{53}$/)
   })

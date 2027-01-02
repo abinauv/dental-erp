@@ -26,21 +26,7 @@ import {
   FileText,
   Stethoscope,
 } from 'lucide-react'
-import {
-  Line,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  ComposedChart,
-} from 'recharts'
+import { Charts } from '@/components/charts/charts'
 
 import { ReportBuilder } from '@/components/ai/report-builder'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
@@ -548,23 +534,42 @@ export default function ReportsPage() {
               {loading ? (
                 <Skeleton className="h-64 w-full" />
               ) : patientAnalytics?.ageGroups && patientAnalytics.ageGroups.length > 0 ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={patientAnalytics.ageGroups}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" />
-                    <YAxis />
-                    <Tooltip />
-                    <Legend />
-                    <Bar dataKey="count" fill="#8884D8" name={t('patients')} radius={[4, 4, 0, 0]}>
-                      {patientAnalytics.ageGroups.map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={CHART_COLORS[index % CHART_COLORS.length]}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                <Charts height={300}>
+                  {({
+                    BarChart,
+                    Bar,
+                    Cell,
+                    XAxis,
+                    YAxis,
+                    CartesianGrid,
+                    Tooltip,
+                    Legend,
+                    ResponsiveContainer,
+                  }) => (
+                    <ResponsiveContainer width="100%" height={300}>
+                      <BarChart data={patientAnalytics.ageGroups}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="label" />
+                        <YAxis />
+                        <Tooltip />
+                        <Legend />
+                        <Bar
+                          dataKey="count"
+                          fill="#8884D8"
+                          name={t('patients')}
+                          radius={[4, 4, 0, 0]}
+                        >
+                          {patientAnalytics.ageGroups.map((entry, index) => (
+                            <Cell
+                              key={`cell-${index}`}
+                              fill={CHART_COLORS[index % CHART_COLORS.length]}
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </Charts>
               ) : (
                 <p className="text-center text-muted-foreground py-8">{t('noAgeData')}</p>
               )}
@@ -703,33 +708,37 @@ export default function ReportsPage() {
                   <Skeleton className="h-64 w-full" />
                 ) : clinicalAnalytics?.proceduresByCategory &&
                   clinicalAnalytics.proceduresByCategory.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={300}>
-                    <PieChart>
-                      <Pie
-                        data={clinicalAnalytics.proceduresByCategory.map((cat) => ({
-                          name: cat.category,
-                          value: cat.count,
-                        }))}
-                        cx="50%"
-                        cy="50%"
-                        labelLine={true}
-                        label={({ name, percent }) =>
-                          `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
-                        }
-                        outerRadius={100}
-                        dataKey="value"
-                      >
-                        {clinicalAnalytics.proceduresByCategory.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <Charts height={300}>
+                    {({ PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer }) => (
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={clinicalAnalytics.proceduresByCategory.map((cat) => ({
+                              name: cat.category,
+                              value: cat.count,
+                            }))}
+                            cx="50%"
+                            cy="50%"
+                            labelLine={true}
+                            label={({ name, percent }) =>
+                              `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
+                            }
+                            outerRadius={100}
+                            dataKey="value"
+                          >
+                            {clinicalAnalytics.proceduresByCategory.map((entry, index) => (
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={CHART_COLORS[index % CHART_COLORS.length]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                  </Charts>
                 ) : (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     {t('noCategoryData')}
@@ -849,37 +858,41 @@ export default function ReportsPage() {
               ) : financialAnalytics?.paymentMethodBreakdown &&
                 financialAnalytics.paymentMethodBreakdown.length > 0 ? (
                 <div className="grid gap-4 md:grid-cols-2">
-                  <ResponsiveContainer width="100%" height={250}>
-                    <PieChart>
-                      <Pie
-                        data={financialAnalytics.paymentMethodBreakdown.map((pm) => ({
-                          name: tMethod.has(pm.method) ? tMethod(pm.method) : pm.method,
-                          value: pm.amount,
-                        }))}
-                        cx="50%"
-                        cy="50%"
-                        labelLine={false}
-                        label={({ name, percent }) =>
-                          `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
-                        }
-                        outerRadius={80}
-                        dataKey="value"
-                      >
-                        {financialAnalytics.paymentMethodBreakdown.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
+                  <Charts height={250}>
+                    {({ PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer }) => (
+                      <ResponsiveContainer width="100%" height={250}>
+                        <PieChart>
+                          <Pie
+                            data={financialAnalytics.paymentMethodBreakdown.map((pm) => ({
+                              name: tMethod.has(pm.method) ? tMethod(pm.method) : pm.method,
+                              value: pm.amount,
+                            }))}
+                            cx="50%"
+                            cy="50%"
+                            labelLine={false}
+                            label={({ name, percent }) =>
+                              `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
+                            }
+                            outerRadius={80}
+                            dataKey="value"
+                          >
+                            {financialAnalytics.paymentMethodBreakdown.map((entry, index) => (
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={CHART_COLORS[index % CHART_COLORS.length]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            formatter={(value) =>
+                              typeof value === 'number' ? formatCurrency(value) : ''
+                            }
                           />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(value) =>
-                          typeof value === 'number' ? formatCurrency(value) : ''
-                        }
-                      />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                  </Charts>
                   <div className="space-y-4">
                     {financialAnalytics.paymentMethodBreakdown.map((method, index) => (
                       <div
@@ -922,28 +935,42 @@ export default function ReportsPage() {
                 <Skeleton className="h-64 w-full" />
               ) : financialAnalytics?.revenueByMonth &&
                 financialAnalytics.revenueByMonth.length > 0 ? (
-                <ResponsiveContainer width="100%" height={350}>
-                  <ComposedChart data={financialAnalytics.revenueByMonth}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="month" />
-                    <YAxis />
-                    <Tooltip
-                      formatter={(value) =>
-                        typeof value === 'number' ? formatCurrency(value) : ''
-                      }
-                    />
-                    <Legend />
-                    <Bar dataKey="revenue" fill="#00C49F" name={t('revenue')} />
-                    <Bar dataKey="expenses" fill="#FF6B6B" name={t('expenses')} />
-                    <Line
-                      type="monotone"
-                      dataKey="profit"
-                      stroke="#8884D8"
-                      strokeWidth={3}
-                      name={t('profit')}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
+                <Charts height={350}>
+                  {({
+                    Line,
+                    Bar,
+                    XAxis,
+                    YAxis,
+                    CartesianGrid,
+                    Tooltip,
+                    Legend,
+                    ResponsiveContainer,
+                    ComposedChart,
+                  }) => (
+                    <ResponsiveContainer width="100%" height={350}>
+                      <ComposedChart data={financialAnalytics.revenueByMonth}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="month" />
+                        <YAxis />
+                        <Tooltip
+                          formatter={(value) =>
+                            typeof value === 'number' ? formatCurrency(value) : ''
+                          }
+                        />
+                        <Legend />
+                        <Bar dataKey="revenue" fill="#00C49F" name={t('revenue')} />
+                        <Bar dataKey="expenses" fill="#FF6B6B" name={t('expenses')} />
+                        <Line
+                          type="monotone"
+                          dataKey="profit"
+                          stroke="#8884D8"
+                          strokeWidth={3}
+                          name={t('profit')}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  )}
+                </Charts>
               ) : (
                 <p className="text-center text-muted-foreground py-8">{t('noRevenueData')}</p>
               )}

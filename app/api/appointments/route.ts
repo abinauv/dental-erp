@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { numberMatches, patientMatches } from '@/lib/record-search'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom } from '@/lib/services/video.service'
 import { logger } from '@/lib/logger'
@@ -66,12 +67,10 @@ export async function GET(request: NextRequest) {
     const where: any = { hospitalId }
 
     if (search) {
-      where.OR = [
-        { appointmentNo: { contains: search } },
-        { patient: { firstName: { contains: search } } },
-        { patient: { lastName: { contains: search } } },
-        { patient: { phone: { contains: search } } },
-      ]
+      where.OR = await Promise.all([
+        numberMatches('Appointment', hospitalId, search),
+        patientMatches(hospitalId, search, ['firstName', 'lastName', 'phone']),
+      ])
     }
 
     if (status) {

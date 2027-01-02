@@ -1,5 +1,5 @@
 > [!CAUTION]
-> **Please update to version 3.4.0 or later.** In older versions:
+> **Please update to version 3.4.1 or later.** In older versions:
 >
 > - strangers could create a login on your server, and files from patients could run code in your
 >   staff's browser (before 3.4.0)
@@ -223,6 +223,7 @@ Email and SMS are set up per clinic in **Settings → Communications**; the
 | [Development](docs/DEVELOPMENT.md)       | Running from source, the dev services, scripts, tests        |
 | [File storage](docs/STORAGE.md)          | Local disk or S3, and moving between them                    |
 | [Localization](docs/LOCALIZATION.md)     | Languages, tax systems, translating the UI and API messages  |
+| [Performance](docs/PERFORMANCE.md)       | What the app spends time on, and how to measure it           |
 | [Infrastructure](docs/INFRASTRUCTURE.md) | How DentalERP is packaged and deployed, and what comes next  |
 | [Changelog](CHANGELOG.md)                | What changed in each release, and how to upgrade             |
 

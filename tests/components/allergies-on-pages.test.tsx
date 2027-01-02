@@ -82,6 +82,7 @@ const answers = {
       _count: { appointments: 0, treatments: 0, invoices: 0, documents: 0 },
     },
   },
+  '/api/patients/p101': { patient: { ...person('p101', 'Meera'), isActive: true } },
   '/api/patients': { patients: [kavya, rahul], data: [kavya, rahul] },
   '/api/staff/doctors': { doctors: [doctor] },
   '/api/staff': { staff: [doctor] },
@@ -231,11 +232,14 @@ describe('the allergy label', () => {
     expect(label()).toHaveTextContent('p2')
   })
 
-  it('is there for a patient who comes with the link but is not in the list', async () => {
-    // The list holds the newest hundred; the treatment is saved for this patient anyway
+  it.each([
+    ['a treatment', () => <TreatmentEditor />],
+    ['a treatment plan', () => <TreatmentPlanEditor />],
+    ['a lab order', () => <LabOrderEditor />],
+  ])('is there at once for a patient who comes with the link to %s', async (_, page) => {
     nav.query = 'patientId=p101'
-    await show(<TreatmentEditor />)
-    expect(label()).toHaveTextContent('p101')
+    await show(page())
+    await waitFor(() => expect(label()).toHaveTextContent('p101'))
   })
 })
 

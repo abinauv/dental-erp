@@ -20,15 +20,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ArrowLeft, Calendar, Clock, User, Search, Check, Loader2, Video } from 'lucide-react'
 import { formatTime, todayForInput } from '@/lib/appointment-utils'
-
-interface Patient {
-  id: string
-  patientId: string
-  firstName: string
-  lastName: string
-  phone: string
-  email: string | null
-}
+import {
+  fetchPatientOption,
+  usePatientSearch,
+  type PatientOption,
+} from '@/hooks/use-patient-search'
 
 interface Doctor {
   id: string
@@ -56,14 +52,13 @@ export default function NewAppointmentPage() {
   const [error, setError] = useState('')
 
   // Data
-  const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([])
   const [loadingSlots, setLoadingSlots] = useState(false)
 
   // Form state
   const [patientSearch, setPatientSearch] = useState('')
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
+  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null)
   const [selectedDoctor, setSelectedDoctor] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
   const [selectedTime, setSelectedTime] = useState('')
@@ -75,28 +70,19 @@ export default function NewAppointmentPage() {
   const [notes, setNotes] = useState('')
   const [isVirtual, setIsVirtual] = useState(false)
 
+  const patients = usePatientSearch(patientSearch)
+
   // Fetch initial data
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true)
       try {
-        const [patientsRes, doctorsRes] = await Promise.all([
-          fetch('/api/patients?all=true'),
+        const [patient, doctorsRes] = await Promise.all([
+          preselectedPatientId ? fetchPatientOption(preselectedPatientId) : null,
           fetch('/api/staff/doctors'),
         ])
 
-        if (patientsRes.ok) {
-          const data = await patientsRes.json()
-          setPatients(data.patients)
-
-          // If preselected patient
-          if (preselectedPatientId) {
-            const patient = data.patients.find((p: Patient) => p.id === preselectedPatientId)
-            if (patient) {
-              setSelectedPatient(patient)
-            }
-          }
-        }
+        if (patient) setSelectedPatient(patient)
 
         if (doctorsRes.ok) {
           const data = await doctorsRes.json()
@@ -144,15 +130,6 @@ export default function NewAppointmentPage() {
 
     fetchSlots()
   }, [selectedDoctor, selectedDate, duration, t])
-
-  // Filter patients based on search
-  const filteredPatients = patients.filter(
-    (p) =>
-      p.firstName.toLowerCase().includes(patientSearch.toLowerCase()) ||
-      p.lastName.toLowerCase().includes(patientSearch.toLowerCase()) ||
-      p.phone.includes(patientSearch) ||
-      p.patientId.toLowerCase().includes(patientSearch.toLowerCase())
-  )
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -212,7 +189,7 @@ export default function NewAppointmentPage() {
     }
   }
 
-  if (loading) {
+  if (loading || !patients) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
@@ -290,7 +267,7 @@ export default function NewAppointmentPage() {
                     />
                   </div>
                   <div className="max-h-48 overflow-y-auto rounded-lg border">
-                    {filteredPatients.length === 0 ? (
+                    {patients.length === 0 ? (
                       <div className="p-4 text-center text-muted-foreground">
                         <p>{t('noPatients')}</p>
                         <Link href="/patients/new">
@@ -300,7 +277,7 @@ export default function NewAppointmentPage() {
                         </Link>
                       </div>
                     ) : (
-                      filteredPatients.slice(0, 5).map((patient) => (
+                      patients.map((patient) => (
                         <div
                           key={patient.id}
                           className="flex cursor-pointer items-center justify-between border-b p-3 last:border-0 hover:bg-muted/50"

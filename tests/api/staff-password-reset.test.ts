@@ -9,8 +9,8 @@ const mockAuth = vi.hoisted(() => ({ requireAuthAndRole: vi.fn() }))
 
 vi.mock('@/lib/prisma', () => ({ prisma, default: prisma }))
 vi.mock('@/lib/api-helpers', () => mockAuth)
-vi.mock('bcryptjs', () => ({
-  default: { hash: vi.fn().mockResolvedValue('$2b$10$reset-hash') },
+vi.mock('@/lib/password-hash', () => ({
+  hashPassword: vi.fn().mockResolvedValue('$2b$10$reset-hash'),
 }))
 
 const { PATCH } = await import('@/app/api/staff/[id]/route')

@@ -17,17 +17,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  fetchPatientOption,
+  usePatientSearch,
+  type PatientOption,
+} from '@/hooks/use-patient-search'
 import { useToast } from '@/hooks/use-toast'
 import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { ArrowLeft, Search, User, FlaskConical, Save, Loader2 } from 'lucide-react'
-
-interface Patient {
-  id: string
-  patientId: string
-  firstName: string
-  lastName: string
-  phone: string
-}
 
 interface LabVendor {
   id: string
@@ -84,16 +81,18 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
   const preselectedPatientId = searchParams.get('patientId')
   const { toast } = useToast()
 
-  const [patients, setPatients] = useState<Patient[]>([])
   const [vendors, setVendors] = useState<LabVendor[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [patientSearch, setPatientSearch] = useState('')
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
+  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null)
   const [kept, setKept] = useState<Record<string, unknown>>({})
   const [loadError, setLoadError] = useState(false)
 
+  // The server searches: a clinic has far more patients than fit in a list.
+  const patients = usePatientSearch(selectedPatient ? null : patientSearch, 10)
+
   const [form, setForm] = useState({
-    patientId: preselectedPatientId || '',
+    patientId: '',
     labVendorId: '',
     workType: '',
     description: '',
@@ -108,20 +107,14 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [patientsRes, vendorsRes] = await Promise.all([
-          fetch('/api/patients?limit=100'),
+        const [patient, vendorsRes] = await Promise.all([
+          preselectedPatientId ? fetchPatientOption(preselectedPatientId) : null,
           fetch('/api/lab-vendors?status=active'),
         ])
 
-        if (patientsRes.ok) {
-          const data = await patientsRes.json()
-          setPatients(data.patients || [])
-          if (preselectedPatientId) {
-            const patient = (data.patients || []).find(
-              (p: Patient) => p.id === preselectedPatientId
-            )
-            if (patient) setSelectedPatient(patient)
-          }
+        if (patient) {
+          setSelectedPatient(patient)
+          setForm((prev) => ({ ...prev, patientId: patient.id }))
         }
 
         if (vendorsRes.ok) {
@@ -167,20 +160,9 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
       .catch(() => setLoadError(true))
   }, [orderId])
 
-  const filteredPatients = patients.filter((patient) => {
-    const s = patientSearch.toLowerCase()
-    return (
-      patient.firstName.toLowerCase().includes(s) ||
-      patient.lastName.toLowerCase().includes(s) ||
-      patient.phone.includes(patientSearch) ||
-      patient.patientId.toLowerCase().includes(s)
-    )
-  })
-
-  const handlePatientSelect = (patientId: string) => {
-    const patient = patients.find((p) => p.id === patientId)
-    setSelectedPatient(patient || null)
-    setForm((prev) => ({ ...prev, patientId }))
+  const handlePatientSelect = (patient: PatientOption) => {
+    setSelectedPatient(patient)
+    setForm((prev) => ({ ...prev, patientId: patient.id }))
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -326,14 +308,14 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
                   />
                 </div>
                 <div className="max-h-60 overflow-y-auto border rounded-lg">
-                  {filteredPatients.length === 0 ? (
+                  {patients?.length === 0 ? (
                     <div className="p-4 text-center text-muted-foreground">{t('noPatients')}</div>
                   ) : (
-                    filteredPatients.slice(0, 10).map((patient) => (
+                    patients?.map((patient) => (
                       <button
                         key={patient.id}
                         type="button"
-                        onClick={() => handlePatientSelect(patient.id)}
+                        onClick={() => handlePatientSelect(patient)}
                         className="w-full flex items-center gap-4 p-3 hover:bg-muted/50 border-b last:border-b-0 text-left"
                       >
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

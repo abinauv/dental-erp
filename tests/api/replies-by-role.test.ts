@@ -15,15 +15,17 @@ const db = vi.hoisted(() => {
   return {
     patient: { ...many(), findFirst: vi.fn() },
     appointment: { ...many(), count: vi.fn(async () => 0) },
-    treatment: many(),
-    invoice: many(),
-    document: many(),
+    treatment: { ...many(), count: vi.fn(async () => 0) },
+    invoice: { ...many(), count: vi.fn(async () => 0) },
+    document: { ...many(), count: vi.fn(async () => 0) },
     prescription: many(),
     labOrder: many(),
     staff: many(),
     hospital: { findUnique: vi.fn() },
     survey: { findFirst: vi.fn() },
     surveyResponse: many(),
+    // Looks up document numbers (lib/record-search)
+    $queryRaw: vi.fn(async (..._query: any[]): Promise<any[]> => []),
   }
 })
 vi.mock('@/lib/prisma', () => ({ default: db, prisma: db }))
@@ -72,6 +74,7 @@ describe('replies by role', () => {
     for (const role of ROLES) {
       state.role = role
       for (const table of [db.invoice, db.treatment, db.staff]) table.findMany.mockClear()
+      db.$queryRaw.mockClear()
       expect((await GET(get('?q=asha'))).status).toBe(200)
       const searched = [db.invoice, db.treatment, db.staff].map(
         (t) => t.findMany.mock.calls.length > 0
@@ -81,6 +84,11 @@ describe('replies by role', () => {
         ['ADMIN', 'DOCTOR'].includes(role),
         role === 'ADMIN',
       ])
+      // Nor are the numbers looked up that the role has no use for.
+      const numbers = JSON.stringify(db.$queryRaw.mock.calls)
+      expect(['`Invoice`', '`Treatment`'].map((table) => numbers.includes(table))).toEqual(
+        searched.slice(0, 2)
+      )
     }
   })
 

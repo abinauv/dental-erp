@@ -288,13 +288,15 @@ describe('GET /api/prescriptions', () => {
     mockAuth()
     vi.mocked(prisma.prescription.findMany).mockResolvedValue([])
     vi.mocked(prisma.prescription.count).mockResolvedValue(0)
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'rx1' }])
+    vi.mocked(prisma.patient.findMany).mockResolvedValue([{ id: 'p1' }] as any)
 
     await prescriptionsGET(makeReq('/api/prescriptions?search=RX2026'))
 
     expect(prisma.prescription.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: expect.any(Array),
+          OR: [{ id: { in: ['rx1'] } }, { patientId: { in: ['p1'] } }],
         }),
       })
     )

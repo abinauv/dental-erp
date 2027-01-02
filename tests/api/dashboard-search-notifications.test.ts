@@ -78,11 +78,7 @@ describe('GET /api/dashboard/stats', () => {
   it('returns dashboard statistics', async () => {
     mockAuth()
 
-    // Mock all the parallel queries (16 items)
-    vi.mocked(prisma.patient.count)
-      .mockResolvedValueOnce(250) // total patients
-      .mockResolvedValueOnce(12) // new this month
-      .mockResolvedValueOnce(10) // prev month patients
+    // Mock all the parallel queries
     vi.mocked(prisma.appointment.count)
       .mockResolvedValueOnce(8) // today
       .mockResolvedValueOnce(120) // this month
@@ -90,15 +86,14 @@ describe('GET /api/dashboard/stats', () => {
       .mockResolvedValueOnce(5) // completed today
       .mockResolvedValueOnce(3) // still to be seen today
       .mockResolvedValueOnce(100) // prev month appointments
-    vi.mocked(prisma.payment.aggregate)
-      .mockResolvedValueOnce({ _sum: { amount: 45000 } } as any) // this month rev
-      .mockResolvedValueOnce({ _sum: { amount: 8500 } } as any) // today rev
-      .mockResolvedValueOnce({ _sum: { amount: 950000 } } as any) // total rev
-      .mockResolvedValueOnce({ _sum: { amount: 40000 } } as any) // prev month rev
     vi.mocked(prisma.invoice.aggregate).mockResolvedValueOnce({
       _sum: { totalAmount: 12000 },
     } as any) // pending
     vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([{ total: 250n, thisMonth: '12', prevMonth: '10' }]) // patients
+      .mockResolvedValueOnce([
+        { total: '950000.50', thisMonth: '45000', today: '8500', prevMonth: '40000' },
+      ]) // revenue
       .mockResolvedValueOnce([{ date: '2026-02-14', revenue: 1200 }]) // last 7 days
       .mockResolvedValueOnce([{ month: '2026-01', revenue: 40000 }]) // last 6 months
       .mockResolvedValueOnce([{ name: 'Root Canal', count: 15, revenue: 75000 }]) // top procs
@@ -125,8 +120,17 @@ describe('GET /api/dashboard/stats', () => {
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
     expect(body.data.overview).toBeDefined()
-    expect(body.data.overview.totalPatients).toBe(250)
     expect(body.data.overview).toMatchObject({
+      totalPatients: 250,
+      newPatientsThisMonth: 12,
+      patientGrowth: 20,
+      thisMonthAppointments: 120,
+      appointmentGrowth: 20,
+      thisMonthRevenue: 45000,
+      todayRevenue: 8500,
+      revenueGrowth: 12.5,
+      totalRevenue: 950000.5,
+      pendingPayments: 12000,
       todayAppointments: 8,
       completedAppointmentsToday: 5,
       pendingAppointmentsToday: 3,
@@ -164,14 +168,13 @@ describe('GET /api/dashboard/stats', () => {
 
   it('handles zero previous month values for growth', async () => {
     mockAuth()
-    vi.mocked(prisma.patient.count)
-      .mockResolvedValueOnce(10)
-      .mockResolvedValueOnce(5)
-      .mockResolvedValueOnce(0) // prev month = 0
     vi.mocked(prisma.appointment.count).mockResolvedValue(0)
-    vi.mocked(prisma.payment.aggregate).mockResolvedValue({ _sum: { amount: null } } as any)
     vi.mocked(prisma.invoice.aggregate).mockResolvedValue({ _sum: { totalAmount: null } } as any)
-    vi.mocked(prisma.$queryRaw).mockResolvedValue([])
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValue([])
+      .mockResolvedValueOnce([{ total: 10n, thisMonth: '5', prevMonth: '0' }])
+      // SUM() over no payments is null.
+      .mockResolvedValueOnce([{ total: null, thisMonth: null, today: null, prevMonth: null }])
     vi.mocked(prisma.appointment.groupBy).mockResolvedValue([] as any)
     vi.mocked(prisma.appointment.findMany).mockResolvedValue([])
 
@@ -181,6 +184,7 @@ describe('GET /api/dashboard/stats', () => {
     expect(res.status).toBe(200)
     expect(body.data.overview.patientGrowth).toBe(0) // 0 when prev month is 0
     expect(body.data.overview.revenueGrowth).toBe(0)
+    expect(body.data.overview.totalRevenue).toBe(0)
   })
 })
 
@@ -189,7 +193,10 @@ describe('GET /api/dashboard/stats', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('GET /api/search', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$queryRaw).mockReset().mockResolvedValue([])
+  })
 
   it('returns 401 when unauthenticated', async () => {
     mockAuthError()

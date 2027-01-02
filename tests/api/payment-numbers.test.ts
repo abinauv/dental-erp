@@ -33,7 +33,7 @@ vi.mock('@/lib/storage', async (original) => ({
 // The clinic's payments, oldest first. A number can be used once, as in the database.
 const db = vi.hoisted(() => {
   const payments: any[] = []
-  const state = { down: false }
+  const state = { down: false, meanwhile: null as null | (() => Promise<unknown>) }
   const invoice: any = {}
   const starts = (row: any, where: any) =>
     (!where.paymentNo || row.paymentNo.startsWith(where.paymentNo.startsWith)) &&
@@ -54,6 +54,19 @@ const db = vi.hoisted(() => {
       }
       payments.push(data)
       return { id: `p${payments.length}`, ...data }
+    },
+    // All of them or none
+    createMany: async ({ data }: any) => {
+      const meanwhile = state.meanwhile
+      state.meanwhile = null
+      await meanwhile?.()
+      const numbers = new Set(payments.map((row) => row.paymentNo))
+      for (const { paymentNo } of data) {
+        if (numbers.has(paymentNo)) throw Object.assign(new Error('taken'), { code: 'P2002' })
+        numbers.add(paymentNo)
+      }
+      payments.push(...data)
+      return { count: data.length }
     },
     update: async ({ data }: any) => ({ id: 'p', ...data }),
   }
@@ -137,11 +150,14 @@ const ways: Record<string, () => Promise<unknown>> = {
   link: () => post(linkCheckout, { token: 't' }),
   assistant: () => execRecordPayment({ invoiceNo: 'INV-1', amount: '10' }, 'h1'),
 }
+const mapping = { Invoice: 'invoiceRef', Amount: 'amount', Method: 'paymentMethod' }
+const importing = async (columns: object = mapping) =>
+  (await post(importFile, { jobId: 'job1', mapping: columns, skipErrorRows: true })).json()
 const added = (from: number) => db.payments.slice(from).map((p) => p.paymentNo.replace(series, ''))
 
 beforeEach(() => {
   db.payments.length = 0
-  db.state.down = false
+  Object.assign(db.state, { down: false, meanwhile: null })
   const all = new Prisma.Decimal(1000)
   Object.assign(db.invoice, {
     id: 'i1',
@@ -202,14 +218,47 @@ describe('payment numbers', () => {
 
   it('come from the file or the series when payments are imported', async () => {
     db.payments.push({ paymentNo: `${series}0004` })
-    const mapping = {
-      Invoice: 'invoiceRef',
-      Amount: 'amount',
-      Method: 'paymentMethod',
-      No: 'paymentNo',
-    }
-    expect((await post(importFile, { jobId: 'job1', mapping })).status).toBe(200)
+    expect(await importing({ ...mapping, No: 'paymentNo' })).toMatchObject({ imported: 3 })
     expect(added(1)).toEqual(['0005', 'OLD-7', '0006'])
+  })
+
+  it('follow each other through an import, a payment in cash and one online', async () => {
+    await ways.desk()
+    await ways.checkout()
+    await importing({ ...mapping, No: 'paymentNo' })
+    await ways.desk()
+    await ways.link()
+    await importing()
+    await ways.checkout()
+    const own = added(0).filter((no) => no !== 'OLD-7')
+    expect(own).toEqual(own.map((_, i) => String(i + 1).padStart(4, '0')))
+    expect(db.payments).toHaveLength(11)
+  })
+
+  it('are given out again when the desk and a checkout take some in the middle of an import', async () => {
+    db.state.meanwhile = async () => {
+      await ways.desk()
+      await ways.checkout()
+    }
+    expect(await importing()).toMatchObject({ imported: 3, skipped: 0, errors: [] })
+    expect(added(0)).toEqual(['0001', '0002', '0003', '0004', '0005'])
+    // Each row once, in the order of the file, after the two that were quicker
+    expect(db.payments.slice(2).map((p) => p.amount)).toEqual([10, 20, 30])
+  })
+
+  it('are all different when an import runs beside everything else', async () => {
+    const [first, second] = await Promise.all([
+      importing(),
+      importing(),
+      ...Object.values(ways).map((way) => way()),
+    ])
+    expect([first, second]).toMatchObject([
+      { imported: 3, skipped: 0 },
+      { imported: 3, skipped: 0 },
+    ])
+    expect(added(0).sort()).toEqual(
+      Array.from({ length: 11 }, (_, i) => String(i + 1).padStart(4, '0'))
+    )
   })
 })
 

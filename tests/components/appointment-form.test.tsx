@@ -279,6 +279,8 @@ describe('NewAppointmentPage', () => {
         expect(screen.getByPlaceholderText(/Search patient/i)).toBeInTheDocument()
       })
 
+      // The server searches, so a clinic's patients aren't all sent here.
+      setupFetchMock({ patients: [] })
       fireEvent.change(screen.getByPlaceholderText(/Search patient/i), {
         target: { value: 'zzzzz' },
       })
@@ -286,6 +288,9 @@ describe('NewAppointmentPage', () => {
       await waitFor(() => {
         expect(screen.getByText('No patients found')).toBeInTheDocument()
       })
+      const urls = (global.fetch as any).mock.calls.map(([url]: [string]) => url)
+      expect(urls).toContain('/api/patients?limit=5&search=zzzzz')
+      expect(urls.some((url: string) => url.includes('all=true'))).toBe(false)
     })
   })
 
