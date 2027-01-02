@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { moneyFrom } from '@/lib/money'
+import { invoiceProblem } from '@/lib/invoice-input'
 
 describe('moneyFrom', () => {
   it.each([
@@ -30,5 +31,44 @@ describe('moneyFrom', () => {
     expect(moneyFrom(0, { zero: true })?.toNumber()).toBe(0)
     expect(moneyFrom('0.00', { zero: true })?.toNumber()).toBe(0)
     expect(moneyFrom(-1, { zero: true })).toBeNull()
+  })
+})
+
+describe('invoiceProblem', () => {
+  const item = { description: 'Filling', quantity: 1, unitPrice: 500 }
+
+  it('accepts what the invoice form sends', () => {
+    expect(
+      invoiceProblem({
+        items: [item, { ...item, unitPrice: 0 }],
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        cgstRate: 9,
+        sgstRate: 9,
+      })
+    ).toBeNull()
+    expect(invoiceProblem({ items: [{ ...item, unitPrice: '500.50' }] })).toBeNull()
+    expect(invoiceProblem({})).toBeNull()
+  })
+
+  it.each([
+    { ...item, description: ' ' },
+    { ...item, quantity: 0 },
+    { ...item, quantity: 1.5 },
+    { ...item, quantity: '2' },
+    { ...item, unitPrice: -1 },
+    { ...item, unitPrice: 'x' },
+    null,
+  ])('refuses the item %j', (wrong) => {
+    expect(invoiceProblem({ items: [item, wrong] })).toContain('Each item')
+  })
+
+  it.each([
+    { discountValue: -400 },
+    { discountType: 'PERCENTAGE', discountValue: 101 },
+    { cgstRate: -1 },
+    { sgstRate: 'x' },
+  ])('refuses %j', (wrong) => {
+    expect(invoiceProblem({ items: [item], ...wrong })).not.toBeNull()
   })
 })

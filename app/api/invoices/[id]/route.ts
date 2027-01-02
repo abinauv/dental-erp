@@ -3,8 +3,11 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { calculateInvoiceTotals } from '@/lib/billing-utils'
 import { DiscountType, InvoiceStatus } from '@/lib/generated/prisma/enums'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { invoiceProblem } from '@/lib/invoice-input'
+import { withInvoice } from '@/lib/invoice-payments'
 import { billsOwnTreatments } from '@/lib/invoice-treatments'
 
 // GET - Get single invoice with full details
@@ -161,6 +164,23 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       status,
     } = body
 
+    // What is stored counts only when the amounts are worked out again: a note or
+    // a new status must not fail because of it.
+    const problem = invoiceProblem(
+      items
+        ? {
+            items,
+            discountType: discountType ?? existingInvoice.discountType,
+            discountValue: discountValue ?? Number(existingInvoice.discountValue),
+            cgstRate,
+            sgstRate,
+          }
+        : body
+    )
+    if (problem) {
+      return NextResponse.json({ error: await translateError(problem) }, { status: 400 })
+    }
+
     let updateData: any = {
       notes,
       termsAndConditions,
@@ -170,6 +190,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (dueDate !== undefined) {
       updateData.dueDate = dueDate ? new Date(dueDate) : null
     }
+
+    let newItems: Prisma.InvoiceItemCreateManyInput[] | null = null
 
     // Recalculate totals if items are being updated
     if (items && items.length > 0) {
@@ -183,13 +205,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const calculatedTotals = calculateInvoiceTotals(
         items.map((item: any) => ({
           quantity: item.quantity,
-          unitPrice: item.unitPrice,
+          unitPrice: Number(item.unitPrice),
           taxable: item.taxable !== false,
         })),
         (discountType || existingInvoice.discountType) as DiscountType,
-        discountValue !== undefined ? discountValue : Number(existingInvoice.discountValue),
-        cgstRate,
-        sgstRate,
+        Number(discountValue ?? existingInvoice.discountValue),
+        Number(cgstRate),
+        Number(sgstRate),
         {
           country: hospital?.country,
           placeOfSupply: existingInvoice.patient?.state ?? undefined,
@@ -214,33 +236,27 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         balanceAmount: calculatedTotals.totalAmount - Number(existingInvoice.paidAmount),
       }
 
-      // Delete existing items and create new ones
-      await prisma.invoiceItem.deleteMany({
-        where: { invoiceId: id },
-      })
-
-      await prisma.invoiceItem.createMany({
-        data: items.map((item: any) => ({
-          invoiceId: id,
-          treatmentId: item.treatmentId || null,
-          description: item.description,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          amount: item.quantity * item.unitPrice,
-          taxable: item.taxable !== false,
-        })),
-      })
+      newItems = items.map((item: any) => ({
+        invoiceId: id,
+        treatmentId: item.treatmentId || null,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        amount: item.quantity * Number(item.unitPrice),
+        taxable: item.taxable !== false,
+      }))
     }
 
     // Update status if provided and valid
     if (status) {
       // Validate status transition
+      // Paid, partly paid and refunded follow from the payments
       const validTransitions: Record<InvoiceStatus, InvoiceStatus[]> = {
         DRAFT: ['PENDING', 'CANCELLED'],
-        PENDING: ['PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'],
-        PARTIALLY_PAID: ['PAID', 'OVERDUE', 'CANCELLED'],
-        PAID: ['REFUNDED'],
-        OVERDUE: ['PARTIALLY_PAID', 'PAID', 'CANCELLED'],
+        PENDING: ['OVERDUE', 'CANCELLED'],
+        PARTIALLY_PAID: ['OVERDUE', 'CANCELLED'],
+        PAID: [],
+        OVERDUE: ['CANCELLED'],
         CANCELLED: [],
         REFUNDED: [],
       }
@@ -261,43 +277,60 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
 
-    const invoice = await prisma.invoice.update({
-      where: { id, hospitalId },
-      data: updateData,
-      include: {
-        patient: {
-          select: {
-            id: true,
-            patientId: true,
-            firstName: true,
-            lastName: true,
-            phone: true,
-            email: true,
+    const invoice = await withInvoice(hospitalId, id, async (tx, current) => {
+      // A payment that came in since the check above
+      const moved =
+        current.status !== existingInvoice.status ||
+        !current.paidAmount.equals(existingInvoice.paidAmount)
+      if (moved) return null
+      if (newItems) {
+        await tx.invoiceItem.deleteMany({ where: { invoiceId: id } })
+        await tx.invoiceItem.createMany({ data: newItems })
+      }
+      return tx.invoice.update({
+        where: { id, hospitalId },
+        data: updateData,
+        include: {
+          patient: {
+            select: {
+              id: true,
+              patientId: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              email: true,
+            },
           },
-        },
-        items: {
-          include: {
-            treatment: {
-              select: {
-                id: true,
-                treatmentNo: true,
-                procedure: {
-                  select: {
-                    name: true,
-                    code: true,
+          items: {
+            include: {
+              treatment: {
+                select: {
+                  id: true,
+                  treatmentNo: true,
+                  procedure: {
+                    select: {
+                      name: true,
+                      code: true,
+                    },
                   },
                 },
               },
             },
           },
-        },
-        payments: {
-          orderBy: {
-            paymentDate: 'desc',
+          payments: {
+            orderBy: {
+              paymentDate: 'desc',
+            },
           },
         },
-      },
+      })
     })
+    if (!invoice) {
+      return NextResponse.json(
+        { error: await translateError('This invoice was just changed. Please reload the page.') },
+        { status: 409 }
+      )
+    }
 
     return NextResponse.json(invoice)
   } catch (error) {
