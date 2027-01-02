@@ -7,7 +7,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET - CRM dashboard stats
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })

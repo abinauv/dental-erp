@@ -25,6 +25,7 @@ describe('Staff Performance & Attendance API', () => {
     mockAuth.requireAuthAndRole.mockResolvedValue({
       error: null,
       hospitalId: 'hospital-1',
+      user: { id: 'user-1', role: 'ADMIN' },
       session: { user: { id: 'user-1', role: 'ADMIN' } },
     })
   })

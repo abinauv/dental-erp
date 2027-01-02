@@ -101,9 +101,9 @@ export async function POST(request: Request) {
   }
 }
 
-// GET current onboarding status
+// GET current onboarding status. The bank account is for admins.
 export async function GET() {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -112,6 +112,7 @@ export async function GET() {
   }
 
   try {
+    const isAdmin = user.role === 'ADMIN'
     const hospital = await prisma.hospital.findUnique({
       where: { id: hospitalId },
       select: {
@@ -131,10 +132,10 @@ export async function GET() {
         registrationNo: true,
         workingHours: true,
         upiId: true,
-        bankName: true,
-        bankAccountNo: true,
-        bankIfsc: true,
-        bankAccountName: true,
+        bankName: isAdmin,
+        bankAccountNo: isAdmin,
+        bankIfsc: isAdmin,
+        bankAccountName: isAdmin,
         onboardingCompleted: true,
         plan: true,
       },
