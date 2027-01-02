@@ -39,9 +39,10 @@ more strictly. No database migration.
 - **The server follows the menu.** These were open to every role through the API and
   are now limited to the roles whose menu has them: inventory (admins), lab orders
   and vendors (admins, doctors, lab technicians), treatments, plans and prescriptions
-  (admins, doctors), billing (admins, accountants, receptionists), reports (admins,
-  accountants, doctors), messages and their history (admins, receptionists), video
-  consultations (admins, doctors, receptionists), patient segments (admins).
+  (admins, doctors), the AI drug check (admins, doctors), billing (admins,
+  accountants, receptionists), reports (admins, accountants, doctors), messages and
+  their history (admins, receptionists), video consultations (admins, doctors,
+  receptionists), patient segments (admins).
 - **Less personal data in replies.** A patient's ID number goes to admins and
   receptionists, and charges to everyone but lab technicians. Only admins get the
   clinic's bank account and PAN. Answers to an anonymous survey no longer name the
