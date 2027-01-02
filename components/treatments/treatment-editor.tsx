@@ -579,6 +579,8 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
         {/* AI Treatment Assistant */}
         {formData.patientId && formData.procedureId && (
           <TreatmentAssist
+            // Start afresh for another patient or procedure: no answer may carry over.
+            key={`${formData.patientId}-${formData.procedureId}`}
             patientId={formData.patientId}
             procedureId={formData.procedureId}
             procedureName={procedures.find((p) => p.id === formData.procedureId)?.name}

@@ -1914,6 +1914,7 @@
       "drugPrompt": "Enter a medication to check against the patient's history.",
       "drugPlaceholder": "e.g. Amoxicillin 500 mg",
       "check": "Check",
+      "noHistory": "Für diesen Patienten ist keine Anamnese hinterlegt. Allergien und Erkrankungen konnten nicht geprüft werden. Bitte zuerst erfragen.",
       "noInteractions": "✓ No interactions detected",
       "interactionsDetected": "⚠ Interactions detected",
       "allergyLine": "🚫 Allergy: {allergen} — {reaction}",

@@ -1,7 +1,7 @@
 # Performance
 
 Where the app's time goes, what was done about it, and how to measure it again.
-Written for 3.4.0 (January 2027).
+Written for 3.5.0 (January 2027).
 
 ## The clinic we measure with
 

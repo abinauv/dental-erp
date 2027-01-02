@@ -1,21 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@/lib/generated/prisma/client'
-
-type Tx = Prisma.TransactionClient
-
-/**
- * Next sequential payment number for a hospital (PAY00001, PAY00002, …).
- * Runs inside the caller's transaction so reservation and settlement are atomic.
- */
-async function nextPaymentNo(tx: Tx, hospitalId: string): Promise<string> {
-  const last = await tx.payment.findFirst({
-    where: { hospitalId },
-    orderBy: { createdAt: 'desc' },
-    select: { paymentNo: true },
-  })
-  const lastNum = last ? parseInt(last.paymentNo.replace(/\D/g, '')) || 0 : 0
-  return `PAY${String(lastNum + 1).padStart(5, '0')}`
-}
+import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 
 /**
  * Reserve a PENDING payment row when a gateway order is created, keyed by
@@ -23,6 +8,9 @@ async function nextPaymentNo(tx: Tx, hospitalId: string): Promise<string> {
  * whose browser tab closed before the client-side verify call can never be
  * mapped back to its hospital and invoice, so the money is captured by the
  * gateway while the invoice stays unpaid.
+ *
+ * So an order that couldn't be saved must not reach the payer: let this error
+ * through to the answer instead of going on to the checkout.
  *
  * Does NOT touch the invoice — the invoice is only updated on settlement.
  * Idempotent: a second call for the same order is a no-op.
@@ -35,7 +23,7 @@ export async function reservePendingPayment(input: {
   provider: string
   notes?: string
 }): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  const save = async (tx: Prisma.TransactionClient) => {
     const existing = await tx.payment.findFirst({
       where: { hospitalId: input.hospitalId, gatewayOrderId: input.gatewayOrderId },
       select: { id: true },
@@ -56,7 +44,8 @@ export async function reservePendingPayment(input: {
         notes: input.notes ?? `Online payment initiated via ${input.provider}`,
       },
     })
-  })
+  }
+  await retryTakenNumber(() => prisma.$transaction(save))
 }
 
 export interface SettleResult {
@@ -86,7 +75,7 @@ export async function settlePayment(input: {
   gatewayStatus?: string | null
   notes?: string
 }): Promise<SettleResult> {
-  return prisma.$transaction(async (tx) => {
+  const settle = async (tx: Prisma.TransactionClient): Promise<SettleResult> => {
     const existing = await tx.payment.findFirst({
       where: { hospitalId: input.hospitalId, gatewayOrderId: input.gatewayOrderId },
     })
@@ -162,5 +151,6 @@ export async function settlePayment(input: {
       paymentNo: payment.paymentNo,
       amount,
     }
-  })
+  }
+  return retryTakenNumber(() => prisma.$transaction(settle))
 }

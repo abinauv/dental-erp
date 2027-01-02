@@ -507,6 +507,7 @@
   "Template not found": "Vorlage nicht gefunden",
   "Template not found or inactive": "Vorlage nicht gefunden oder inaktiv",
   "Template validation failed": "Die Vorlage ist ungültig",
+  "The payment could not be started, and nothing was charged. Please try again.": "Die Zahlung konnte nicht gestartet werden, und es wurde nichts abgebucht. Bitte versuchen Sie es erneut.",
   "There is already a leave request for these dates": "Für diesen Zeitraum gibt es bereits einen Urlaubsantrag",
   "This hospital account is no longer active": "Dieses Praxiskonto ist nicht mehr aktiv",
   "This installment has been waived": "Diese Rate wurde erlassen",
@@ -604,5 +605,6 @@
   "AI features are turned off for this clinic. An admin can turn them on under Settings → AI.": "KI-Funktionen sind für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
   "The AI chat is turned off for this clinic. An admin can turn it on under Settings → AI.": "Der KI-Chat ist für diese Praxis ausgeschaltet. Administratoren können ihn unter Einstellungen → KI einschalten.",
   "The command bar is turned off for this clinic. An admin can turn it on under Settings → AI.": "Die Befehlsleiste ist für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
-  "This month’s AI budget is used up. An admin can raise it under Settings → AI.": "Das KI-Budget für diesen Monat ist aufgebraucht. Administratoren können es unter Einstellungen → KI erhöhen."
+  "This month’s AI budget is used up. An admin can raise it under Settings → AI.": "Das KI-Budget für diesen Monat ist aufgebraucht. Administratoren können es unter Einstellungen → KI erhöhen.",
+  "The drug check gave no clear answer. Please try again.": "Die Medikamentenprüfung hat keine eindeutige Antwort geliefert. Bitte versuchen Sie es erneut."
 }

@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
@@ -166,7 +167,12 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
   const medications = (body.medications as string[]) || []
   const newMedication = body.newMedication as string
 
-  const patient = await prisma.patient.findFirst({ where: { id: patientId, hospitalId } })
+  const patient = await prisma.patient.findFirst({
+    where: { id: patientId, hospitalId },
+    select: { age: true, medicalHistory: true },
+  })
+  if (!patient)
+    return NextResponse.json({ error: await translateError('Patient not found') }, { status: 404 })
 
   try {
     const response = await complete(
@@ -174,12 +180,13 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
         {
           role: 'system',
           content:
-            'You are a pharmaceutical interaction checker for a dental clinic. Check for drug interactions, contraindications, and allergies.\n\nOutput valid JSON ONLY:\n{"safe":true,"interactions":[{"drugs":"drug A + drug B","severity":"low|moderate|high","description":"..."}],"allergies":[{"allergen":"...","reaction":"..."}],"recommendations":["..."]}\n\nIMPORTANT: This output is for doctor review only — not a diagnosis or prescription.',
+            'You are a pharmaceutical interaction checker for a dental clinic. Check the new medication for interactions with what the patient takes, for the patient\'s recorded allergies (related drugs included) and for contraindications with their illnesses. "recordedHistory": null means that nothing is recorded; say in the recommendations that allergies and illnesses have to be asked for first.\n\nOutput valid JSON ONLY:\n{"safe":true,"interactions":[{"drugs":"drug A + drug B","severity":"low|moderate|high","description":"..."}],"allergies":[{"allergen":"...","reaction":"..."}],"recommendations":["..."]}\n\n"safe" is false for any interaction, allergy or contraindication, and when you are not sure.\n\nIMPORTANT: This output is for doctor review only — not a diagnosis or prescription.',
         },
         {
           role: 'user',
           content: JSON.stringify({
-            patient: patient ? { name: `${patient.firstName} ${patient.lastName}` } : null,
+            patientAge: patient.age,
+            recordedHistory: patient.medicalHistory && recordedHistory(patient.medicalHistory),
             currentMedications: medications,
             newMedication,
           }),
@@ -188,14 +195,48 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
       getModelByTier('clinical')
     )
 
-    const data = safeParseJSON(response.content) ?? {
-      safe: true,
-      interactions: [],
-      recommendations: [],
+    const data = safeParseJSON(response.content)
+    // An answer that can't be read must not look like "no interactions".
+    if (typeof data?.safe !== 'boolean') {
+      return NextResponse.json(
+        { error: await translateError('The drug check gave no clear answer. Please try again.') },
+        { status: 502 }
+      )
     }
-    return NextResponse.json({ success: true, data })
+    // Nor one that calls the drug safe and lists a problem with it.
+    const listed = (v: unknown) => Array.isArray(v) && v.length > 0
+    const safe = data.safe && !listed(data.interactions) && !listed(data.allergies)
+    return NextResponse.json({
+      success: true,
+      data: { ...data, safe, historyRecorded: !!patient.medicalHistory },
+    })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })
+  }
+}
+
+/** What matters for choosing a drug. */
+function recordedHistory(history: MedicalHistory) {
+  const illnesses = [
+    history.isPregnant &&
+      `Pregnant${history.pregnancyWeeks ? ` (${history.pregnancyWeeks} weeks)` : ''}`,
+    history.hasBleedingDisorder && 'Bleeding disorder',
+    history.hasHeartDisease && `Heart disease: ${history.heartCondition ?? 'no details'}`,
+    history.hasHypertension && 'High blood pressure',
+    history.hasDiabetes && `Diabetes: ${history.diabetesType ?? 'no details'}`,
+    history.hasAsthma && 'Asthma',
+    history.hasThyroid && `Thyroid disorder: ${history.thyroidType ?? 'no details'}`,
+    history.hasHepatitis && `Hepatitis: ${history.hepatitisType ?? 'no details'}`,
+    history.hasHiv && 'HIV',
+    history.hasEpilepsy && 'Epilepsy',
+    history.otherConditions,
+  ].filter(Boolean)
+  return {
+    drugAllergies:
+      history.drugAllergies || (history.hasAllergies ? 'yes, no details' : 'none recorded'),
+    otherAllergies: [history.foodAllergies, history.materialAllergies].filter(Boolean),
+    illnesses,
+    takes: history.currentMedications || 'nothing recorded',
   }
 }
 

@@ -32,6 +32,17 @@ export class RowProblem extends Error {
 
 /** Rows per transaction. */
 const TRANSACTION_ROWS = 500
+/** How often rows get other numbers because someone else took the ones they had. */
+const ATTEMPTS = 20
+
+/** Hands out the numbers for records the file has none for. */
+export interface NumberSeries {
+  /** Continue from the highest number in the database. */
+  load(): Promise<void>
+  next(): string
+  /** The file brought a number of its own. */
+  used(number: string): void
+}
 
 interface Item {
   row: ImportRow
@@ -61,7 +72,7 @@ function recordId(): string {
 }
 
 /** The clinic's next numbers for a kind of record: PAT202700001, PAT202700002, … */
-class Numbers {
+class YearNumbers implements NumberSeries {
   private last: string | null = null
   private readonly prefix: string
 
@@ -74,7 +85,6 @@ class Numbers {
     this.prefix = `${prefix}${new Date().getFullYear()}`
   }
 
-  /** Continue from the highest number in the database. */
   async load(): Promise<void> {
     const highest = await table(prisma, this.model).findFirst({
       where: { hospitalId: this.hospitalId, [this.field]: { startsWith: this.prefix } },
@@ -90,7 +100,6 @@ class Numbers {
     return this.last
   }
 
-  /** The file brought a number of its own. */
   used(number: string): void {
     if (number.startsWith(this.prefix) && (!this.last || number > this.last)) this.last = number
   }
@@ -100,8 +109,8 @@ export async function writeRows(options: {
   hospitalId: string
   /** Prisma's name for the table. */
   model: 'patient' | 'appointment' | 'treatment' | 'invoice' | 'payment' | 'inventoryItem'
-  /** The column with the record's number, and what new numbers start with. */
-  number: { field: string; prefix: string }
+  /** The column with the record's number, and what new numbers start with or come from. */
+  number: { field: string } & ({ prefix: string } | { series: NumberSeries })
   rows: ImportRow[]
   skipErrors: boolean
   /** Problems are added here, in the order of the file. */
@@ -113,8 +122,10 @@ export async function writeRows(options: {
   let successCount = 0
   const problems: RowError[] = []
 
-  const numbers = new Numbers(hospitalId, model, number.field, number.prefix)
-  await numbers.load()
+  const numbers =
+    'series' in number
+      ? number.series
+      : new YearNumbers(hospitalId, model, number.field, number.prefix)
 
   async function renumber(items: Item[]) {
     if (!items.some((item) => item.numbered)) return
@@ -125,7 +136,7 @@ export async function writeRows(options: {
     }
   }
 
-  async function write(items: Item[], again = true): Promise<void> {
+  async function write(items: Item[], attempt = 1): Promise<void> {
     if (items.length === 0) return
     try {
       if (items.length === 1) {
@@ -145,12 +156,16 @@ export async function writeRows(options: {
       successCount += items.length
       return
     } catch (err) {
+      // Someone at the desk may have taken a number meanwhile: then there are
+      // others now. Or the database picked this one of two that waited for each
+      // other. Anything else would only fail again.
+      const had = items.map((item) => item.data[number.field])
+      await renumber(items)
+      const taken = items.some((item, i) => item.data[number.field] !== had[i])
+      const deadlock = (err as { code?: string }).code === 'P2034'
+      if ((taken || deadlock) && attempt < ATTEMPTS) return write(items, attempt + 1)
+
       if (items.length === 1) {
-        // Someone at the desk may have taken the number meanwhile.
-        if (again && items[0].numbered) {
-          await renumber(items)
-          return write(items, false)
-        }
         if (!skipErrors) throw err
         problems.push({ row: items[0].row._rowNum, message: (err as Error).message })
         return
@@ -167,6 +182,8 @@ export async function writeRows(options: {
   for (let start = 0; start < rows.length; start += TRANSACTION_ROWS) {
     const items: Item[] = []
     let stop: Error | undefined
+    // Others may have recorded something since the last transaction.
+    await numbers.load()
     for (const row of rows.slice(start, start + TRANSACTION_ROWS)) {
       try {
         const data = { id: recordId(), hospitalId, ...prepare(row) } as Record<string, any>

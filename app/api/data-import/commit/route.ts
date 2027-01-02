@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getStorage, toStorageKey } from '@/lib/storage'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { PaymentNumbers } from '@/lib/payment-number'
 import { fileDates } from '@/lib/import/dates'
 import { parseFile } from '@/lib/import/parsers'
 import { ENTITY_SCHEMAS, coerceValue } from '@/lib/import/schema-definitions'
@@ -680,7 +681,8 @@ async function importPayments(
   return writeRows({
     hospitalId,
     model: 'payment',
-    number: { field: 'paymentNo', prefix: 'PAY' },
+    // The clinic's one series, shared with every other way of recording a payment
+    number: { field: 'paymentNo', series: new PaymentNumbers(prisma, hospitalId) },
     rows,
     skipErrors,
     errors,

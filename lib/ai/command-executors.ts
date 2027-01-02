@@ -6,6 +6,7 @@
 
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
+import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 import { getTaxProvider } from '@/lib/tax'
 import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
@@ -684,19 +685,20 @@ export async function execRecordPayment(
 
   if (amount > limit) return overLimit(amount, limit)
 
-  const paymentNo = await nextNumber(hospitalId, 'payment', 'PAY')
   const method = (params.method?.toUpperCase() || 'CASH') as any
 
-  await prisma.payment.create({
-    data: {
-      hospitalId,
-      paymentNo,
-      invoiceId: invoice.id,
-      amount,
-      paymentMethod: method,
-      status: 'COMPLETED',
-    },
-  })
+  const { paymentNo } = await retryTakenNumber(async () =>
+    prisma.payment.create({
+      data: {
+        hospitalId,
+        paymentNo: await nextPaymentNo(prisma, hospitalId),
+        invoiceId: invoice.id,
+        amount,
+        paymentMethod: method,
+        status: 'COMPLETED',
+      },
+    })
+  )
 
   const newPaid = Number(invoice.paidAmount) + amount
   const newBalance = Number(invoice.totalAmount) - newPaid

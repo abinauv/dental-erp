@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** A stand-in for the patient table: unique numbers, and transactions that undo. */
 const db = vi.hoisted(() => {
-  const state = { rows: [] as any[], transactions: 0, singles: 0, onTransaction: () => {} }
+  const state = {
+    rows: [] as any[],
+    transactions: 0,
+    singles: 0,
+    onTransaction: () => {},
+    onCreate: () => {},
+  }
   const check = (data: any) => {
     if (data.phone === 'bad') throw new Error('Invalid value for phone')
     if (state.rows.some((row) => row.patientId === data.patientId)) {
@@ -17,6 +23,7 @@ const db = vi.hoisted(() => {
         .sort((a, b) => (a.patientId < b.patientId ? 1 : -1))[0] ?? null,
     create: async ({ data }: any) => {
       state.singles++
+      state.onCreate()
       check(data)
     },
     createMany: async ({ data }: any) => data.forEach(check),
@@ -71,7 +78,13 @@ async function run(list: any[], skipErrors: boolean) {
 
 describe('writing imported rows', () => {
   beforeEach(() => {
-    Object.assign(db.state, { rows: [], transactions: 0, singles: 0, onTransaction: () => {} })
+    Object.assign(db.state, {
+      rows: [],
+      transactions: 0,
+      singles: 0,
+      onTransaction: () => {},
+      onCreate: () => {},
+    })
   })
 
   it('saves hundreds of rows at a time, numbered in the order of the file', async () => {
@@ -136,7 +149,33 @@ describe('writing imported rows', () => {
     }
     const result = await run(rows(100), false)
     expect(result.successCount).toBe(100)
+    // Together again, not in halves
+    expect(db.state.transactions).toBe(2)
     expect(db.state.rows).toHaveLength(101)
     expect(new Set(db.state.rows.map((row) => row.patientId)).size).toBe(101)
+  })
+
+  it('looks again each time when others keep taking its number', async () => {
+    let others = 0
+    db.state.onCreate = () => {
+      if (others < 3) db.state.rows.push({ patientId: number(++others), firstName: 'At the desk' })
+    }
+    expect((await run(rows(1), false)).successCount).toBe(1)
+    expect(db.state.rows.at(-1)).toMatchObject({ patientId: number(4), firstName: 'P1' })
+  })
+
+  it('tries again when the database picked it of two that waited for each other', async () => {
+    let times = 0
+    db.state.onCreate = () => {
+      if (++times === 1) throw Object.assign(new Error('deadlock'), { code: 'P2034' })
+    }
+    const result = await run(rows(1, { 1: { patientId: 'OLD-1' } }), true)
+    expect(result).toEqual({ successCount: 1, errorCount: 0, errors: [] })
+  })
+
+  it('does not try a row again that fails for another reason', async () => {
+    const result = await run(rows(1, { 1: { phone: 'bad' } }), true)
+    expect(result.errors).toEqual([{ row: 1, message: 'Invalid value for phone' }])
+    expect(db.state.singles).toBe(1)
   })
 })

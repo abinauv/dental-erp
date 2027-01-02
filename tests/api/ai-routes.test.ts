@@ -1392,6 +1392,64 @@ describe('POST /api/ai/clinical', () => {
       expect(data.data.interactions).toHaveLength(1)
       expect(data.data.interactions[0].severity).toBe('moderate')
     })
+
+    const check = async (patient: object | null, content: string) => {
+      vi.mocked(complete).mockClear()
+      vi.mocked(prisma.patient.findFirst).mockResolvedValue(patient as any)
+      vi.mocked(complete).mockResolvedValue({ content, usage: {}, model: 'm' } as any)
+      const res = await clinicalPOST(
+        new NextRequest('http://localhost/api/ai/clinical', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'drug_check',
+            patientId: 'p1',
+            newMedication: 'Amoxicillin',
+          }),
+        })
+      )
+      return { status: res.status, body: await res.json() }
+    }
+    const SAFE = '{"safe":true,"interactions":[]}'
+
+    it('is told the recorded allergies, illnesses and medicines', async () => {
+      const medicalHistory = {
+        drugAllergies: 'Penicillin',
+        hasBleedingDisorder: true,
+        currentMedications: 'Warfarin 5 mg',
+      }
+      const { body } = await check({ age: 40, medicalHistory }, SAFE)
+      const sent = vi.mocked(complete).mock.calls[0][0][1].content
+      for (const word of ['Penicillin', 'Bleeding disorder', 'Warfarin', 'Amoxicillin']) {
+        expect(sent).toContain(word)
+      }
+      expect(body.data.historyRecorded).toBe(true)
+    })
+
+    it('says when there is no history to check against', async () => {
+      const { body } = await check({ age: 40, medicalHistory: null }, SAFE)
+      expect(body.data.historyRecorded).toBe(false)
+    })
+
+    it('never calls a drug safe if the answer lists a problem with it', async () => {
+      for (const problem of [
+        '"allergies":[{"allergen":"Penicillin","reaction":"Rash"}]',
+        '"interactions":[{"drugs":"A + B","severity":"high","description":"x"}]',
+      ]) {
+        const { body } = await check({ age: 40, medicalHistory: null }, `{"safe":true,${problem}}`)
+        expect(body.data.safe).toBe(false)
+      }
+      expect((await check({ age: 40, medicalHistory: null }, SAFE)).body.data.safe).toBe(true)
+    })
+
+    it('never calls a drug safe because the answer could not be read', async () => {
+      for (const content of ['I think it is fine.', '{"interactions":[]}', '{"safe":"yes"}']) {
+        const { status, body } = await check({ age: 40, medicalHistory: null }, content)
+        expect(status).toBe(502)
+        expect(body.success).toBeUndefined()
+      }
+      expect((await check(null, SAFE)).status).toBe(404)
+      expect(complete).not.toHaveBeenCalled()
+    })
   })
 })
 

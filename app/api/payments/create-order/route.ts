@@ -84,9 +84,9 @@ export async function POST(req: NextRequest) {
       customerPhone: invoice.patient.phone,
     })
 
-    // Reserve a PENDING payment keyed by the gateway order id, so a webhook that
-    // arrives before (or instead of) client-side verification can settle it.
-    // Best-effort: never block the customer from paying if this write fails.
+    // Save the order before the customer can pay it. The webhook and the
+    // confirmation find the invoice through it: money paid for an order that
+    // wasn't saved would be missing here. So without it, there is no checkout.
     try {
       await reservePendingPayment({
         hospitalId,
@@ -97,8 +97,16 @@ export async function POST(req: NextRequest) {
       })
     } catch (reserveErr) {
       logger.error(
-        { err: order.orderId, reserveErr },
-        'Failed to reserve pending payment for order'
+        { err: reserveErr, gatewayOrderId: order.orderId },
+        'Online payment not started: its order could not be saved'
+      )
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'The payment could not be started, and nothing was charged. Please try again.'
+          ),
+        },
+        { status: 503 }
       )
     }
 

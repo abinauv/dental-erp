@@ -1914,6 +1914,7 @@
       "drugPrompt": "Enter a medication to check against the patient's history.",
       "drugPlaceholder": "e.g. Amoxicillin 500 mg",
       "check": "Check",
+      "noHistory": "No medical history is recorded for this patient, so allergies and illnesses could not be checked. Ask first.",
       "noInteractions": "✓ No interactions detected",
       "interactionsDetected": "⚠ Interactions detected",
       "allergyLine": "🚫 Allergy: {allergen} — {reaction}",

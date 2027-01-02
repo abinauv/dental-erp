@@ -38,13 +38,45 @@ What was measured and how is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
   Passwords are checked by compiled code (`@node-rs/bcrypt`, written in Rust).
   Existing passwords keep working and are stored as before.
 - Records that share the same date or time may come in another order among
-  themselves than before, and the dashboard lists appointment statuses in a fixed
-  order.
+  themselves than before, so which of several equals make a list of five may differ.
+  The dashboard lists appointment statuses in a fixed order.
 - `GET /api/billing/reports` takes `details=false` with `type=outstanding` and
   `type=daily_collection`, to get the figures without the records behind them.
 
 ### Fixed
 
+- **Lab orders, treatments and treatment plans couldn't be made for every patient.**
+  Their forms knew only the 100 newest patients. They now search all of them, and
+  open with the right patient when started from a patient's page.
+
+### Security
+
+- `unzipper`, which the spreadsheet library ExcelJS brings along, is now a version
+  without the known flaw in unpacking archives to disk. The app never used that part.
+
+### Upgrading
+
+- **One migration**, `20270105120000_indexes_for_large_clinics`, adds eight indexes
+  and changes no data. It took 3 seconds for the clinic above, and the app could be
+  used meanwhile. Going back to 3.3.3 needs no change to the database.
+- No configuration changes.
+
+## [3.3.3] - 2027-01-02
+
+Three important fixes: online payments could go missing, importing a file could save
+wrong birth dates without a warning, and the AI drug check didn't know the patient's
+allergies. Please update soon, and read the notes under Upgrading first if you take
+online payments or have ever imported a file. No database migration.
+
+### Fixed
+
+- **Online payments could go missing in a clinic that also takes cash.** Each way of
+  paying counted its payment numbers differently, and after a few online payments and
+  then one in cash the next number was already taken. The app didn't save the order
+  then, but opened the checkout all the same: the patient paid, and the invoice stayed
+  open. Installments failed the same way, with an error. All payments now share one
+  series of numbers, and a checkout opens only once its order is saved. Affects 2.0.0
+  to 3.3.2.
 - **Importing a file changed some dates and phone numbers.** Dates were read
   month-first or day-first depending on how each one was written, so 03-04-2020
   could become 4 March while 25-04-2020 in the same column stayed 25 April. In CSV
@@ -62,17 +94,23 @@ What was measured and how is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
   became 2049. For birth dates it is now 1949, and one written as 2049 is reported
   in the check step and left empty. Other dates, such as due dates, may still be in
   the future.
-- **Lab orders, treatments and treatment plans couldn't be made for every patient.**
-  Their forms knew only the 100 newest patients. They now search all of them, and
-  open with the right patient when started from a patient's page.
-
-### Security
-
-- `unzipper`, which the spreadsheet library ExcelJS brings along, is now a version
-  without the known flaw in unpacking archives to disk. The app never used that part.
+- **The AI drug check in the treatment form didn't know the patient's allergies.** It
+  never got the recorded allergies, illnesses and medicines, and could answer "No
+  interactions detected" for a drug the patient is allergic to. It said the same when
+  the AI's answer couldn't be read. Now it gets what is recorded, warns when nothing
+  is, and shows an error when there is no clear answer. An answer also disappears when
+  you type another drug or choose another patient, and Enter no longer saves the
+  treatment.
 
 ### Upgrading
 
+- **Do you take online payments? Save the app's log before you update, and compare the
+  payments in your Razorpay dashboard with those in Billing → Payments.** Payments
+  that went missing aren't added by the update, and the log, which names their
+  orders, can be lost when the container is replaced:
+  `docker compose logs --no-color app > app-before-update.log`.
+  The guide [Finding online payments that went missing](docs/MISSING_PAYMENTS.md) has
+  every step.
 - **If you have imported patients, staff, appointments, invoices or payments from a
   file, check their dates.** Records from a CSV file with dates like 03-04-2020 may
   have day and month swapped. So may those from any file with dates like 03.04.2020,
@@ -80,10 +118,11 @@ What was measured and how is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
   dates are right.
 - **Check for birth dates in the future too**: patients born before 1950 whose file
   had two-digit years, as Excel often writes them in CSV files.
-- **One migration**, `20270105120000_indexes_for_large_clinics`, adds eight indexes
-  and changes no data. It took 3 seconds for the clinic above, and the app could be
-  used meanwhile. Going back to 3.3.2 needs no change to the database.
-- No configuration changes.
+- The guide [Checking dates from imported files](docs/IMPORTED_DATES.md) shows how to
+  find these records and correct them, and what can't be found.
+- **Using AI?** The drug check now sends your AI provider the patient's age and recorded
+  allergies, illnesses and medicines, without the name. It remains an aid: the dentist
+  decides.
 
 ## [3.3.2] - 2027-01-02
 

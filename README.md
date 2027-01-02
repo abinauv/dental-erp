@@ -1,9 +1,13 @@
 > [!CAUTION]
-> **Security update: please update to the [latest version](https://github.com/abinauv/dental-erp/releases/latest) (3.2.3 or later).**
-> If you take payments through Razorpay on any version from 2.0.0 to 3.2.2, anyone could mark an
-> invoice as paid without paying. After updating, set a Webhook Secret in Settings → Billing.
+> **Please update to version 3.3.3 or later.** In older versions:
+>
+> - anyone with a login could get the server's secret keys and the saved mail password (before 3.3.2)
+> - online payments could go missing, the AI drug check ignored recorded allergies, and importing a
+>   file could save wrong birth dates (before 3.3.3)
+>
 > [What to do](https://github.com/abinauv/dental-erp/issues/151) ·
-> [Security advisory](https://github.com/abinauv/dental-erp/security/advisories/GHSA-gvmv-2vhx-mrqq)
+> [Latest version](https://github.com/abinauv/dental-erp/releases/latest) ·
+> [Security advisories](https://github.com/abinauv/dental-erp/security/advisories)
 
 <div align="center">
 
