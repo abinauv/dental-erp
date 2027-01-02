@@ -1,9 +1,9 @@
 # Checking that invoices match their payments
 
 An invoice stores how much was paid and how much is open. In earlier versions these
-amounts could differ from the payments recorded on the invoice. The update that brought
-this guide stops that, but it doesn't change what is already saved. Here is how to find
-such invoices and correct them.
+amounts could differ from the payments recorded on the invoice. Version 3.4.1 stops that,
+but it doesn't change what is already saved. This guide helps you find such invoices and
+correct them.
 
 No payment is lost in these cases: every one is listed on its invoice and under
 **Billing → Payments**. For online payments that the app never saved, see
@@ -13,8 +13,8 @@ No payment is lost in these cases: every one is listed on its invoice and under
 
 - **Two payments on the same invoice at the same moment**, for example an online payment
   while the receptionist records cash. One of them wasn't added to the paid amount. With
-  two cash payments this happens in 3.3.3 only: before, the second one failed with an
-  error.
+  two cash payments this happens in 3.3.3 and 3.4.0 only: before, the second one failed
+  with an error.
 - **A refunded online payment** could count as received again.
 - **An invoice** could be created or set to paid without a payment.
 - **An installment** counted as paid, whatever amount was entered.
@@ -49,7 +49,7 @@ what it is about:
 
 ## Correct them
 
-Update DentalERP first, then make a backup:
+Update to 3.4.1 or later first, then make a backup:
 
 ```bash
 ./backup.sh
