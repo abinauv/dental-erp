@@ -11,6 +11,48 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+Fixes for payments, installments, refunds and the patient portal, and for six everyday
+problems. No database migration.
+
+### Fixed
+
+- **An invoice's paid amount stays right when two things happen at once**, such as two
+  payments, or a payment and a refund. One of them used to be missing from it.
+- **A refunded online payment stays refunded.** When its confirmation arrived once
+  more, it counted as received again, and the invoice as paid.
+- **A refund of an online payment says what is left to do.** DentalERP records a
+  refund and doesn't send money back, but it said "Refund processed successfully". It
+  now asks you to send the money back in the gateway's dashboard.
+- **Online payments are only offered to clinics that bill in rupees.** The gateways
+  charge in rupees: elsewhere, a patient with a bill of 500 euros was charged 500
+  rupees. An online payment is also credited only to the invoice whose checkout it
+  was made in.
+- **Installments can be paid in parts**, and count as paid when nothing is left of
+  them. Any amount used to do, even 0.01, more than the installment, or a negative
+  one.
+- **An invoice is paid when its payments say so.** It can't be created or set to paid
+  by hand any more, and amounts, discounts and tax rates are checked. An amount sent
+  as text was joined to the paid amount instead of added.
+- **The patient portal shows what is really due.** Its home page left out overdue
+  invoices and all but the latest five, and a checkout that the patient had left
+  without paying had a green tick in the list of payments.
+- Lab → Vendors opens again when a vendor has no rating yet.
+- Everyone can open their own profile page, not only admins.
+- Receptionists get the list of insurers when they add a patient's insurance.
+- The weekly patient recall job runs again.
+- A treatment plan can have the same procedure for several teeth.
+- Editing a patient saves the ID number, the age and who referred them.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- **Your recorded payments stay exactly as they are.** To find invoices whose paid
+  amount was wrong before, run
+  [check-payments.sql](scripts/check-payments.sql) on your database: it lists what
+  doesn't add up and changes nothing. The file says how.
+
+## [3.4.0]
+
 A security release: please update soon. On the server, each role now gets what its
 menu shows and nothing more, and what patients and other clinics send in is checked
 more strictly. No database migration.
