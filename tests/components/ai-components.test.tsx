@@ -37,6 +37,7 @@ import { AIProvider, useAI } from '@/components/ai/ai-provider'
 import { CommandBar } from '@/components/ai/command-bar'
 import { ChatWidget } from '@/components/ai/chat-widget'
 import { InsightsPanel } from '@/components/ai/insights-panel'
+import { RoleProvider } from '@/components/layout/role-context'
 import { SmartSuggestions } from '@/components/ai/smart-suggestions'
 import { Patient360 } from '@/components/ai/patient-360'
 import { DuplicateDetector } from '@/components/ai/duplicate-detector'
@@ -659,11 +660,30 @@ describe('InsightsPanel', () => {
     )
 
     expect(screen.getByText('AI Insights')).toBeInTheDocument()
-    expect(screen.getByText('Refresh')).toBeInTheDocument()
 
     await waitFor(() => {
       expect(screen.getByText('No active insights right now.')).toBeInTheDocument()
     })
+  })
+
+  it.each([
+    ['ADMIN', 1],
+    ['DOCTOR', 0],
+    ['RECEPTIONIST', 0],
+    ['LAB_TECH', 0],
+  ])('offers %s Refresh and Dismiss: %i', async (role, buttons) => {
+    const insight = { id: '1', category: 'CLINICAL', severity: 'INFO', title: 'Info Insight' }
+    mockFetchResponse({ insights: [insight] })
+    render(
+      <AIProvider>
+        <RoleProvider value={role}>
+          <InsightsPanel />
+        </RoleProvider>
+      </AIProvider>
+    )
+    expect(await screen.findByText('Info Insight')).toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: 'Refresh' })).toHaveLength(buttons)
+    expect(screen.queryAllByRole('button', { name: /dismiss/i })).toHaveLength(buttons)
   })
 
   it('renders loading state while fetching', () => {
@@ -783,7 +803,9 @@ describe('InsightsPanel', () => {
 
     render(
       <AIProvider>
-        <InsightsPanel />
+        <RoleProvider value="ADMIN">
+          <InsightsPanel />
+        </RoleProvider>
       </AIProvider>
     )
 
