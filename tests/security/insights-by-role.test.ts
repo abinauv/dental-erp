@@ -23,6 +23,8 @@ const LABELS = ['REVENUE', 'CLINICAL', 'OPERATIONAL', 'PATIENT', 'STAFFING', 'IN
 vi.mock('@/lib/ai/openrouter', async (original) => ({
   ...(await original<object>()),
   complete: async ([{ content }]: { content: string }[]) => ({
+    model: 'model',
+    usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
     content: content.includes('insight engine')
       ? JSON.stringify(
           LABELS.flatMap((category) => [
@@ -38,7 +40,8 @@ vi.mock('@/lib/ai/openrouter', async (original) => ({
         )
       : content.includes('suggestion engine')
         ? JSON.stringify([{ title: content, description: content, action: 'general' }])
-        : content,
+        : // Not the JSON that the forecasts ask for: they work it out themselves then
+          content,
   }),
 }))
 
@@ -107,7 +110,9 @@ vi.mock('@/lib/prisma', async () => {
       isActive: true,
       mustChangePassword: false,
     },
+    Payment: { amount: new Prisma.Decimal(77004) },
     Invoice: {
+      patientId: 'Patient.id',
       totalAmount: new Prisma.Decimal(77001),
       paidAmount: new Prisma.Decimal(77002),
       balanceAmount: new Prisma.Decimal(77003),
@@ -124,6 +129,7 @@ vi.mock('@/lib/prisma', async () => {
         : // The stand-in's totals are empty
           name === 'stockTransaction'
           ? {
+              findMany: target.stockTransaction.findMany,
               groupBy: async () => [
                 { itemId: 'InventoryItem.id', _sum: { quantity: new Prisma.Decimal(88002) } },
               ],
@@ -137,6 +143,12 @@ import { GET as insights, POST as analyse } from '@/app/api/ai/insights/route'
 import { GET as briefing } from '@/app/api/ai/briefing/route'
 import { GET as suggestions } from '@/app/api/ai/suggestions/route'
 import { GET as usage } from '@/app/api/ai/usage/route'
+import { GET as cashFlow } from '@/app/api/ai/cashflow-forecast/route'
+import { GET as stockForecast } from '@/app/api/ai/inventory-forecast/route'
+import { GET as segments } from '@/app/api/ai/patient-segments/route'
+import { GET as pricing } from '@/app/api/ai/pricing-suggestions/route'
+import { GET as noShowRisk } from '@/app/api/ai/no-show-risk/route'
+import { POST as claimAnalysis } from '@/app/api/ai/claim-analysis/route'
 import { GET as notices, PUT as readNotices } from '@/app/api/notifications/route'
 import { GET as briefingJob } from '@/app/api/cron/briefing/route'
 import { GET as inventoryJob } from '@/app/api/cron/inventory/route'
@@ -151,7 +163,7 @@ type Role = (typeof ROLES)[number]
 
 /** What gives each kind of thing away, in a text or in `data`. */
 const MARKS = {
-  money: /77001|77002|77003|77,00\d|66001|Invoice\.|invoiceSummary|overdueCount|Overdue invoices: /,
+  money: /77,?00[1-4]|66001|Invoice\.|invoiceSummary|overdueCount|Overdue invoices: /,
   stock: /InventoryItem\.|88001|88002|ITEM-MARK/,
   lab: /VENDOR-MARK/,
   patient: /Patient\.(first|last)Name|PATIENT-MARK|TreatmentPlan\.title/,
@@ -166,6 +178,18 @@ const MAY: Record<Role, Kind[]> = {
 }
 const kinds = Object.keys(MARKS) as Kind[]
 const seen = (text: string) => kinds.filter((kind) => MARKS[kind].test(text))
+
+/** The roles that have any of these pages in their menu. */
+const menu = (...pages: string[]) => {
+  const items = navigation
+    .flatMap((section) => section.items)
+    .flatMap((item) => [
+      item,
+      ...(item.subItems ?? []).map((sub) => ({ ...sub, roles: sub.roles ?? item.roles })),
+    ])
+  const roles = pages.flatMap((page) => items.findLast((item) => item.href === page)!.roles!)
+  return ROLES.filter((role) => roles.includes(role))
+}
 
 const at = (path: string) => new NextRequest(`http://localhost${path}`)
 const text = async (answer: Promise<Response>) => (await answer).text()
@@ -226,11 +250,6 @@ describe('AI insights', () => {
       const row = store.rows.aIInsight.find((insight) => insight.data.source === type)
       return ROLES.filter((role) => mayReadInsight(row, role))
     }
-    const menu = (...pages: string[]) => {
-      const items = navigation.flatMap((section) => section.items)
-      const roles = pages.flatMap((page) => items.find((item) => item.href === page)!.roles!)
-      return ROLES.filter((role) => roles.includes(role))
-    }
     expect(readers('payment.received')).toEqual(menu('/billing', '/reports'))
     expect(readers('inventory.below_reorder')).toEqual(menu('/inventory'))
     expect(readers('lab_order.delayed')).toEqual(menu('/lab'))
@@ -280,6 +299,37 @@ describe('AI insights', () => {
       expect(answers.map((answer) => answer.status)).toEqual([403, 403, 403])
     }
     expect(seen(await as('ADMIN', () => text(usage())))).toEqual([])
+  })
+})
+
+describe('forecasts and analyses', () => {
+  const body = { method: 'POST', body: '{"claimId":"c1"}' }
+  it.each([
+    // What the page with the button shows, and who has that page
+    ['cash flow', () => cashFlow(at('/')), menu('/billing/reports'), 'money'],
+    [
+      'claim',
+      () => claimAnalysis(new NextRequest('http://localhost/', body)),
+      menu('/billing/insurance'),
+      null,
+    ],
+    ['stock', () => stockForecast(at('/')), menu('/inventory'), 'stock'],
+    ['segments', () => segments(at('/')), menu('/crm/segments'), 'money'],
+    ['pricing', () => pricing(at('/')), menu('/settings/pricing'), null],
+    // Every role has Appointments. This names the patients and how often they stayed away.
+    ['no-show', () => noShowRisk(at('/')), ['ADMIN', 'DOCTOR', 'RECEPTIONIST'], 'patient'],
+  ] as const)('%s: for the roles whose menu shows it', async (_name, ask, readers, kind) => {
+    for (const role of ROLES) {
+      const answer = await as(role, ask)
+      const said = await answer.text()
+      if ((readers as readonly Role[]).includes(role)) {
+        expect([role, answer.status]).toEqual([role, 200])
+        if (kind) expect(seen(said)).toContain(kind)
+      } else {
+        expect([role, answer.status]).toEqual([role, 403])
+        expect(seen(said)).toEqual([])
+      }
+    }
   })
 })
 

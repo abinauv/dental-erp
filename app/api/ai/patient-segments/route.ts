@@ -9,10 +9,11 @@ import { translateError } from '@/lib/i18n/api-messages'
 /**
  * GET /api/ai/patient-segments
  * Returns AI-generated patient segmentation with RFM analysis and churn prediction.
+ * It says what each patient paid in a year, and is for the roles with CRM → Segments.
  */
 export async function GET(req: Request) {
   try {
-    const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+    const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
     if (error || !hospitalId) {
       return (
         error ||

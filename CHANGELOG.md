@@ -28,7 +28,9 @@ offered through Razorpay only. One small database migration.
   clinic, such as the morning briefing, are now for admins; money is for the roles with
   Billing or Reports, stock for admins, and patients by name for admins, doctors and
   receptionists. Insights and notifications you already have follow the same rule, and so
-  do the AI's suggestions.
+  do the AI's suggestions. The AI's stock forecast, which receptionists could call, and its
+  patient segments with what each patient paid, which doctors could call, are for admins,
+  like the pages they belong to.
 
 ### Added
 
