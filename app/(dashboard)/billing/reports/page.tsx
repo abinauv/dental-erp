@@ -128,6 +128,8 @@ export default function FinancialReportsPage() {
     try {
       setLoading(true)
       const params = new URLSearchParams({ type })
+      // The table shows each day's totals, not its payments.
+      if (type === 'daily_collection') params.append('details', 'false')
 
       if (dateFrom && dateTo) {
         params.append('dateFrom', dateFrom)

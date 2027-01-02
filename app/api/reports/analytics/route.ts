@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import {
   startOfDay,
   endOfDay,
+  addMonths,
   subDays,
   startOfWeek,
   endOfWeek,
@@ -57,60 +59,46 @@ function getDateRange(preset: string): { from: Date; to: Date } {
   }
 }
 
+// The figures are added up by MySQL. Loading a year of records to add them up
+// here took seconds, and kept the server from answering anyone else.
+
 // Patient Analytics
 async function getPatientAnalytics(dateFrom: Date, dateTo: Date, hospitalId: string) {
-  // Get total patients in the date range
-  const patientsInRange = await prisma.patient.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-      isActive: true,
-    },
-    select: {
-      id: true,
-      gender: true,
-      dateOfBirth: true,
-      referredBy: true,
-      createdAt: true,
-    },
-  })
-
-  // Get patients with repeat appointments
-  const patientsWithMultipleAppointments = await prisma.patient.findMany({
-    where: {
-      hospitalId,
-      appointments: {
-        some: {
-          createdAt: {
-            gte: dateFrom,
-            lte: dateTo,
-          },
+  const [patientsInRange, [visitors]] = await Promise.all([
+    // Get total patients in the date range
+    prisma.patient.findMany({
+      where: {
+        hospitalId,
+        createdAt: {
+          gte: dateFrom,
+          lte: dateTo,
         },
+        isActive: true,
       },
-    },
-    include: {
-      _count: {
-        select: {
-          appointments: {
-            where: {
-              createdAt: {
-                lte: dateTo,
-              },
-            },
-          },
-        },
+      select: {
+        gender: true,
+        dateOfBirth: true,
+        referredBy: true,
       },
-    },
-  })
+    }),
 
-  const returningPatients = patientsWithMultipleAppointments.filter(
-    (p) => p._count.appointments > 1
-  ).length
+    // Patients with an appointment booked in the range, and how many of them
+    // had more than one by its end
+    prisma.$queryRaw<{ patients: unknown; returning: unknown }[]>`
+      SELECT COUNT(*) as patients, SUM(appointments > 1) as \`returning\`
+      FROM (
+        SELECT COUNT(*) as appointments
+        FROM \`Appointment\`
+        WHERE hospitalId = ${hospitalId}
+        AND createdAt <= ${dateTo}
+        GROUP BY patientId
+        HAVING SUM(createdAt >= ${dateFrom}) > 0
+      ) as visitors`,
+  ])
+
+  const returningPatients = Number(visitors?.returning ?? 0)
   const newPatients = patientsInRange.length
-  const totalPatients = Math.max(newPatients, patientsWithMultipleAppointments.length)
+  const totalPatients = Math.max(newPatients, Number(visitors?.patients ?? 0))
 
   // Calculate demographics
   const demographics = {
@@ -176,72 +164,65 @@ async function getPatientAnalytics(dateFrom: Date, dateTo: Date, hospitalId: str
 
 // Clinical Analytics
 async function getClinicalAnalytics(dateFrom: Date, dateTo: Date, hospitalId: string) {
-  const treatments = await prisma.treatment.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
+  const [groups, [duration]] = await Promise.all([
+    prisma.treatment.groupBy({
+      by: ['procedureId', 'status'],
+      where: {
+        hospitalId,
+        createdAt: {
+          gte: dateFrom,
+          lte: dateTo,
+        },
       },
-    },
-    include: {
-      procedure: true,
-    },
+      _count: true,
+    }),
+
+    // Average treatment duration, where both times were recorded
+    prisma.$queryRaw<{ minutes: unknown }[]>`
+      SELECT AVG(TIMESTAMPDIFF(MICROSECOND, startTime, endTime)) / 60000000 as minutes
+      FROM \`Treatment\`
+      WHERE hospitalId = ${hospitalId}
+      AND createdAt >= ${dateFrom}
+      AND createdAt <= ${dateTo}`,
+  ])
+  const procedures = await prisma.procedure.findMany({
+    where: { id: { in: [...new Set(groups.map((group) => group.procedureId))] } },
+    select: { id: true, name: true, code: true, category: true },
   })
 
-  const totalTreatments = treatments.length
-  const completedTreatments = treatments.filter((t) => t.status === 'COMPLETED').length
-  const inProgressTreatments = treatments.filter((t) => t.status === 'IN_PROGRESS').length
-  const completionRate = totalTreatments > 0 ? (completedTreatments / totalTreatments) * 100 : 0
+  const count = (list: typeof groups) => list.reduce((sum, group) => sum + group._count, 0)
+  const withStatus = (status: string) => groups.filter((group) => group.status === status)
 
-  // Calculate average treatment duration
-  const treatmentsWithDuration = treatments.filter((t) => t.startTime && t.endTime)
-  const avgTreatmentDuration =
-    treatmentsWithDuration.length > 0
-      ? treatmentsWithDuration.reduce((sum, t) => {
-          const duration =
-            t.endTime && t.startTime
-              ? (t.endTime.getTime() - t.startTime.getTime()) / (1000 * 60)
-              : 0
-          return sum + duration
-        }, 0) / treatmentsWithDuration.length
-      : 0
+  const totalTreatments = count(groups)
+  const completedTreatments = count(withStatus('COMPLETED'))
+  const inProgressTreatments = count(withStatus('IN_PROGRESS'))
+  const completionRate = totalTreatments > 0 ? (completedTreatments / totalTreatments) * 100 : 0
+  const avgTreatmentDuration = Number(duration?.minutes ?? 0)
 
   // Get common procedures
-  const procedureCounts = treatments.reduce(
-    (acc, t) => {
-      const procId = t.procedureId
-      if (!acc[procId]) {
-        acc[procId] = {
-          procedureId: procId,
-          name: t.procedure.name,
-          code: t.procedure.code,
-          count: 0,
-          completed: 0,
-        }
+  const byProcedure = procedures
+    .map((procedure) => {
+      const own = groups.filter((group) => group.procedureId === procedure.id)
+      return {
+        procedureId: procedure.id,
+        name: procedure.name,
+        code: procedure.code,
+        category: procedure.category,
+        count: count(own),
+        completed: count(own.filter((group) => group.status === 'COMPLETED')),
       }
-      acc[procId].count++
-      if (t.status === 'COMPLETED') {
-        acc[procId].completed++
-      }
-      return acc
-    },
-    {} as Record<string, any>
-  )
-
-  const commonProcedures = Object.values(procedureCounts)
-    .map((p: any) => ({
-      ...p,
-      successRate: p.count > 0 ? (p.completed / p.count) * 100 : 0,
-    }))
+    })
     .sort((a, b) => b.count - a.count)
-    .slice(0, 10)
+
+  const commonProcedures = byProcedure.slice(0, 10).map(({ category: _category, ...p }) => ({
+    ...p,
+    successRate: p.count > 0 ? (p.completed / p.count) * 100 : 0,
+  }))
 
   // Procedures by category
-  const categoryCounts = treatments.reduce(
-    (acc, t) => {
-      const category = t.procedure.category
-      acc[category] = (acc[category] || 0) + 1
+  const categoryCounts = byProcedure.reduce(
+    (acc, p) => {
+      acc[p.category] = (acc[p.category] || 0) + p.count
       return acc
     },
     {} as Record<string, number>
@@ -266,97 +247,97 @@ async function getClinicalAnalytics(dateFrom: Date, dateTo: Date, hospitalId: st
 
 // Financial Analytics
 async function getFinancialAnalytics(dateFrom: Date, dateTo: Date, hospitalId: string) {
-  const invoices = await prisma.invoice.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
+  // The months in the range, as the server's calendar has them. A record's month
+  // is the number of these starts it lies on or after.
+  const starts: Date[] = []
+  for (let m = startOfMonth(addMonths(dateFrom, 1)); m <= dateTo; m = addMonths(m, 1)) {
+    starts.push(m)
+  }
+  const month =
+    starts.length > 0
+      ? Prisma.join(
+          starts.map((start) => Prisma.sql`(createdAt >= ${start})`),
+          ' + '
+        )
+      : Prisma.sql`0`
+
+  const [invoices, purchases, payments] = await Promise.all([
+    prisma.$queryRaw<Record<'month' | 'total' | 'paid' | 'balance' | 'count', unknown>[]>`
+      SELECT
+        ${month} as month,
+        SUM(totalAmount) as total,
+        SUM(paidAmount) as paid,
+        SUM(balanceAmount) as balance,
+        COUNT(*) as count
+      FROM \`Invoice\`
+      WHERE hospitalId = ${hospitalId}
+      AND createdAt >= ${dateFrom}
+      AND createdAt <= ${dateTo}
+      GROUP BY month`,
+
+    // Get expenses from inventory purchases
+    prisma.$queryRaw<Record<'month' | 'total', unknown>[]>`
+      SELECT ${month} as month, SUM(totalPrice) as total
+      FROM \`StockTransaction\`
+      WHERE hospitalId = ${hospitalId}
+      AND type = 'PURCHASE'
+      AND createdAt >= ${dateFrom}
+      AND createdAt <= ${dateTo}
+      GROUP BY month`,
+
+    // Payment method breakdown
+    prisma.payment.groupBy({
+      by: ['paymentMethod'],
+      where: {
+        hospitalId,
+        paymentDate: {
+          gte: dateFrom,
+          lte: dateTo,
+        },
+        status: 'COMPLETED',
       },
-    },
-    include: {
-      payments: true,
-    },
-  })
+      _sum: { amount: true },
+    }),
+  ])
 
-  const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0)
-  const totalPaid = invoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0)
-  const outstandingAmount = invoices.reduce((sum, inv) => sum + Number(inv.balanceAmount), 0)
+  const sum = (values: unknown[]) =>
+    Math.round(values.reduce<number>((total, value) => total + Number(value ?? 0), 0) * 100) / 100
 
-  // Get expenses from inventory purchases
-  const purchases = await prisma.stockTransaction.findMany({
-    where: {
-      hospitalId,
-      type: 'PURCHASE',
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-    },
-  })
-
-  const totalExpenses = purchases.reduce((sum, p) => sum + Number(p.totalPrice || 0), 0)
+  const totalRevenue = sum(invoices.map((row) => row.total))
+  const totalPaid = sum(invoices.map((row) => row.paid))
+  const outstandingAmount = sum(invoices.map((row) => row.balance))
+  const invoiceCount = sum(invoices.map((row) => row.count))
+  const totalExpenses = sum(purchases.map((row) => row.total))
 
   const profitMargin = totalRevenue > 0 ? ((totalRevenue - totalExpenses) / totalRevenue) * 100 : 0
-  const avgBillValue = invoices.length > 0 ? totalRevenue / invoices.length : 0
+  const avgBillValue = invoiceCount > 0 ? totalRevenue / invoiceCount : 0
   const collectionEfficiency = totalRevenue > 0 ? (totalPaid / totalRevenue) * 100 : 0
 
-  // Revenue by month (for trend)
-  const monthlyRevenue = invoices.reduce(
-    (acc, inv) => {
-      const month = inv.createdAt.toLocaleString('default', { month: 'short', year: '2-digit' })
-      if (!acc[month]) {
-        acc[month] = { revenue: 0, expenses: 0 }
-      }
-      acc[month].revenue += Number(inv.totalAmount)
-      return acc
-    },
-    {} as Record<string, { revenue: number; expenses: number }>
-  )
-
-  purchases.forEach((p) => {
-    const month = p.createdAt.toLocaleString('default', { month: 'short', year: '2-digit' })
-    if (!monthlyRevenue[month]) {
-      monthlyRevenue[month] = { revenue: 0, expenses: 0 }
+  // Revenue by month (for trend), leaving out months without any record
+  const revenueByMonth = [dateFrom, ...starts].flatMap((start, n) => {
+    const invoiced = invoices.find((row) => Number(row.month) === n)
+    const purchased = purchases.find((row) => Number(row.month) === n)
+    if (!invoiced && !purchased) return []
+    const revenue = Number(invoiced?.total ?? 0)
+    const expenses = Number(purchased?.total ?? 0)
+    return {
+      month: start.toLocaleString('default', { month: 'short', year: '2-digit' }),
+      revenue,
+      expenses,
+      profit: sum([revenue, -expenses]),
     }
-    monthlyRevenue[month].expenses += Number(p.totalPrice || 0)
   })
 
-  const revenueByMonth = Object.entries(monthlyRevenue).map(([month, data]) => ({
-    month,
-    revenue: data.revenue,
-    expenses: data.expenses,
-    profit: data.revenue - data.expenses,
-  }))
+  const totalPayments = sum(payments.map((row) => row._sum.amount))
 
-  // Payment method breakdown
-  const payments = await prisma.payment.findMany({
-    where: {
-      hospitalId,
-      paymentDate: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-      status: 'COMPLETED',
-    },
+  const paymentMethodBreakdown = payments.map((row) => {
+    const amount = Number(row._sum.amount ?? 0)
+    return {
+      method: row.paymentMethod,
+      amount,
+      percentage: totalPayments > 0 ? (amount / totalPayments) * 100 : 0,
+    }
   })
-
-  const methodCounts = payments.reduce(
-    (acc, p) => {
-      const method = p.paymentMethod
-      acc[method] = (acc[method] || 0) + Number(p.amount)
-      return acc
-    },
-    {} as Record<string, number>
-  )
-
-  const totalPayments = Object.values(methodCounts).reduce((sum, amt) => sum + amt, 0)
-
-  const paymentMethodBreakdown = Object.entries(methodCounts).map(([method, amount]) => ({
-    method,
-    amount,
-    percentage: totalPayments > 0 ? (amount / totalPayments) * 100 : 0,
-  }))
 
   return {
     totalRevenue,
@@ -372,118 +353,82 @@ async function getFinancialAnalytics(dateFrom: Date, dateTo: Date, hospitalId: s
 
 // Operational Analytics
 async function getOperationalAnalytics(dateFrom: Date, dateTo: Date, hospitalId: string) {
-  const appointments = await prisma.appointment.findMany({
-    where: {
-      hospitalId,
-      scheduledDate: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-    },
-    include: {
-      doctor: {
-        include: {
-          user: true,
+  const createdAt = { gte: dateFrom, lte: dateTo }
+  const [appointments, treatments, stockUsed, stock, lowStockItems] = await Promise.all([
+    prisma.appointment.groupBy({
+      by: ['doctorId', 'status'],
+      where: { hospitalId, scheduledDate: { gte: dateFrom, lte: dateTo } },
+      // waitTime counts only the appointments that have one.
+      _count: { _all: true, waitTime: true },
+      _sum: { waitTime: true },
+    }),
+    prisma.treatment.groupBy({
+      by: ['doctorId', 'status'],
+      where: { hospitalId, createdAt },
+      _count: true,
+      _sum: { cost: true },
+    }),
+    prisma.stockTransaction.aggregate({
+      where: { hospitalId, createdAt, type: { in: ['SALE', 'CONSUMPTION'] } },
+      _sum: { quantity: true },
+    }),
+    prisma.inventoryItem.aggregate({
+      where: { hospitalId },
+      _sum: { currentStock: true },
+    }),
+    // Low stock items
+    prisma.inventoryItem.count({
+      where: {
+        hospitalId,
+        currentStock: {
+          lte: prisma.inventoryItem.fields.reorderLevel,
         },
+        isActive: true,
       },
-    },
+    }),
+  ])
+  const staff = await prisma.staff.findMany({
+    where: { id: { in: [...new Set(appointments.map((group) => group.doctorId))] } },
+    select: { id: true, firstName: true, lastName: true, user: { select: { role: true } } },
   })
 
-  const totalAppointments = appointments.length
-  const completedAppointments = appointments.filter((a) => a.status === 'COMPLETED').length
-  const cancelledAppointments = appointments.filter((a) => a.status === 'CANCELLED').length
-  const noShowCount = appointments.filter((a) => a.status === 'NO_SHOW').length
+  const count = (list: typeof appointments) => list.reduce((n, group) => n + group._count._all, 0)
+  const withStatus = (status: string) => count(appointments.filter((g) => g.status === status))
+
+  const totalAppointments = count(appointments)
+  const completedAppointments = withStatus('COMPLETED')
+  const cancelledAppointments = withStatus('CANCELLED')
+  const noShowCount = withStatus('NO_SHOW')
   const noShowRate = totalAppointments > 0 ? (noShowCount / totalAppointments) * 100 : 0
   const appointmentUtilization =
     totalAppointments > 0 ? (completedAppointments / totalAppointments) * 100 : 0
 
   // Calculate average wait time
-  const appointmentsWithWaitTime = appointments.filter((a) => a.waitTime !== null)
-  const avgWaitTime =
-    appointmentsWithWaitTime.length > 0
-      ? appointmentsWithWaitTime.reduce((sum, a) => sum + (a.waitTime || 0), 0) /
-        appointmentsWithWaitTime.length
-      : 0
+  const waits = appointments.reduce((n, group) => n + group._count.waitTime, 0)
+  const waited = appointments.reduce((n, group) => n + (group._sum.waitTime ?? 0), 0)
+  const avgWaitTime = waits > 0 ? waited / waits : 0
 
-  // Staff productivity
-  const staffMap = new Map()
-
-  for (const appointment of appointments) {
-    const staffId = appointment.doctorId
-    if (!staffMap.has(staffId)) {
-      staffMap.set(staffId, {
-        staffId,
-        name: `${appointment.doctor.firstName} ${appointment.doctor.lastName}`,
-        role: appointment.doctor.user.role,
-        appointmentsHandled: 0,
-        treatmentsCompleted: 0,
-        revenue: 0,
-      })
-    }
-    const staff = staffMap.get(staffId)
-    staff.appointmentsHandled++
-  }
-
-  // Get treatments by doctor
-  const treatments = await prisma.treatment.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-    },
-  })
-
-  treatments.forEach((t) => {
-    if (staffMap.has(t.doctorId)) {
-      const staff = staffMap.get(t.doctorId)
-      if (t.status === 'COMPLETED') {
-        staff.treatmentsCompleted++
+  // Staff productivity: whoever had appointments, busiest first
+  const staffProductivity = staff
+    .map((person) => {
+      const treated = treatments.filter((group) => group.doctorId === person.id)
+      const revenue = treated.reduce((sum, group) => sum + Number(group._sum.cost ?? 0), 0)
+      return {
+        staffId: person.id,
+        name: `${person.firstName} ${person.lastName}`,
+        role: person.user.role,
+        appointmentsHandled: count(appointments.filter((group) => group.doctorId === person.id)),
+        treatmentsCompleted: treated
+          .filter((group) => group.status === 'COMPLETED')
+          .reduce((n, group) => n + group._count, 0),
+        revenue: Math.round(revenue * 100) / 100,
       }
-      staff.revenue += Number(t.cost)
-    }
-  })
-
-  const staffProductivity = Array.from(staffMap.values())
+    })
+    .sort((a, b) => b.appointmentsHandled - a.appointmentsHandled)
 
   // Inventory turnover (simplified)
-  const stockTransactions = await prisma.stockTransaction.findMany({
-    where: {
-      hospitalId,
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-    },
-  })
-
-  const totalStockUsed = stockTransactions
-    .filter((t) => ['SALE', 'CONSUMPTION'].includes(t.type))
-    .reduce((sum, t) => sum + t.quantity, 0)
-
-  const avgInventoryValue = await prisma.inventoryItem.aggregate({
-    where: { hospitalId },
-    _sum: {
-      currentStock: true,
-    },
-  })
-
-  const inventoryTurnover =
-    (avgInventoryValue._sum.currentStock || 0) > 0
-      ? totalStockUsed / (avgInventoryValue._sum.currentStock || 1)
-      : 0
-
-  // Low stock items
-  const lowStockItems = await prisma.inventoryItem.count({
-    where: {
-      hospitalId,
-      currentStock: {
-        lte: prisma.inventoryItem.fields.reorderLevel,
-      },
-      isActive: true,
-    },
-  })
+  const inStock = stock._sum.currentStock ?? 0
+  const inventoryTurnover = inStock > 0 ? (stockUsed._sum.quantity ?? 0) / inStock : 0
 
   return {
     totalAppointments,

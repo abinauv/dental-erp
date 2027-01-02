@@ -158,7 +158,7 @@ export default function BillingPage() {
   const fetchRevenueCycle = async () => {
     try {
       const [agingRes, plansRes] = await Promise.all([
-        fetch('/api/billing/reports?type=outstanding'),
+        fetch('/api/billing/reports?type=outstanding&details=false'),
         fetch('/api/payment-plans?limit=1'),
       ])
       if (agingRes.ok) {

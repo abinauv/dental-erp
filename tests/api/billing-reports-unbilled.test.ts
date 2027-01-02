@@ -78,34 +78,22 @@ describe('Billing Reports & Unbilled Treatments API', () => {
     })
 
     it('returns revenue report with daily data', async () => {
-      const date1 = new Date('2026-02-10T10:00:00Z')
-      const date2 = new Date('2026-02-10T14:00:00Z')
-      const date3 = new Date('2026-02-11T09:00:00Z')
-
-      ;(prisma.invoice.findMany as any).mockResolvedValue([
+      ;(prisma.$queryRaw as any).mockResolvedValue([
         {
-          createdAt: date1,
-          totalAmount: 1000,
-          paidAmount: 800,
-          discountAmount: 100,
-          cgstAmount: 50,
-          sgstAmount: 50,
+          date: '2026-02-10',
+          billed: '3000',
+          collected: '2800',
+          discount: '100',
+          tax: '300',
+          count: 2n,
         },
         {
-          createdAt: date2,
-          totalAmount: 2000,
-          paidAmount: 2000,
-          discountAmount: 0,
-          cgstAmount: 100,
-          sgstAmount: 100,
-        },
-        {
-          createdAt: date3,
-          totalAmount: 500,
-          paidAmount: 500,
-          discountAmount: 50,
-          cgstAmount: 25,
-          sgstAmount: 25,
+          date: '2026-02-11',
+          billed: '500',
+          collected: '500',
+          discount: '50',
+          tax: '50',
+          count: 1n,
         },
       ])
 
