@@ -148,6 +148,20 @@ describe('SignaturePad', () => {
     expect(canvas.style.height).toBe('200px')
   })
 
+  it('is no wider than the screen allows, so the form around it is not either', () => {
+    const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(310)
+    try {
+      render(<SignaturePad onSignatureChange={mockOnChange} />)
+      const canvas = document.querySelector('canvas')!
+      expect(canvas.style.width).toBe('310px')
+      expect(canvas.style.height).toBe('200px')
+      expect(canvas.parentElement!.style.width).toBe('100%')
+      expect(canvas.parentElement!.style.maxWidth).toBe('500px')
+    } finally {
+      clientWidth.mockRestore()
+    }
+  })
+
   it('handles mouse events on canvas', () => {
     render(<SignaturePad onSignatureChange={mockOnChange} />)
     const canvas = document.querySelector('canvas')

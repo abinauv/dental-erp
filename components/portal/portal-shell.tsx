@@ -156,7 +156,7 @@ export function PortalShell({ patient, hospital, children }: PortalShellProps) {
         )}
 
         {/* Main content */}
-        <main className="flex-1 p-4 md:p-6 min-h-[calc(100vh-3.5rem)]">{children}</main>
+        <main className="min-w-0 flex-1 p-4 md:p-6 min-h-[calc(100vh-3.5rem)]">{children}</main>
       </div>
     </div>
   )

@@ -25,6 +25,10 @@ export function SignaturePad({
   const t = useTranslations('forms.signature')
   const { formatDate } = useClinicFormatters()
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  // `width`, or less where the screen is narrower. At a fixed 500 pixels the
+  // field made the whole form wider than a phone and cut off its text.
+  const shownWidth = useRef(width)
   const [isDrawing, setIsDrawing] = useState(false)
   const [hasSignature, setHasSignature] = useState(false)
   const [agreed, setAgreed] = useState(false)
@@ -44,9 +48,10 @@ export function SignaturePad({
 
     // Set canvas resolution for crisp lines
     const dpr = window.devicePixelRatio || 1
-    canvas.width = width * dpr
+    const w = (shownWidth.current = Math.min(width, boxRef.current?.clientWidth || width))
+    canvas.width = w * dpr
     canvas.height = height * dpr
-    canvas.style.width = `${width}px`
+    canvas.style.width = `${w}px`
     canvas.style.height = `${height}px`
     ctx.scale(dpr, dpr)
 
@@ -54,7 +59,9 @@ export function SignaturePad({
     if (initialSignature) {
       const img = new Image()
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, width, height)
+        // Undistorted, also when it was written on a screen of another width
+        const scale = Math.min(w / img.width, height / img.height) || 1
+        ctx.drawImage(img, 0, 0, img.width * scale, img.height * scale)
         setHasSignature(true)
         setAgreed(true)
       }
@@ -65,7 +72,7 @@ export function SignaturePad({
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(20, height - 40)
-      ctx.lineTo(width - 20, height - 40)
+      ctx.lineTo(w - 20, height - 40)
       ctx.stroke()
 
       ctx.fillStyle = '#9ca3af'
@@ -155,7 +162,7 @@ export function SignaturePad({
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(20, height - 40)
-    ctx.lineTo(width - 20, height - 40)
+    ctx.lineTo(shownWidth.current - 20, height - 40)
     ctx.stroke()
     ctx.fillStyle = '#9ca3af'
     ctx.font = '14px sans-serif'
@@ -190,8 +197,9 @@ export function SignaturePad({
   return (
     <div className="space-y-3">
       <div
+        ref={boxRef}
         className="relative border rounded-lg bg-background overflow-hidden"
-        style={{ width, height }}
+        style={{ width: '100%', maxWidth: width, height }}
       >
         <canvas
           ref={canvasRef}
