@@ -427,35 +427,6 @@ export async function generateInvoiceNo(prisma: any, prefix: string = 'INV'): Pr
   return `${datePrefix}0001`
 }
 
-// Generate Payment Number
-export async function generatePaymentNo(prisma: any, prefix: string = 'PAY'): Promise<string> {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const datePrefix = `${prefix}-${year}${month}-`
-
-  const lastPayment = await prisma.payment.findFirst({
-    where: {
-      paymentNo: {
-        startsWith: datePrefix,
-      },
-    },
-    orderBy: {
-      paymentNo: 'desc',
-    },
-    select: {
-      paymentNo: true,
-    },
-  })
-
-  if (lastPayment) {
-    const lastNumber = parseInt(lastPayment.paymentNo.slice(-4))
-    return `${datePrefix}${String(lastNumber + 1).padStart(4, '0')}`
-  }
-
-  return `${datePrefix}0001`
-}
-
 // Generate Insurance Claim Number
 export async function generateClaimNo(prisma: any, prefix: string = 'CLM'): Promise<string> {
   const now = new Date()

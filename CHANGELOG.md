@@ -20,6 +20,13 @@ database migration.
 
 ### Fixed
 
+- **Online payments could go missing in a clinic that also takes cash.** Each way of
+  paying counted its payment numbers differently, and after a few online payments and
+  then one in cash the next number was already taken. The app didn't save the order
+  then, but opened the checkout all the same: the patient paid, and the invoice stayed
+  open. Installments failed the same way, with an error. All payments now share one
+  series of numbers, and a checkout opens only once its order is saved. Affects 2.0.0
+  to 3.3.2.
 - **Importing a file changed some dates and phone numbers.** Dates were read
   month-first or day-first depending on how each one was written, so 03-04-2020
   could become 4 March while 25-04-2020 in the same column stayed 25 April. In CSV
@@ -47,6 +54,11 @@ database migration.
 
 ### Upgrading
 
+- **Do you take online payments? Save the app's log before you update, and compare the
+  payments in your Razorpay dashboard with those in Billing → Payments.** Payments
+  that went missing aren't added by the update, and the log, which names their
+  orders, can be lost when the container is replaced:
+  `docker compose logs --no-color app > app-before-update.log`
 - **If you have imported patients, staff, appointments, invoices or payments from a
   file, check their dates.** Records from a CSV file with dates like 03-04-2020 may
   have day and month swapped. So may those from any file with dates like 03.04.2020,
