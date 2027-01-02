@@ -1057,6 +1057,14 @@
     }
   },
   "patients": {
+    "medical": {
+      "alertsTitle": "Allergien und Infektionsrisiken",
+      "notShown": "Die Krankengeschichte wird Ihrer Rolle nicht angezeigt. Das sagt nichts darüber aus, ob etwas erfasst ist.",
+      "alertsOnly": "Ihre Rolle sieht nur Allergien und Infektionsrisiken. Fragen Sie bei allem anderen die Zahnärztin oder den Zahnarzt.",
+      "noAlerts": "Keine Allergien oder Infektionsrisiken erfasst.",
+      "alertsUnknown": "Es ist keine Krankengeschichte erfasst. Ob es Allergien oder Infektionsrisiken gibt, ist daher nicht bekannt. Fragen Sie die Zahnärztin oder den Zahnarzt.",
+      "infectionRisks": "Infektionsrisiken"
+    },
     "gender": {
       "all": "Alle Geschlechter",
       "MALE": "Männlich",
@@ -6894,6 +6902,7 @@
     "submissions": {
       "title": "Form Submissions",
       "empty": "No form submissions for this patient",
+      "notShown": "Was Patienten in Formulare geschrieben haben, wird Ihrer Rolle nicht angezeigt.",
       "signed": "(Signed)",
       "review": "Review",
       "statusLabel": "Status",

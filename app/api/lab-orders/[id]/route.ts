@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { LabOrderStatus, QualityCheckStatus } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
-import { ALERT_SELECT, medicalHistoryFor } from '@/lib/medical-history'
+import { medicalHistoryFor } from '@/lib/medical-history'
 
 // Only orders that have not been sent anywhere yet may be removed.
 const DELETABLE_STATUSES: LabOrderStatus[] = [LabOrderStatus.CREATED, LabOrderStatus.CANCELLED]
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             phone: true,
             email: true,
             // For whoever handles the impression: allergies and infection risks
-            medicalHistory: { select: ALERT_SELECT },
+            medicalHistory: true,
           },
         },
         history: {

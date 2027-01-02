@@ -80,6 +80,9 @@ import {
 import { DentalChart } from '@/components/dental-chart'
 import { Patient360 } from '@/components/ai/patient-360'
 import { PatientFormSubmissions } from '@/components/forms/patient-form-submissions'
+import { MedicalHistorySummary } from '@/components/patients/medical-history-summary'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
+import type { MedicalAccess } from '@/lib/medical-history'
 import { PatientInsurance } from '@/components/insurance/patient-insurance'
 import { ImageViewer } from '@/components/imaging/image-viewer'
 import { ImageAnnotator, type Annotation } from '@/components/imaging/image-annotator'
@@ -106,29 +109,9 @@ interface Patient {
   emergencyContactName?: string
   emergencyContactPhone?: string
   emergencyContactRelation?: string
-  // The MedicalHistory record, as the API sends it.
-  medicalHistory?: {
-    hasAllergies: boolean
-    drugAllergies: string | null
-    foodAllergies: string | null
-    materialAllergies: string | null
-    hasDiabetes: boolean
-    diabetesType: string | null
-    hasHypertension: boolean
-    hasHeartDisease: boolean
-    heartCondition: string | null
-    hasBleedingDisorder: boolean
-    hasAsthma: boolean
-    hasThyroid: boolean
-    thyroidType: string | null
-    hasHepatitis: boolean
-    hepatitisType: string | null
-    hasHiv: boolean
-    hasEpilepsy: boolean
-    isPregnant: boolean
-    otherConditions: string | null
-    currentMedications: string | null
-  } | null
+  // What this role sees of it. Left out when that is nothing.
+  medicalAccess: MedicalAccess
+  medicalHistory?: Partial<MedicalHistory> | null
   appointments: any[]
   treatments: any[]
   // Left out for a role that doesn't see charges
@@ -552,7 +535,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
 
         {/* Overview Tab */}
         <TabsContent value="overview" className="space-y-6">
-          <Patient360 patientId={patient.id} />
+          {patient.medicalAccess === 'full' && <Patient360 patientId={patient.id} />}
           <div className="grid gap-6 md:grid-cols-2">
             {/* Contact Information */}
             <Card>
@@ -663,88 +646,10 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {(() => {
-                  const history = patient.medicalHistory
-                  const allergies = history
-                    ? (
-                        [
-                          ['drug', history.drugAllergies],
-                          ['food', history.foodAllergies],
-                          ['material', history.materialAllergies],
-                        ] as const
-                      ).filter(([, value]) => value?.trim())
-                    : []
-                  const conditions = history
-                    ? (
-                        [
-                          ['diabetes', history.hasDiabetes, history.diabetesType],
-                          ['hypertension', history.hasHypertension, null],
-                          ['heartDisease', history.hasHeartDisease, history.heartCondition],
-                          ['bleedingDisorder', history.hasBleedingDisorder, null],
-                          ['asthma', history.hasAsthma, null],
-                          ['thyroid', history.hasThyroid, history.thyroidType],
-                          ['hepatitis', history.hasHepatitis, history.hepatitisType],
-                          ['hiv', history.hasHiv, null],
-                          ['epilepsy', history.hasEpilepsy, null],
-                          ['pregnant', history.isPregnant, null],
-                        ] as const
-                      ).filter(([, present]) => present)
-                    : []
-                  const hasAllergies = !!history?.hasAllergies || allergies.length > 0
-                  if (
-                    !history ||
-                    (!hasAllergies &&
-                      conditions.length === 0 &&
-                      !history.otherConditions?.trim() &&
-                      !history.currentMedications?.trim())
-                  ) {
-                    return <p className="text-muted-foreground">{t('noMedicalHistory')}</p>
-                  }
-                  return (
-                    <div className="space-y-3">
-                      {hasAllergies && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">{t('allergies')}</p>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {allergies.length > 0 ? (
-                              allergies.map(([kind, value]) => (
-                                <Badge key={kind} variant="destructive">
-                                  {t(`allergyKind.${kind}`)}: {value}
-                                </Badge>
-                              ))
-                            ) : (
-                              <Badge variant="destructive">{t('allergiesNoted')}</Badge>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                      {(conditions.length > 0 || history.otherConditions?.trim()) && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">{t('chronicConditions')}</p>
-                          {conditions.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1">
-                              {conditions.map(([condition, , detail]) => (
-                                <Badge key={condition} variant="secondary">
-                                  {t(`condition.${condition}`)}
-                                  {detail ? ` (${detail})` : ''}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
-                          {history.otherConditions?.trim() && (
-                            <p className="text-sm mt-1">{history.otherConditions}</p>
-                          )}
-                        </div>
-                      )}
-                      {history.currentMedications?.trim() && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">{t('currentMedications')}</p>
-                          <p className="text-sm">{history.currentMedications}</p>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })()}
+                <MedicalHistorySummary
+                  access={patient.medicalAccess}
+                  history={patient.medicalHistory}
+                />
               </CardContent>
             </Card>
           </div>

@@ -133,7 +133,7 @@ describe('treatment page', () => {
 })
 
 describe('patient page', () => {
-  const page = (medicalHistory) => {
+  const page = (medicalHistory, medicalAccess = 'full') => {
     api({
       '/api/patients/p1/timeline': { timeline: [] },
       '/api/patients/p1': {
@@ -144,6 +144,7 @@ describe('patient page', () => {
           state: null,
           pincode: null,
           occupation: null,
+          medicalAccess,
           medicalHistory,
           appointments: [],
           treatments: [],
@@ -206,6 +207,12 @@ describe('patient page', () => {
   it('says so when the history has nothing in it', async () => {
     await page({ ...none })
     expect(await screen.findByText('No medical history recorded')).toBeInTheDocument()
+  })
+
+  it('tells a role without access that the history is not shown, not that there is none', async () => {
+    await page(undefined, 'none')
+    expect(await screen.findByText(/isn't shown to your role/)).toBeInTheDocument()
+    expect(screen.queryByText('No medical history recorded')).not.toBeInTheDocument()
   })
 })
 

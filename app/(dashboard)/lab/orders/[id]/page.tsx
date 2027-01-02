@@ -17,6 +17,9 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { MedicalHistorySummary } from '@/components/patients/medical-history-summary'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
+import type { MedicalAccess } from '@/lib/medical-history'
 
 // The lab list's colours for each status.
 const STATUS_STYLES: Record<string, string> = {
@@ -56,6 +59,8 @@ interface LabOrderDetail {
   patientCode: string
   patientName: string
   patientPhone: string
+  medicalAccess: MedicalAccess
+  medicalHistory?: Partial<MedicalHistory> | null
   vendorName: string
   vendorPhone: string | null
   vendorEmail: string | null
@@ -81,6 +86,7 @@ interface LabOrderDetail {
 export default function LabOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const t = useTranslations('lab.orderDetail')
+  const tMedical = useTranslations('patients.medical')
   const tStatus = useTranslations('lab.status')
   const tPriority = useTranslations('lab.priority')
   const tWorkType = useTranslations('lab.workType')
@@ -239,6 +245,19 @@ export default function LabOrderPage({ params }: { params: Promise<{ id: string 
                 <p className="mt-1 whitespace-pre-wrap">{order.description}</p>
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{tMedical('alertsTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MedicalHistorySummary
+              access={order.medicalAccess}
+              history={order.medicalHistory}
+              alertsOnly
+            />
           </CardContent>
         </Card>
 

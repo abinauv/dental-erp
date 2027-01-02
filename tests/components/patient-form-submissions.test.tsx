@@ -187,6 +187,19 @@ describe('PatientFormSubmissions', () => {
     })
   })
 
+  it('says that the content is not shown to this role, and opens nothing', async () => {
+    const withoutContent = mockSubmissions.map(({ data, signature, reviewNotes, ...form }) => form)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ contentShown: false, submissions: withoutContent }),
+    })
+    render(<PatientFormSubmissions patientId="p-1" />)
+    expect(await screen.findByText(/isn't shown to your role/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Medical History'))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('dialog')).not.toBeInTheDocument()
+  })
+
   it('fetches submissions for patientId', async () => {
     fetchMock.mockResolvedValue({
       ok: true,

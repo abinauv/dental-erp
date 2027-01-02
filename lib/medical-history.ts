@@ -47,11 +47,6 @@ export const ALERT_FIELDS = [
   'hasHiv',
 ] as const satisfies readonly (keyof MedicalHistory)[]
 
-/** The fields of ALERT_FIELDS, as a Prisma `select`. */
-export const ALERT_SELECT = Object.fromEntries(
-  ALERT_FIELDS.map((field) => [field, true])
-) as Record<(typeof ALERT_FIELDS)[number], true>
-
 /**
  * What a role gets of a patient's history, to put into an answer:
  *

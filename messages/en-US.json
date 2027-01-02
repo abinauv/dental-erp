@@ -1057,6 +1057,14 @@
     }
   },
   "patients": {
+    "medical": {
+      "alertsTitle": "Allergies and infection risks",
+      "notShown": "The medical history isn't shown to your role. That says nothing about whether something is recorded.",
+      "alertsOnly": "Your role sees only allergies and infection risks. Ask the dentist about anything else.",
+      "noAlerts": "No allergies or infection risks are recorded.",
+      "alertsUnknown": "No medical history is recorded, so allergies and infection risks aren't known. Ask the dentist.",
+      "infectionRisks": "Infection risks"
+    },
     "gender": {
       "all": "All Genders",
       "MALE": "Male",
@@ -6894,6 +6902,7 @@
     "submissions": {
       "title": "Form Submissions",
       "empty": "No form submissions for this patient",
+      "notShown": "What patients wrote in forms isn't shown to your role.",
       "signed": "(Signed)",
       "review": "Review",
       "statusLabel": "Status",
