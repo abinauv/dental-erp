@@ -16,7 +16,7 @@ function parseStatus(value: unknown): LabVendorStatus | null {
 
 // GET - Fetch single lab vendor
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching lab vendor:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch lab vendor'), details: error.message },
+      { error: await translateError('Failed to fetch lab vendor') },
       { status: 500 }
     )
   }
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 // PUT - Update lab vendor
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -143,7 +143,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating lab vendor:')
     return NextResponse.json(
-      { error: await translateError('Failed to update lab vendor'), details: error.message },
+      { error: await translateError('Failed to update lab vendor') },
       { status: 500 }
     )
   }
@@ -154,7 +154,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -200,7 +200,7 @@ export async function DELETE(
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting lab vendor:')
     return NextResponse.json(
-      { error: await translateError('Failed to delete lab vendor'), details: error.message },
+      { error: await translateError('Failed to delete lab vendor') },
       { status: 500 }
     )
   }

@@ -4,10 +4,11 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { LabOrderPriority } from '@/lib/generated/prisma/enums'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 // GET - Fetch all lab orders with filters
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     const dateFrom = searchParams.get('date_from') || ''
     const dateTo = searchParams.get('date_to') || ''
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
+    const limit = listLimit(searchParams, 20)
     const skip = (page - 1) * limit
 
     // Build where clause
@@ -142,7 +143,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching lab orders:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch lab orders'), details: error.message },
+      { error: await translateError('Failed to fetch lab orders') },
       { status: 500 }
     )
   }
@@ -150,7 +151,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new lab order
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -274,7 +275,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error creating lab order:')
     return NextResponse.json(
-      { error: await translateError('Failed to create lab order'), details: error.message },
+      { error: await translateError('Failed to create lab order') },
       { status: 500 }
     )
   }
