@@ -254,6 +254,7 @@
       "processRefund": "Process Refund",
       "showing": "Showing {from} to {to} of {total} payments",
       "refundDialog": {
+        "sendBack": "Diese Zahlung wurde online über {gateway} geleistet. DentalERP hält die Erstattung nur fest: Überweisen Sie das Geld im {gateway}-Dashboard zurück.",
         "title": "Zahlung erstatten",
         "description": "Zahlung {number} über {amount}. Die Erstattung wird vom bezahlten Betrag der Rechnung abgezogen.",
         "amount": "Erstattungsbetrag",

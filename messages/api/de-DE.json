@@ -530,6 +530,7 @@
   "This payment is not linked to an invoice here. Please contact the clinic.": "Diese Zahlung ist hier keiner Rechnung zugeordnet. Bitte wenden Sie sich an die Praxis.",
   "This payment link has already been used": "Dieser Zahlungslink wurde bereits verwendet",
   "This payment link has expired": "Dieser Zahlungslink ist abgelaufen",
+  "This payment was just changed. Please reload the page.": "Diese Zahlung wurde gerade geändert. Bitte laden Sie die Seite neu.",
   "This setting is changed on its own settings page.": "Diese Einstellung wird auf ihrer eigenen Einstellungsseite geändert.",
   "Token is required": "Der Code ist erforderlich",
   "Too many OTP requests. Please try again in 10 minutes.": "Zu viele Code-Anfragen. Bitte versuchen Sie es in 10 Minuten erneut.",

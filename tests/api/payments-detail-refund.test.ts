@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import prisma from '@/tests/__mocks__/prisma'
+import { asRow } from '@/tests/helpers/money'
 
 const mockAuth = vi.hoisted(() => ({
   requireAuthAndRole: vi.fn(),
@@ -21,6 +22,16 @@ function makeRequest(method: string, body?: any) {
 }
 
 const ctx = { params: Promise.resolve({ id: 'pay-1' }) }
+
+/** A payment and its invoice, as the routes find them. */
+function stored(payment: Record<string, unknown>, invoice: Record<string, unknown>) {
+  const row = asRow({ id: 'pay-1', invoiceId: 'inv-1', refundAmount: null, ...payment })
+  ;(prisma.payment.findUnique as any).mockResolvedValue(row)
+  ;(prisma.payment.findUniqueOrThrow as any).mockResolvedValue(row)
+  ;(prisma.invoice.findFirst as any).mockResolvedValue(
+    asRow({ id: 'inv-1', hospitalId: 'hospital-1', ...invoice })
+  )
+}
 
 describe('Payments Detail & Refund API', () => {
   beforeEach(() => {
@@ -87,12 +98,10 @@ describe('Payments Detail & Refund API', () => {
   // ─── PUT /api/payments/[id] ───────────────────────────
   describe('PUT /api/payments/[id]', () => {
     it('updates payment notes', async () => {
-      ;(prisma.payment.findUnique as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'PENDING',
-        amount: 1000,
-        invoice: { paidAmount: 0, totalAmount: 2000, status: 'PENDING' },
-      })
+      stored(
+        { status: 'PENDING', amount: 1000 },
+        { paidAmount: 0, totalAmount: 2000, status: 'PENDING' }
+      )
       ;(prisma.payment.update as any).mockResolvedValue({
         id: 'pay-1',
         notes: 'Updated note',
@@ -113,13 +122,10 @@ describe('Payments Detail & Refund API', () => {
     })
 
     it('completes a pending payment and updates invoice', async () => {
-      ;(prisma.payment.findUnique as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'PENDING',
-        amount: 2000,
-        invoiceId: 'inv-1',
-        invoice: { paidAmount: 0, totalAmount: 2000, status: 'PENDING' },
-      })
+      stored(
+        { status: 'PENDING', amount: 2000 },
+        { paidAmount: 0, totalAmount: 2000, status: 'PENDING' }
+      )
       ;(prisma.invoice.update as any).mockResolvedValue({})
       ;(prisma.payment.update as any).mockResolvedValue({
         id: 'pay-1',
@@ -129,7 +135,9 @@ describe('Payments Detail & Refund API', () => {
 
       const res = await detailModule.PUT(makeRequest('PUT', { status: 'COMPLETED' }), ctx)
       expect(res.status).toBe(200)
-      expect(prisma.invoice.update).toHaveBeenCalled()
+      expect(prisma.invoice.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'PAID' }) })
+      )
     })
 
     it('rejects changing status of completed payment', async () => {
@@ -225,29 +233,11 @@ describe('Payments Detail & Refund API', () => {
 
   // ─── POST /api/payments/[id]/refund ───────────────────
   describe('POST /api/payments/[id]/refund', () => {
-    it('processes full refund successfully', async () => {
-      ;(prisma.payment.findUnique as any)
-        .mockResolvedValueOnce({
-          id: 'pay-1',
-          status: 'COMPLETED',
-          amount: 1000,
-          refundAmount: null,
-          invoiceId: 'inv-1',
-          invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
-        })
-        .mockResolvedValueOnce({
-          id: 'pay-1',
-          status: 'REFUNDED',
-          refundAmount: 1000,
-          invoice: {
-            id: 'inv-1',
-            invoiceNo: 'INV001',
-            totalAmount: 1000,
-            paidAmount: 0,
-            balanceAmount: 1000,
-            status: 'REFUNDED',
-          },
-        })
+    it('records a full refund', async () => {
+      stored(
+        { status: 'COMPLETED', amount: 1000 },
+        { paidAmount: 1000, totalAmount: 1000, status: 'PAID' }
+      )
       ;(prisma.payment.update as any).mockResolvedValue({})
       ;(prisma.invoice.update as any).mockResolvedValue({})
 
@@ -257,7 +247,8 @@ describe('Payments Detail & Refund API', () => {
       )
       expect(res.status).toBe(200)
       const body = await res.json()
-      expect(body.message).toContain('Refund processed')
+      expect(body.message).toBe('Refund recorded')
+      expect(body.sentByGateway).toBe(false)
       expect(prisma.invoice.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ status: 'REFUNDED' }),
@@ -265,21 +256,22 @@ describe('Payments Detail & Refund API', () => {
       )
     })
 
-    it('processes partial refund', async () => {
-      ;(prisma.payment.findUnique as any)
-        .mockResolvedValueOnce({
-          id: 'pay-1',
-          status: 'COMPLETED',
-          amount: 1000,
-          refundAmount: null,
-          invoiceId: 'inv-1',
-          invoice: { paidAmount: 1000, totalAmount: 1000, status: 'PAID' },
-        })
-        .mockResolvedValueOnce({
-          id: 'pay-1',
-          status: 'REFUNDED',
-          refundAmount: 500,
-        })
+    it('says that an online payment has to be sent back at the gateway', async () => {
+      stored(
+        { status: 'COMPLETED', amount: 1000, gateway: 'razorpay' },
+        { paidAmount: 1000, totalAmount: 1000, status: 'PAID' }
+      )
+      const res = await refundModule.POST(makeRequest('POST', { refundAmount: 1000 }), ctx)
+      const body = await res.json()
+      expect(body.message).toContain('Send the money back at the payment gateway')
+      expect(body.sentByGateway).toBe(false)
+    })
+
+    it('records a partial refund', async () => {
+      stored(
+        { status: 'COMPLETED', amount: 1000 },
+        { paidAmount: 1000, totalAmount: 1000, status: 'PAID' }
+      )
       ;(prisma.payment.update as any).mockResolvedValue({})
       ;(prisma.invoice.update as any).mockResolvedValue({})
 
@@ -298,13 +290,10 @@ describe('Payments Detail & Refund API', () => {
     })
 
     it('returns 400 when refund exceeds payment amount', async () => {
-      ;(prisma.payment.findUnique as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'COMPLETED',
-        amount: 500,
-        refundAmount: null,
-        invoice: { paidAmount: 500, totalAmount: 500, status: 'PAID' },
-      })
+      stored(
+        { status: 'COMPLETED', amount: 500 },
+        { paidAmount: 500, totalAmount: 500, status: 'PAID' }
+      )
 
       const res = await refundModule.POST(makeRequest('POST', { refundAmount: 1000 }), ctx)
       expect(res.status).toBe(400)
@@ -313,13 +302,7 @@ describe('Payments Detail & Refund API', () => {
     })
 
     it('returns 400 for non-COMPLETED payment', async () => {
-      ;(prisma.payment.findUnique as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'PENDING',
-        amount: 1000,
-        refundAmount: null,
-        invoice: {},
-      })
+      stored({ status: 'PENDING', amount: 1000 }, { paidAmount: 0, totalAmount: 1000 })
 
       const res = await refundModule.POST(makeRequest('POST', { refundAmount: 500 }), ctx)
       expect(res.status).toBe(400)
@@ -328,13 +311,10 @@ describe('Payments Detail & Refund API', () => {
     })
 
     it('returns 400 for already refunded payment', async () => {
-      ;(prisma.payment.findUnique as any).mockResolvedValue({
-        id: 'pay-1',
-        status: 'COMPLETED',
-        amount: 1000,
-        refundAmount: 500,
-        invoice: {},
-      })
+      stored(
+        { status: 'REFUNDED', amount: 1000, refundAmount: 500 },
+        { paidAmount: 500, totalAmount: 1000 }
+      )
 
       const res = await refundModule.POST(makeRequest('POST', { refundAmount: 500 }), ctx)
       expect(res.status).toBe(400)

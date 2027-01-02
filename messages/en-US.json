@@ -254,6 +254,7 @@
       "processRefund": "Process Refund",
       "showing": "Showing {from} to {to} of {total} payments",
       "refundDialog": {
+        "sendBack": "This payment was made online through {gateway}. DentalERP only records the refund: send the money back in your {gateway} dashboard.",
         "title": "Refund payment",
         "description": "Payment {number} of {amount}. The refund is taken off the invoice's paid amount.",
         "amount": "Refund amount",
