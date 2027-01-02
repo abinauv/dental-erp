@@ -11,6 +11,8 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.4.0] - 2027-01-02
+
 A security release: please update soon. On the server, each role now gets what its
 menu shows and nothing more, and what patients and other clinics send in is checked
 more strictly. No database migration.
