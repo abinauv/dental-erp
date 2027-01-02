@@ -412,6 +412,7 @@
   "No valid fields to update": "Keine gültigen Felder zum Aktualisieren",
   "Not authorized": "Nicht berechtigt",
   "Not authorized to enroll patients": "Keine Berechtigung, Patienten einzuschreiben",
+  "Online payment works in Indian rupees only, and this clinic bills in another currency": "Online-Zahlungen sind nur in indischen Rupien möglich, und diese Praxis rechnet in einer anderen Währung ab",
   "OTP expired or not found. Please request a new one.": "Der Einmalcode ist abgelaufen oder wurde nicht gefunden. Bitte fordern Sie einen neuen an.",
   "One or more invoices not found or don't belong to this patient": "Eine oder mehrere Rechnungen wurden nicht gefunden oder gehören nicht zu diesem Patienten",
   "One or more procedures not found": "Eine oder mehrere Leistungen wurden nicht gefunden",

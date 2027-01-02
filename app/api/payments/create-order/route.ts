@@ -5,6 +5,8 @@ import { getGateway } from '@/lib/payment-gateways'
 import { reservePendingPayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { chargesInRupees, RUPEES_ONLY } from '@/lib/payment-gateways/currency'
+import { moneyFrom } from '@/lib/money'
 import { isPayable } from '@/lib/invoice-status'
 
 export async function POST(req: NextRequest) {
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
         patient: {
           select: { firstName: true, lastName: true, email: true, phone: true },
         },
-        hospital: { select: { name: true } },
+        hospital: { select: { name: true, currency: true } },
       },
     })
 
@@ -66,7 +68,12 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const payAmount = amount ? Math.min(amount, balance) : balance
+    if (!chargesInRupees(invoice.hospital)) {
+      return NextResponse.json({ error: await translateError(RUPEES_ONLY) }, { status: 400 })
+    }
+
+    const asked = amount == null ? balance : (moneyFrom(amount)?.toNumber() ?? 0)
+    const payAmount = Math.min(asked, balance)
     if (payAmount <= 0) {
       return NextResponse.json(
         { error: await translateError('Invalid payment amount') },
