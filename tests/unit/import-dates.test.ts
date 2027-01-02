@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { columnDates, parseDate, parseDateTime, unclearDateWarning } from '@/lib/import/dates'
+import { parseFile } from '@/lib/import/parsers'
+import { coerceValue, ENTITY_SCHEMAS } from '@/lib/import/schema-definitions'
+
+const iso = (date: Date | null) => date && date.toISOString().slice(0, 10)
+
+describe('how a column of dates is written', () => {
+  it.each([
+    ['25-04-2020 can only be day first', ['03-04-2020', '25-04-2020'], 'day-month-year'],
+    ['03-14-2020 can only be month first', ['03-04-2020', '03-14-2020'], 'month-day-year'],
+    ['whatever the separator', ['03.04.1980', '', '25.04.1980'], 'day-month-year'],
+    ['also with a time', ['03/04/2020 09:30', '12/31/2020 10:00'], 'month-day-year'],
+  ])('%s', (_, values, order) => {
+    // Clear whatever the clinic's country is.
+    expect(columnDates(values, 'IN')).toEqual({ order })
+    expect(columnDates(values, 'US')).toEqual({ order })
+  })
+
+  it('goes by the clinic when every date could be either, and says so', () => {
+    const values = ['2020-01-05', '05-05-2020', '03-04-2020', '01-02-2020']
+    const unclear = { index: 2, value: '03-04-2020' }
+    expect(columnDates(values, 'IN')).toEqual({ order: 'day-month-year', unclear })
+    expect(columnDates(values, 'DE')).toEqual({ order: 'day-month-year', unclear })
+    expect(columnDates(values, undefined)).toEqual({ order: 'day-month-year', unclear })
+    expect(columnDates(values, 'US')).toEqual({ order: 'month-day-year', unclear })
+  })
+
+  it('says so when the dates contradict each other', () => {
+    expect(columnDates(['25-04-2020', '03-14-2020', '03-04-2020'], 'IN')).toEqual({
+      order: 'day-month-year',
+      unclear: { index: 2, value: '03-04-2020' },
+    })
+  })
+
+  it('has nothing to say about other dates', () => {
+    expect(columnDates(['2020-04-03', '3 Apr 2020', '', undefined])).toEqual({
+      order: 'day-month-year',
+      unclear: undefined,
+    })
+  })
+
+  it('spells the date out in the warning', () => {
+    expect(unclearDateWarning('03-04-2020', 'day-month-year')).toContain(
+      'day-month-year: 03-04-2020 is 3 April 2020.'
+    )
+    expect(unclearDateWarning('03-04-2020', 'month-day-year')).toContain(
+      'month-day-year: 03-04-2020 is 4 March 2020.'
+    )
+  })
+})
+
+describe('reading one date', () => {
+  it.each([
+    ['03-04-2020', '2020-04-03', '2020-03-04'],
+    ['03/04/2020', '2020-04-03', '2020-03-04'],
+    ['03.04.2020', '2020-04-03', '2020-03-04'],
+    ['3-4-20', '2020-04-03', '2020-03-04'],
+    ['03-04-80', '1980-04-03', '1980-03-04'],
+    ['25-04-2020', '2020-04-25', null],
+    // Never read the other way round, nor rolled over into another month or year.
+    ['03-14-2020', null, '2020-03-14'],
+    ['31-02-2020', null, null],
+    // The same in any order.
+    ['2020-04-03', '2020-04-03', '2020-04-03'],
+    ['3 Apr 2020', '2020-04-03', '2020-04-03'],
+    ['not a date', null, null],
+    // Exports often give a date a time it doesn't have.
+    ['03/04/2020 00:00', '2020-04-03', '2020-03-04'],
+    ['03-04-2020 12:00:00 AM', '2020-04-03', '2020-03-04'],
+    ['25.04.2020 00:00:00', '2020-04-25', null],
+    ['2020-04-03T00:00:00', '2020-04-03', '2020-04-03'],
+  ])('%s', (text, dayFirst, monthFirst) => {
+    expect(iso(parseDate(text, 'day-month-year'))).toBe(dayFirst)
+    expect(iso(parseDate(text, 'month-day-year'))).toBe(monthFirst)
+  })
+
+  it('gives midnight UTC, whatever the server’s time zone', () => {
+    for (const text of ['03-04-2020', '2020-04-03', '3 Apr 2020', '2020-04-03 00:00:00']) {
+      expect(parseDate(text)!.toISOString()).toBe('2020-04-03T00:00:00.000Z')
+    }
+  })
+
+  it('keeps the time of a date and time', () => {
+    const local = (date: Date | null) =>
+      date && [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours()]
+    expect(local(parseDateTime('03-04-2020 14:30'))).toEqual([2020, 4, 3, 14])
+    expect(local(parseDateTime('03/04/2020 2:30 PM', 'month-day-year'))).toEqual([2020, 3, 4, 14])
+    expect(local(parseDateTime('2020-04-03T14:30:00'))).toEqual([2020, 4, 3, 14])
+    expect(parseDateTime('03-14-2020 14:30')).toBeNull()
+    // A payment's date may come with the time it was made.
+    expect(local(parseDate('03-04-2020 14:30'))).toEqual([2020, 4, 3, 14])
+    expect(parseDate('2020-04-03T09:00:00Z')!.toISOString()).toBe('2020-04-03T09:00:00.000Z')
+  })
+})
+
+describe('the same dates from CSV and Excel', () => {
+  const field = ENTITY_SCHEMAS.patients.fields.find((f) => f.name === 'dateOfBirth')!
+
+  async function read(content: Buffer, type: string) {
+    const { rows } = await parseFile(content, type)
+    const { order } = columnDates(rows.map((row) => row.DOB))
+    return rows.map((row) => iso(coerceValue(row.DOB, field, order).value))
+  }
+
+  it.each(['-', '/', '.'])('written as text with %s', async (separator) => {
+    const values = ['03-04-1980', '25-04-1980', '12-11-1975'].map((v) =>
+      v.replaceAll('-', separator)
+    )
+    const right = ['1980-04-03', '1980-04-25', '1975-11-12']
+
+    const csv = Buffer.from(`DOB,N\n${values.map((v) => `${v},x`).join('\n')}`)
+    expect(await read(csv, 'csv')).toEqual(right)
+
+    const ExcelJS = (await import('exceljs')).default
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Patients')
+    sheet.addRows([['DOB', 'N'], ...values.map((v) => [v, 'x'])])
+    const xlsx = Buffer.from((await workbook.xlsx.writeBuffer()) as ArrayBuffer)
+    expect(await read(xlsx, 'xlsx')).toEqual(right)
+  })
+})

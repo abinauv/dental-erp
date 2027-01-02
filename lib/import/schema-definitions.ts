@@ -2,6 +2,7 @@
  * Entity schema definitions for data import — defines target fields,
  * validation rules, enum aliases, and FK resolution hints for each entity.
  */
+import { parseDate, parseDateTime, type DateOrder } from './dates'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -682,41 +683,13 @@ export function resolveEnum(
   return null
 }
 
-/** Try to parse a date string in common Indian/international formats */
-export function parseDate(value: string): Date | null {
-  if (!value) return null
-  const trimmed = value.trim()
-
-  // ISO: 2025-02-17
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    const d = new Date(trimmed)
-    if (!isNaN(d.getTime())) return d
-  }
-
-  // DD/MM/YYYY or DD-MM-YYYY (Indian standard — try first)
-  const ddmm = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/)
-  if (ddmm) {
-    const [, day, month, year] = ddmm
-    const d = new Date(+year, +month - 1, +day)
-    if (!isNaN(d.getTime()) && d.getDate() === +day) return d
-  }
-
-  // DD MMM YYYY (e.g., 17 Feb 2025)
-  const ddmmm = trimmed.match(/^(\d{1,2})\s+(\w{3,})\s+(\d{4})$/)
-  if (ddmmm) {
-    const d = new Date(trimmed)
-    if (!isNaN(d.getTime())) return d
-  }
-
-  // Fallback: let JS parse it
-  const d = new Date(trimmed)
-  if (!isNaN(d.getTime())) return d
-
-  return null
-}
-
 /** Coerce a string value to the target field type */
-export function coerceValue(value: string, field: FieldDefinition): { value: any; error?: string } {
+export function coerceValue(
+  value: string,
+  field: FieldDefinition,
+  /** How the field's column writes dates: see lib/import/dates. */
+  dates?: DateOrder
+): { value: any; error?: string } {
   const trimmed = (value ?? '').trim()
 
   if (!trimmed) {
@@ -750,14 +723,14 @@ export function coerceValue(value: string, field: FieldDefinition): { value: any
     }
 
     case 'date': {
-      const d = parseDate(trimmed)
+      const d = parseDate(trimmed, dates)
       if (!d) return { value: null, error: `"${trimmed}" is not a valid date` }
       return { value: d }
     }
 
     case 'datetime': {
-      const d = new Date(trimmed)
-      if (isNaN(d.getTime())) return { value: null, error: `"${trimmed}" is not a valid date/time` }
+      const d = parseDateTime(trimmed, dates)
+      if (!d) return { value: null, error: `"${trimmed}" is not a valid date/time` }
       return { value: d }
     }
 

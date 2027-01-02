@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getStorage, toStorageKey } from '@/lib/storage'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { fileDates } from '@/lib/import/dates'
 import { parseFile } from '@/lib/import/parsers'
 import { ENTITY_SCHEMAS, coerceValue } from '@/lib/import/schema-definitions'
 import bcrypt from 'bcryptjs'
@@ -58,6 +59,13 @@ export async function POST(req: NextRequest) {
       if (targetField) reverseMap[targetField as string] = sourceCol
     }
 
+    // How each column of dates is written
+    const clinic = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { country: true },
+    })
+    const dates = fileDates(schema.fields, parsed.rows, reverseMap, clinic?.country)
+
     // Transform all rows
     const transformedRows: Record<string, any>[] = []
     for (let i = 0; i < parsed.rows.length; i++) {
@@ -73,7 +81,7 @@ export async function POST(req: NextRequest) {
         } else if (sourceCol && sourceRow[sourceCol] !== undefined) {
           rawValue = sourceRow[sourceCol]
         }
-        const { value } = coerceValue(rawValue, field)
+        const { value } = coerceValue(rawValue, field, dates[field.name]?.order)
         row[field.name] = value
       }
       transformedRows.push(row)

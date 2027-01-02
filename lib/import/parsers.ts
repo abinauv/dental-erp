@@ -3,7 +3,7 @@
  * Returns a uniform { columns, rows, totalRows } structure.
  */
 import ExcelJS from 'exceljs'
-import { Readable } from 'stream'
+import { parseCsv, plainNumber } from './csv'
 
 export interface ParseResult {
   columns: string[]
@@ -29,19 +29,34 @@ export async function parseFile(buffer: Buffer, fileType: string): Promise<Parse
 }
 
 // ---------------------------------------------------------------------------
-// CSV — parsed via ExcelJS csv reader
+// CSV — every value as it is written in the file
 // ---------------------------------------------------------------------------
-async function parseCSV(buffer: Buffer): Promise<ParseResult> {
-  const workbook = new ExcelJS.Workbook()
-  const stream = Readable.from(buffer)
-  await workbook.csv.read(stream)
-
-  const worksheet = workbook.worksheets[0]
-  if (!worksheet || worksheet.rowCount < 2) {
+function parseCSV(buffer: Buffer): ParseResult {
+  const [header = [], ...lines] = parseCsv(buffer.toString('utf8'))
+  if (lines.length === 0) {
     throw new Error('CSV file has no data rows. Ensure the first row contains column headers.')
   }
 
-  return extractFromWorksheet(worksheet)
+  // As for Excel files: a column without a header is left out.
+  const columns: string[] = []
+  header.forEach((name, i) => {
+    if (name) columns[i] = name
+  })
+  if (columns.length === 0) {
+    throw new Error('No column headers found in the first row.')
+  }
+
+  const rows: Record<string, string>[] = []
+  for (const line of lines) {
+    if (!line.some((cell) => cell)) continue
+    const record: Record<string, string> = {}
+    columns.forEach((column, i) => {
+      record[column] = plainNumber(line[i] ?? '')
+    })
+    rows.push(record)
+  }
+
+  return { columns, rows, totalRows: rows.length }
 }
 
 // ---------------------------------------------------------------------------

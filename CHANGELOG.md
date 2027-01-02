@@ -11,6 +11,30 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Importing a file changed some dates and phone numbers.** Dates were read
+  month-first or day-first depending on how each one was written, so 03-04-2020
+  could become 4 March while 25-04-2020 in the same column stayed 25 April. In CSV
+  files, phone numbers, postcodes and record numbers also lost a leading 0 or +.
+  Values are now taken as they are written, and each column of dates is read one
+  way:
+  - 2020-04-03, 3 Apr 2020, and dates an Excel file stores as dates: always 3 April.
+  - 03-04-2020, 03/04/2020 and 03.04.2020, also with a two-digit year or a time:
+    one date in the column that can only be read one way, such as 25-04-2020,
+    decides for all of them.
+  - If every date could be either, they are read as the clinic's country writes
+    them: month first in the US, day first elsewhere. The check step says so before
+    anything is saved, with an example.
+
+### Upgrading
+
+- **If you have imported patients, staff, appointments, invoices or payments from a
+  file, check their dates.** Records from a CSV file with dates like 03-04-2020 may
+  have day and month swapped. So may those from any file with dates like 03.04.2020,
+  3/4/20 or 03/04/2020 00:00, or with the month first. Dates stored by Excel as
+  dates are right.
+
 ## [3.3.2] - 2027-01-02
 
 A security release: please update as soon as you can. It closes two ways in which
