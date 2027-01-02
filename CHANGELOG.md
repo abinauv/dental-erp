@@ -46,6 +46,10 @@ more strictly. No database migration.
   receptionists, and charges to everyone but lab technicians. Only admins get the
   clinic's bank account and PAN. Answers to an anonymous survey no longer name the
   patient.
+- **Patients see the invoices you have issued, not your drafts**, in the portal and
+  behind a payment link. A cancelled invoice is shown only if the patient has paid
+  something on it, with nothing due. Online payment is refused for invoices that are
+  drafts, cancelled or refunded.
 - **Several clinics on one server:** a request can only refer to patients, staff,
   treatments, stock, vendors and templates of its own clinic.
 - **A change of role or a deactivation counts at once**, on the web and in the
