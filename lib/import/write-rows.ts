@@ -32,6 +32,14 @@ export class RowProblem extends Error {
 
 /** Rows per transaction. */
 const TRANSACTION_ROWS = 500
+/**
+ * The same where others take numbers from the same series all the time, as for
+ * payments. While a transaction is open, a payment at the desk waits for the
+ * number after the last one, which the import has taken already, and then has to
+ * look again. So these transactions are short, and after each one the series is
+ * left alone for as long as it took.
+ */
+const SHARED_SERIES_ROWS = 100
 /** How often rows get other numbers because someone else took the ones they had. */
 const ATTEMPTS = 20
 
@@ -122,10 +130,11 @@ export async function writeRows(options: {
   let successCount = 0
   const problems: RowError[] = []
 
-  const numbers =
-    'series' in number
-      ? number.series
-      : new YearNumbers(hospitalId, model, number.field, number.prefix)
+  const shared = 'series' in number
+  const numbers = shared
+    ? number.series
+    : new YearNumbers(hospitalId, model, number.field, number.prefix)
+  const perTransaction = shared ? SHARED_SERIES_ROWS : TRANSACTION_ROWS
 
   async function renumber(items: Item[]) {
     if (!items.some((item) => item.numbered)) return
@@ -179,12 +188,12 @@ export async function writeRows(options: {
     }
   }
 
-  for (let start = 0; start < rows.length; start += TRANSACTION_ROWS) {
+  for (let start = 0; start < rows.length; start += perTransaction) {
     const items: Item[] = []
     let stop: Error | undefined
     // Others may have recorded something since the last transaction.
     await numbers.load()
-    for (const row of rows.slice(start, start + TRANSACTION_ROWS)) {
+    for (const row of rows.slice(start, start + perTransaction)) {
       try {
         const data = { id: recordId(), hospitalId, ...prepare(row) } as Record<string, any>
         const given = row[number.field]
@@ -199,8 +208,13 @@ export async function writeRows(options: {
         problems.push({ row: row._rowNum, message: (err as Error).message })
       }
     }
+    const began = performance.now()
     await write(items)
     if (stop) throw stop
+    if (shared && start + perTransaction < rows.length) {
+      const took = performance.now() - began
+      await new Promise((resolve) => setTimeout(resolve, took))
+    }
   }
 
   errors.push(...problems.sort((a, b) => a.row - b.row))

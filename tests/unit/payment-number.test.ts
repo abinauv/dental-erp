@@ -19,7 +19,15 @@ const clinic = (...numbers: string[]) => {
     payment: {
       findFirst: async (args: any) =>
         inSeries(args).sort((a, b) => (a.paymentNo < b.paymentNo ? 1 : -1))[0] ?? null,
-      findMany: async (args: any) => inSeries(args),
+    },
+    // The highest by value; the query itself runs against a real database only
+    $queryRaw: async (_sql: unknown, ...values: unknown[]) => {
+      expect(values).toContain('h1')
+      expect(values).toContain(series)
+      const byValue = numbers
+        .filter((no) => no.startsWith(series) && /^\d{1,9}$/.test(no.slice(series.length)))
+        .map((no) => Number(no.slice(series.length)))
+      return [{ highest: byValue.length ? BigInt(Math.max(...byValue)) : null }]
     },
   } as any
 }

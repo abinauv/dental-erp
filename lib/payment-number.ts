@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 
-type Payments = Pick<typeof prisma, 'payment'>
+type Payments = Pick<typeof prisma, 'payment' | '$queryRaw'>
 
 /**
  * The payment numbers of a clinic: PAY-202701-0001, -0002, …
@@ -29,19 +29,27 @@ export class PaymentNumbers {
    * Numbers compare as text there, which is the same as by value only while they
    * have four digits. An imported payment can carry any number, and 9999 is
    * followed by 10000, so when the last one isn't four digits the whole month is
-   * read and compared by value.
+   * compared by value.
    */
   async load(): Promise<void> {
     const now = new Date()
     this.series = `PAY-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-`
-    const where = { hospitalId: this.hospitalId, paymentNo: { startsWith: this.series } }
-    const select = { paymentNo: true }
-
-    const last = await this.db.payment.findFirst({ where, orderBy: { paymentNo: 'desc' }, select })
+    const last = await this.db.payment.findFirst({
+      where: { hospitalId: this.hospitalId, paymentNo: { startsWith: this.series } },
+      orderBy: { paymentNo: 'desc' },
+      select: { paymentNo: true },
+    })
     this.highest = last ? this.valueOf(last.paymentNo) : 0
     if (last && (!/^\d{4}$/.test(this.digitsOf(last.paymentNo)) || this.highest >= 9999)) {
-      const all = await this.db.payment.findMany({ where, select })
-      this.highest = all.reduce((max, { paymentNo }) => Math.max(max, this.valueOf(paymentNo)), 0)
+      // By the database: after a large import this is every payment of the month
+      const digits = this.series.length + 1
+      const [found] = await this.db.$queryRaw<{ highest: unknown }[]>`
+        SELECT MAX(CAST(SUBSTRING(paymentNo, ${digits}) AS UNSIGNED)) AS highest
+        FROM \`Payment\`
+        WHERE hospitalId = ${this.hospitalId}
+        AND paymentNo LIKE CONCAT(${this.series}, '%')
+        AND SUBSTRING(paymentNo, ${digits}) REGEXP '^[0-9]{1,9}$'`
+      this.highest = Number(found?.highest ?? 0)
     }
   }
 
@@ -75,7 +83,7 @@ export async function nextPaymentNo(db: Payments, hospitalId: string): Promise<s
   return numbers.next()
 }
 
-const ATTEMPTS = 20
+const ATTEMPTS = 60
 
 /**
  * Run a write again when another one took its number at the same moment.
@@ -83,6 +91,9 @@ const ATTEMPTS = 20
  * Two payments can look up the last number together and arrive at the same next
  * one; the database accepts the first. The other looks again, so `write` has to
  * ask for the number itself, and a transaction has to be started inside it.
+ *
+ * It doesn't give up soon: someone is waiting at the desk or about to pay, and
+ * while payments are imported the number is taken more often than not.
  */
 export async function retryTakenNumber<T>(write: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
@@ -92,7 +103,8 @@ export async function retryTakenNumber<T>(write: () => Promise<T>): Promise<T> {
       // Taken, or the database picked this one of two that waited for each other
       const again = ['P2002', 'P2034'].includes((error as { code?: string })?.code ?? '')
       if (!again || attempt >= ATTEMPTS) throw error
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 15 * attempt))
+      const pause = Math.min(15 * attempt, 100)
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * pause))
     }
   }
 }

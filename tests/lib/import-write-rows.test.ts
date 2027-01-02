@@ -47,7 +47,7 @@ const db = vi.hoisted(() => {
 
 vi.mock('@/lib/prisma', () => ({ prisma: db.prisma, default: db.prisma }))
 
-import { RowProblem, writeRows, type RowError } from '@/lib/import/write-rows'
+import { RowProblem, writeRows, type NumberSeries, type RowError } from '@/lib/import/write-rows'
 
 const year = new Date().getFullYear()
 const number = (n: number) => `PAT${year}${String(n).padStart(5, '0')}`
@@ -59,12 +59,12 @@ const rows = (count: number, change: Record<number, object> = {}) =>
     ...change[i + 1],
   }))
 
-async function run(list: any[], skipErrors: boolean) {
+async function run(list: any[], skipErrors: boolean, series?: NumberSeries) {
   const errors: RowError[] = []
   const result = await writeRows({
     hospitalId: 'h1',
     model: 'patient',
-    number: { field: 'patientId', prefix: 'PAT' },
+    number: { field: 'patientId', ...(series ? { series } : { prefix: 'PAT' }) },
     rows: list,
     skipErrors,
     errors,
@@ -177,5 +177,18 @@ describe('writing imported rows', () => {
     const result = await run(rows(1, { 1: { phone: 'bad' } }), true)
     expect(result.errors).toEqual([{ row: 1, message: 'Invalid value for phone' }])
     expect(db.state.singles).toBe(1)
+  })
+
+  it('lets others have a number of a shared series between its transactions', async () => {
+    let last = 0
+    const series = { load: async () => {}, next: () => `N${++last}`, used: () => {} }
+    let turns = 0
+    db.state.onTransaction = () => {
+      setTimeout(() => turns++)
+    }
+    const result = await run(rows(250), false, series)
+    expect(result.successCount).toBe(250)
+    expect(db.state.transactions).toBe(3)
+    expect(turns).toBeGreaterThanOrEqual(2)
   })
 })
