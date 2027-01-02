@@ -22,6 +22,8 @@ export const SECURITY_SETTING_KEYS = [
   'passwordRequireLowercase',
   'passwordRequireNumbers',
   'passwordRequireSpecialChars',
+  // Saved by earlier versions and never used. Nothing may bring them to life by
+  // accident: clinics have them with values they never chose.
   'passwordExpiryDays',
   'sessionTimeoutMinutes',
   'maxLoginAttempts',

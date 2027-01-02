@@ -34,9 +34,7 @@ describe('Settings Security API', () => {
     it('returns security settings parsed from JSON', async () => {
       ;(prisma.setting.findMany as any).mockResolvedValue([
         { key: 'passwordMinLength', value: '8', category: 'security' },
-        { key: 'requireTwoFactor', value: 'true', category: 'security' },
-        { key: 'sessionTimeoutMinutes', value: '30', category: 'security' },
-        { key: 'maxLoginAttempts', value: '5', category: 'security' },
+        { key: 'passwordRequireNumbers', value: 'false', category: 'security' },
       ])
 
       const res = await securityModule.GET(makeSecurityRequest('GET'))
@@ -44,8 +42,11 @@ describe('Settings Security API', () => {
       const body = await res.json()
       expect(body.success).toBe(true)
       expect(body.data.passwordMinLength).toBe(8)
-      expect(body.data.requireTwoFactor).toBe(true)
-      expect(body.data.sessionTimeoutMinutes).toBe(30)
+      expect(body.data.passwordRequireNumbers).toBe(false)
+      const { where } = (prisma.setting.findMany as any).mock.calls[0][0]
+      expect(where.key.in).toHaveLength(5)
+      expect(where.key.in.every((key: string) => key.startsWith('password'))).toBe(true)
+      expect(where.key.in).not.toContain('passwordExpiryDays')
     })
 
     it('returns empty object when no security settings exist', async () => {
@@ -76,15 +77,13 @@ describe('Settings Security API', () => {
       const res = await securityModule.POST(
         makeSecurityRequest('POST', {
           passwordMinLength: 10,
-          requireTwoFactor: true,
-          sessionTimeoutMinutes: 60,
-          maxLoginAttempts: 3,
+          passwordRequireNumbers: true,
         })
       )
       expect(res.status).toBe(200)
       const body = await res.json()
       expect(body.success).toBe(true)
-      expect(prisma.setting.upsert).toHaveBeenCalledTimes(4)
+      expect(prisma.setting.upsert).toHaveBeenCalledTimes(2)
     })
 
     it('validates min/max constraints', async () => {
@@ -96,13 +95,20 @@ describe('Settings Security API', () => {
       expect(res.status).toBe(500) // Zod throws, caught by catch block
     })
 
-    it('validates session timeout min 5 minutes', async () => {
+    it('leaves alone what earlier versions saved and never used', async () => {
       const res = await securityModule.POST(
         makeSecurityRequest('POST', {
-          sessionTimeoutMinutes: 1, // min is 5
+          passwordExpiryDays: 90,
+          sessionTimeoutMinutes: 60,
+          maxLoginAttempts: 5,
+          lockoutDurationMinutes: 30,
+          requireTwoFactor: true,
+          allowedIPs: '10.0.0.1',
+          blockedIPs: '',
         })
       )
-      expect(res.status).toBe(500) // Zod throws
+      expect(res.status).toBe(200)
+      expect(prisma.setting.upsert).not.toHaveBeenCalled()
     })
   })
 })

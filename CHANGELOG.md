@@ -53,6 +53,12 @@ offered through Razorpay only. One small database migration.
   before and after, "All dates" shows everything, and a search covers all dates unless
   you pick one. A change of filter starts on the first page again.
 - Doctors see the waitlist, which they could already change.
+- **Settings → Security shows only what works.** Password expiry, session timeout, login
+  attempts, lockout, two-factor sign-in and the address lists could be set there and
+  never had any effect. Password expiry and the address lists are gone. The page now
+  says what applies to every login (signed out after 8 hours, at most 5 attempts a
+  minute from one connection) and what isn't available yet. The password rules work as
+  before. What you saved there earlier still does nothing, and won't start to by itself.
 - **Online payments are offered through Razorpay only.** Payments through PhonePe and
   Paytm aren't recorded automatically, so both are hidden. If you have one of them
   switched on, it stays, and Settings → Billing and Billing → Payments tell you to check
@@ -76,6 +82,7 @@ offered through Razorpay only. One small database migration.
   payments, and with it its refunds and any checkout that was still open: money paid in
   one of them didn't show up anywhere. The invoice now stays as cancelled, with its
   number and its payments. Its payment plan ends, and its treatments can be billed again.
+- An invoice with a payment plan or a payment link can be cancelled. It failed before.
 - Reports leave cancelled invoices out of what was billed.
 
 ### Upgrading
@@ -88,6 +95,9 @@ offered through Razorpay only. One small database migration.
   `docker compose up -d` does that by itself. It also clears the AI summaries of
   patients, which may have said "no allergies"; the next visit to the patient's page
   writes a new one. No configuration changes.
+- **Did you rely on the settings that are gone?** An admin can give someone a temporary
+  password under Staff, which they have to replace at their next sign-in. To allow only
+  certain internet connections, use your firewall, a VPN or your reverse proxy.
 - **Accountants and lab technicians see less of a patient's record now.** If someone
   needs the whole history for their work, an admin can change their role under Staff.
 - **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your

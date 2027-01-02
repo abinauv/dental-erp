@@ -8,10 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
-import { Shield, Lock, Clock, UserX, AlertTriangle } from 'lucide-react'
+import { Shield, Lock, Clock } from 'lucide-react'
 import { AuditMonitor } from '@/components/ai/audit-monitor'
 import { useToast } from '@/hooks/use-toast'
-import { Textarea } from '@/components/ui/textarea'
 
 export default function SecuritySettingsPage() {
   const t = useTranslations('settings.security')
@@ -25,21 +24,6 @@ export default function SecuritySettingsPage() {
   const [passwordRequireLowercase, setPasswordRequireLowercase] = useState(true)
   const [passwordRequireNumbers, setPasswordRequireNumbers] = useState(true)
   const [passwordRequireSpecialChars, setPasswordRequireSpecialChars] = useState(true)
-  const [passwordExpiryDays, setPasswordExpiryDays] = useState(90)
-
-  // Session Management
-  const [sessionTimeoutMinutes, setSessionTimeoutMinutes] = useState(60)
-
-  // Login Security
-  const [maxLoginAttempts, setMaxLoginAttempts] = useState(5)
-  const [lockoutDurationMinutes, setLockoutDurationMinutes] = useState(30)
-
-  // Two-Factor Authentication
-  const [requireTwoFactor, setRequireTwoFactor] = useState(false)
-
-  // IP Management
-  const [allowedIPs, setAllowedIPs] = useState('')
-  const [blockedIPs, setBlockedIPs] = useState('')
 
   useEffect(() => {
     loadSettings()
@@ -65,24 +49,6 @@ export default function SecuritySettingsPage() {
         setPasswordRequireNumbers(settings.passwordRequireNumbers)
       if (settings.passwordRequireSpecialChars !== undefined)
         setPasswordRequireSpecialChars(settings.passwordRequireSpecialChars)
-      if (settings.passwordExpiryDays !== undefined)
-        setPasswordExpiryDays(settings.passwordExpiryDays)
-
-      // Load session settings
-      if (settings.sessionTimeoutMinutes !== undefined)
-        setSessionTimeoutMinutes(settings.sessionTimeoutMinutes)
-
-      // Load login security settings
-      if (settings.maxLoginAttempts !== undefined) setMaxLoginAttempts(settings.maxLoginAttempts)
-      if (settings.lockoutDurationMinutes !== undefined)
-        setLockoutDurationMinutes(settings.lockoutDurationMinutes)
-
-      // Load 2FA settings
-      if (settings.requireTwoFactor !== undefined) setRequireTwoFactor(settings.requireTwoFactor)
-
-      // Load IP management settings
-      if (settings.allowedIPs !== undefined) setAllowedIPs(settings.allowedIPs)
-      if (settings.blockedIPs !== undefined) setBlockedIPs(settings.blockedIPs)
     } catch (error) {
       console.error('Error loading settings:', error)
       toast({
@@ -107,13 +73,6 @@ export default function SecuritySettingsPage() {
           passwordRequireLowercase,
           passwordRequireNumbers,
           passwordRequireSpecialChars,
-          passwordExpiryDays,
-          sessionTimeoutMinutes,
-          maxLoginAttempts,
-          lockoutDurationMinutes,
-          requireTwoFactor,
-          allowedIPs,
-          blockedIPs,
         }),
       })
 
@@ -229,134 +188,36 @@ export default function SecuritySettingsPage() {
               </div>
             </div>
 
-            <Separator />
-
-            <div className="space-y-2">
-              <Label>{t('passwordExpiry')}</Label>
-              <Input
-                type="number"
-                value={passwordExpiryDays}
-                onChange={(e) => setPasswordExpiryDays(parseInt(e.target.value) || 90)}
-                min="0"
-                max="365"
-              />
-              <p className="text-sm text-muted-foreground">{t('passwordExpiryHint')}</p>
+            <div className="flex justify-end">
+              <Button onClick={handleSaveSettings} disabled={saving} size="lg">
+                {saving ? t('saving') : t('saveSecuritySettings')}
+              </Button>
             </div>
           </CardContent>
         </Card>
 
-        {/* Session Management */}
+        {/* Signing in */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock className="w-5 h-5" />
-              {t('sessionManagement')}
+              {t('signIn')}
             </CardTitle>
-            <CardDescription>{t('sessionManagementDesc')}</CardDescription>
+            <CardDescription>{t('signInDesc')}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>{t('sessionTimeout')}</Label>
-              <Input
-                type="number"
-                value={sessionTimeoutMinutes}
-                onChange={(e) => setSessionTimeoutMinutes(parseInt(e.target.value) || 60)}
-                min="5"
-                max="1440"
-              />
-              <p className="text-sm text-muted-foreground">{t('sessionTimeoutHint')}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Login Security */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserX className="w-5 h-5" />
-              {t('loginSecurity')}
-            </CardTitle>
-            <CardDescription>{t('loginSecurityDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>{t('maxAttempts')}</Label>
-                <Input
-                  type="number"
-                  value={maxLoginAttempts}
-                  onChange={(e) => setMaxLoginAttempts(parseInt(e.target.value) || 5)}
-                  min="1"
-                  max="10"
-                />
-                <p className="text-sm text-muted-foreground">{t('maxAttemptsHint')}</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label>{t('lockoutDuration')}</Label>
-                <Input
-                  type="number"
-                  value={lockoutDurationMinutes}
-                  onChange={(e) => setLockoutDurationMinutes(parseInt(e.target.value) || 30)}
-                  min="1"
-                  max="1440"
-                />
-                <p className="text-sm text-muted-foreground">{t('lockoutDurationHint')}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Two-Factor Authentication */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Shield className="w-5 h-5" />
-              {t('twoFactor')}
-            </CardTitle>
-            <CardDescription>{t('twoFactorDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <Label>{t('requireTwoFactor')}</Label>
-                <p className="text-sm text-muted-foreground">{t('requireTwoFactorHint')}</p>
-              </div>
-              <Switch checked={requireTwoFactor} onCheckedChange={setRequireTwoFactor} />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* IP Management */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5" />
-              {t('ipManagement')}
-            </CardTitle>
-            <CardDescription>{t('ipManagementDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label>{t('allowedIps')}</Label>
-              <Textarea
-                value={allowedIPs}
-                onChange={(e) => setAllowedIPs(e.target.value)}
-                placeholder="192.168.1.100&#10;10.0.0.0/24"
-                rows={4}
-              />
-              <p className="text-sm text-muted-foreground">{t('allowedIpsHint')}</p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>{t('blockedIps')}</Label>
-              <Textarea
-                value={blockedIPs}
-                onChange={(e) => setBlockedIPs(e.target.value)}
-                placeholder="192.168.1.200&#10;203.0.113.0/24"
-                rows={4}
-              />
-              <p className="text-sm text-muted-foreground">{t('blockedIpsHint')}</p>
+          <CardContent className="space-y-4 text-sm">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>{t('signInHours')}</li>
+              <li>{t('signInAttempts')}</li>
+            </ul>
+            <div>
+              <p className="font-medium">{t('notYet')}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+                <li>{t('notYetTwoFactor')}</li>
+                <li>{t('notYetIdle')}</li>
+                <li>{t('notYetLockout')}</li>
+              </ul>
+              <p className="mt-2 text-muted-foreground">{t('notYetEarlier')}</p>
             </div>
           </CardContent>
         </Card>
@@ -367,30 +228,6 @@ export default function SecuritySettingsPage() {
             <AuditMonitor />
           </CardContent>
         </Card>
-
-        {/* Security Warning */}
-        <Card className="border-yellow-200 bg-yellow-50">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-yellow-800">
-              <AlertTriangle className="w-5 h-5" />
-              {t('noticeTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-yellow-700 space-y-2">
-            <p>• {t('notice1')}</p>
-            <p>• {t('notice2')}</p>
-            <p>• {t('notice3')}</p>
-            <p>• {t('notice4')}</p>
-            <p>• {t('notice5')}</p>
-          </CardContent>
-        </Card>
-
-        {/* Save Button */}
-        <div className="flex justify-end">
-          <Button onClick={handleSaveSettings} disabled={saving} size="lg">
-            {saving ? t('saving') : t('saveSecuritySettings')}
-          </Button>
-        </div>
       </div>
     </div>
   )

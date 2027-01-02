@@ -7,7 +7,7 @@ import {
   type PasswordRule,
 } from '@/lib/password-policy'
 
-const POLICY_KEYS = [
+export const POLICY_KEYS = [
   'passwordMinLength',
   'passwordRequireUppercase',
   'passwordRequireLowercase',
