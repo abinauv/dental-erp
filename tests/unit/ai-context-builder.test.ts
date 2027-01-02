@@ -265,340 +265,53 @@ describe('buildContext', () => {
 
       const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
 
-      expect(ctx.patient!.medicalFlags).toEqual([])
+      expect(ctx.patient!.medical).toMatch(/^nothing recorded yet/)
       expect(ctx.patient!.currentMedications).toBeUndefined()
     })
   })
 
   // ---------------------------------------------------------------------------
-  // 3. buildContext medical flags — all flag variants
+  // 3. buildContext medical history — each illness by itself
   // ---------------------------------------------------------------------------
 
-  describe('medical flags', () => {
-    it('adds Allergy flag with drug allergies detail', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-          drugAllergies: 'Sulfa drugs',
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Allergy: Sulfa drugs'])
-    })
-
-    it('adds Diabetes flag with type when provided', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: true,
-          diabetesType: 'Type 1',
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Diabetes (Type 1)'])
-    })
-
-    it('adds Diabetes flag without type when diabetesType is null', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: true,
-          diabetesType: null,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Diabetes'])
-    })
-
-    it('adds Hypertension flag', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: true,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Hypertension'])
-    })
-
-    it('adds Heart Disease flag', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: true,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Heart Disease'])
-    })
-
-    it('adds Hepatitis flag with type when provided', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: true,
-          hepatitisType: 'C',
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Hepatitis (C)'])
-    })
-
-    it('adds Hepatitis flag without type when hepatitisType is null', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: true,
-          hepatitisType: null,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Hepatitis'])
-    })
-
-    it('adds HIV+ flag', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: true,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['HIV+'])
-    })
-
-    it('adds Epilepsy flag', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: true,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Epilepsy'])
-    })
-
-    it('adds Pregnant flag with weeks when provided', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: true,
-          pregnancyWeeks: 16,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Pregnant (16w)'])
-    })
-
-    it('adds Pregnant flag without weeks when pregnancyWeeks is null', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: true,
-          pregnancyWeeks: null,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Pregnant'])
-    })
-
-    it('adds Bleeding Disorder flag', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: true,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual(['Bleeding Disorder'])
-    })
-
-    it('accumulates ALL flags when all conditions are true', async () => {
-      const mockPatient = makeMockPatient()
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      // Order matches source: allergy, diabetes, hypertension, heart, hepatitis, hiv, epilepsy, pregnant, bleeding
-      expect(ctx.patient!.medicalFlags).toEqual([
-        'Allergy: Penicillin',
-        'Diabetes (Type 2)',
-        'Hypertension',
-        'Heart Disease',
-        'Hepatitis (B)',
-        'HIV+',
-        'Epilepsy',
-        'Pregnant (24w)',
-        'Bleeding Disorder',
+  describe('the medical history', () => {
+    // One illness at a time, with nothing else recorded.
+    const nothing = Object.fromEntries(
+      Object.entries(MOCK_MEDICAL_HISTORY).map(([field, value]) => [
+        field,
+        typeof value === 'boolean' ? false : null,
       ])
+    )
+    const medical = async (history: object) => {
+      vi.mocked(prisma.patient.findUnique).mockResolvedValue(
+        makeMockPatient({ medicalHistory: { ...nothing, ...history } }) as never
+      )
+      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
+      return (await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })).patient!.medical
+    }
+
+    it.each([
+      [{ drugAllergies: 'Sulfa drugs' }, 'Allergies: Sulfa drugs'],
+      [{ hasDiabetes: true, diabetesType: 'Type 1' }, 'Diabetes (Type 1)'],
+      [{ hasDiabetes: true }, 'Diabetes'],
+      [{ hasHypertension: true }, 'Hypertension'],
+      [{ hasHeartDisease: true }, 'Heart disease'],
+      [{ hasHepatitis: true, hepatitisType: 'C' }, 'Hepatitis (C)'],
+      [{ hasHepatitis: true }, 'Hepatitis'],
+      [{ hasHiv: true }, 'HIV'],
+      [{ hasEpilepsy: true }, 'Epilepsy'],
+      [{ isPregnant: true, pregnancyWeeks: 16 }, 'Pregnant (16 weeks)'],
+      [{ isPregnant: true }, 'Pregnant'],
+      [{ hasBleedingDisorder: true }, 'Bleeding disorder'],
+      [{}, 'recorded, with no allergies or illnesses in it'],
+    ])('names %j', async (history, expected) => {
+      expect(await medical(history)).toBe(expected)
     })
 
-    it('produces empty flags when all conditions are false', async () => {
-      const mockPatient = makeMockPatient({
-        medicalHistory: {
-          ...MOCK_MEDICAL_HISTORY,
-          drugAllergies: null,
-          hasDiabetes: false,
-          hasHypertension: false,
-          hasHeartDisease: false,
-          hasHepatitis: false,
-          hasHiv: false,
-          hasEpilepsy: false,
-          isPregnant: false,
-          hasBleedingDisorder: false,
-        },
-      })
-      vi.mocked(prisma.patient.findUnique).mockResolvedValue(mockPatient as never)
-      vi.mocked(prisma.patientRiskScore.findFirst).mockResolvedValue(null as never)
-
-      const ctx = await buildContext({ ...BASE_PARAMS, patientId: 'pat-001' })
-
-      expect(ctx.patient!.medicalFlags).toEqual([])
+    it('names everything that is recorded', async () => {
+      expect(await medical(MOCK_MEDICAL_HISTORY)).toBe(
+        'Allergies: Penicillin, Diabetes (Type 2), Hypertension, Heart disease, Bleeding disorder, Hepatitis (B), HIV, Epilepsy, Pregnant (24 weeks)'
+      )
     })
   })
 
@@ -722,7 +435,7 @@ describe('serializeContext', () => {
         name: 'Ramesh Kumar',
         age: 45,
         gender: 'Male',
-        medicalFlags: ['Diabetes (Type 2)', 'Hypertension'],
+        medical: 'Diabetes (Type 2), Hypertension',
         currentMedications: 'Metformin 500mg',
         outstandingBalance: 2250.5,
         treatmentPlans: [
@@ -746,10 +459,10 @@ describe('serializeContext', () => {
       expect(result).toContain('Age: 45, Gender: Male')
     })
 
-    it('includes medical flags', () => {
+    it('includes the medical history', () => {
       const result = serializeContext(fullCtx)
 
-      expect(result).toContain('Medical flags: Diabetes (Type 2), Hypertension')
+      expect(result).toContain('Medical history: Diabetes (Type 2), Hypertension')
     })
 
     it('includes current medications', () => {
@@ -787,15 +500,15 @@ describe('serializeContext', () => {
       expect(result).not.toContain('Age:')
     })
 
-    it('omits medical flags line when flags array is empty', () => {
+    it('has a line about the medical history also when there is none', () => {
       const ctx: AIContext = {
         ...fullCtx,
-        patient: { ...fullCtx.patient!, medicalFlags: [] },
+        patient: { ...fullCtx.patient!, medical: 'not shown to this role' },
       }
 
       const result = serializeContext(ctx)
 
-      expect(result).not.toContain('Medical flags:')
+      expect(result).toContain('Medical history: not shown to this role')
     })
 
     it('omits current medications line when null', () => {
@@ -881,7 +594,7 @@ describe('serializeContext', () => {
           name: 'Ramesh Kumar',
           age: 45,
           gender: 'Male',
-          medicalFlags: [],
+          medical: 'nothing recorded yet',
           outstandingBalance: 0,
           treatmentPlans: [],
           recentVisits: [],
