@@ -113,7 +113,8 @@ User query: "${naturalQuery}"`
 }
 
 export async function POST(req: Request) {
-  const { error, user, hospitalId } = await requireAuthAndRole()
+  // The report builder is on /reports, so the same roles as that page.
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT', 'DOCTOR'])
   if (error || !user || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -153,6 +154,10 @@ export async function POST(req: Request) {
   const builder = QUERY_BUILDERS[spec.model]
   if (!builder) {
     return NextResponse.json({ error: `Unsupported data source: ${spec.model}` }, { status: 400 })
+  }
+  // Inventory is an admin screen.
+  if (spec.model === 'inventoryItem' && user.role !== 'ADMIN') {
+    return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
   }
 
   // Step 3: execute

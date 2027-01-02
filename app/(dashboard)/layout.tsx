@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { ClinicLocaleProvider } from '@/components/i18n/clinic-locale-provider'
 import { version } from '@/package.json'
+import { getAISettings } from '@/lib/ai/settings'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession()
@@ -24,27 +25,35 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const hospitalId = (session.user as { hospitalId?: string }).hospitalId
 
-  // Fetch hospital info
-  const hospital = hospitalId
-    ? await prisma.hospital.findUnique({
-        where: { id: hospitalId },
-        select: {
-          name: true,
-          plan: true,
-          logo: true,
-          currency: true,
-          country: true,
-          state: true,
-          onboardingCompleted: true,
-        },
-      })
-    : null
+  // Fetch hospital info, and which parts of the AI assistant the clinic uses
+  const [hospital, ai] = hospitalId
+    ? await Promise.all([
+        prisma.hospital.findUnique({
+          where: { id: hospitalId },
+          select: {
+            name: true,
+            plan: true,
+            logo: true,
+            currency: true,
+            country: true,
+            state: true,
+            onboardingCompleted: true,
+          },
+        }),
+        getAISettings(hospitalId),
+      ])
+    : [null, null]
 
   // A clinic that hasn't finished setup goes to the wizard. It lives in its own
   // route group, app/(onboarding), so it isn't rendered through this layout:
   // inside it, this redirect sent /onboarding to itself (#117).
   if (hospital && !hospital.onboardingCompleted) {
     redirect('/onboarding')
+  }
+
+  const aiFeatures = {
+    chat: !!ai?.enabled && ai.chatEnabled,
+    commandBar: !!ai?.enabled && ai.commandBarEnabled,
   }
 
   const su = session.user as { name?: string; email?: string; role?: string }
@@ -68,7 +77,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       country={hospital?.country}
       region={hospital?.state ?? undefined}
     >
-      <DashboardShell user={user} hospital={hospitalInfo} version={version}>
+      <DashboardShell user={user} hospital={hospitalInfo} version={version} aiFeatures={aiFeatures}>
         {children}
       </DashboardShell>
     </ClinicLocaleProvider>

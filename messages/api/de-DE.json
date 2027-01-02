@@ -82,6 +82,7 @@
   "Email address is required for email test": "Für den E-Mail-Test wird eine E-Mail-Adresse benötigt",
   "Email already registered": "Diese E-Mail-Adresse ist bereits registriert",
   "End date must be after start date": "Das Enddatum muss nach dem Startdatum liegen",
+  "Enter the SMTP password again when you change the mail server or the username.": "Geben Sie das SMTP-Passwort erneut ein, wenn Sie den Mailserver oder den Benutzernamen ändern.",
   "Excel file has no data rows. Ensure the first row contains column headers.": "Die Excel-Datei enthält keine Datenzeilen. Die erste Zeile muss die Spaltenüberschriften enthalten.",
   "Failed to acknowledge alert": "Der Hinweis konnte nicht bestätigt werden",
   "Failed to add to waitlist": "Der Eintrag auf der Warteliste ist fehlgeschlagen",
@@ -363,6 +364,7 @@
   "Invalid report type": "Ungültiger Berichtstyp",
   "Invalid request": "Ungültige Anfrage",
   "Invalid request body": "Ungültiger Anfrageinhalt",
+  "Invalid settings": "Ungültige Einstellungen",
   "Invalid status": "Ungültiger Status",
   "Invalid tab": "Ungültiger Reiter",
   "Invalid time format. Use HH:MM (24-hour format)": "Ungültiges Zeitformat. Verwenden Sie HH:MM (24-Stunden-Format)",
@@ -516,6 +518,7 @@
   "This link has expired or was already used.": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
   "This payment link has already been used": "Dieser Zahlungslink wurde bereits verwendet",
   "This payment link has expired": "Dieser Zahlungslink ist abgelaufen",
+  "This setting is changed on its own settings page.": "Diese Einstellung wird auf ihrer eigenen Einstellungsseite geändert.",
   "Token is required": "Der Code ist erforderlich",
   "Too many OTP requests. Please try again in 10 minutes.": "Zu viele Code-Anfragen. Bitte versuchen Sie es in 10 Minuten erneut.",
   "Too many attempts. Please try again later.": "Zu viele Versuche. Bitte versuchen Sie es später erneut.",
@@ -597,5 +600,9 @@
   "templateId is required": "templateId ist erforderlich",
   "token, orderId, paymentId are required": "token, orderId und paymentId sind erforderlich",
   "The clinic is closed on this day": "Die Praxis ist an diesem Tag geschlossen",
-  "The webhook secret must be at least {min} characters": "Das Webhook-Secret muss mindestens {min} Zeichen lang sein"
+  "The webhook secret must be at least {min} characters": "Das Webhook-Secret muss mindestens {min} Zeichen lang sein",
+  "AI features are turned off for this clinic. An admin can turn them on under Settings → AI.": "KI-Funktionen sind für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
+  "The AI chat is turned off for this clinic. An admin can turn it on under Settings → AI.": "Der KI-Chat ist für diese Praxis ausgeschaltet. Administratoren können ihn unter Einstellungen → KI einschalten.",
+  "The command bar is turned off for this clinic. An admin can turn it on under Settings → AI.": "Die Befehlsleiste ist für diese Praxis ausgeschaltet. Administratoren können sie unter Einstellungen → KI einschalten.",
+  "This month’s AI budget is used up. An admin can raise it under Settings → AI.": "Das KI-Budget für diesen Monat ist aufgebraucht. Administratoren können es unter Einstellungen → KI erhöhen."
 }

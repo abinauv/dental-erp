@@ -2833,12 +2833,8 @@
         "chatDesc": "Floating chat assistant on all pages",
         "commandLabel": "Command Bar (Ctrl+K)",
         "commandDesc": "Natural-language command execution",
-        "remindersLabel": "Auto Appointment Reminders",
-        "remindersDesc": "AI-triggered reminders before appointments",
         "briefingLabel": "Morning Briefing",
-        "briefingDesc": "Daily clinic summary sent to admins",
-        "riskLabel": "Patient Risk Scoring",
-        "riskDesc": "Automatic risk calculation on intake"
+        "briefingDesc": "Daily clinic summary sent to admins"
       },
       "modelPreference": "Model Preference",
       "model": {
@@ -2851,12 +2847,13 @@
       },
       "limitsHeading": "Limits & Guardrails",
       "financialLimit": "Financial Approval Limit ({currency})",
-      "financialLimitHint": "Transactions above this amount need manual approval",
+      "financialLimitHint": "Höhere Zahlungen und Rechnungen überlässt der Assistent Menschen",
       "monthlyBudget": "Monthly AI Budget ({currency})",
-      "monthlyBudgetHint": "Estimated OpenRouter cost cap per month",
+      "monthlyBudgetHint": "KI-Funktionen pausieren bis Monatsende, sobald die geschätzten Kosten diesen Betrag erreichen",
       "saving": "Saving…",
       "saveSettings": "Save Settings",
-      "savedCheck": "Saved ✓"
+      "savedCheck": "Saved ✓",
+      "saveFailed": "Speichern fehlgeschlagen. Bitte versuchen Sie es erneut."
     },
     "security": {
       "title": "Security Settings",
@@ -3228,7 +3225,9 @@
       "smsTestFailed": "Failed to send test SMS",
       "emailTestFailed": "Failed to send test email",
       "smsTestSuccess": "Test SMS sent successfully",
-      "emailTestSuccess": "Test email sent successfully"
+      "emailTestSuccess": "Test email sent successfully",
+      "secretSavedPlaceholder": "Gespeichert. Leer lassen, um den Wert zu behalten",
+      "reviewUrlInvalid": "Geben Sie den vollständigen Bewertungslink ein, beginnend mit https://"
     },
     "formsList": {
       "title": "Form Templates",
@@ -4159,9 +4158,7 @@
                 "Enable/disable individual features:",
                 "  — AI Chat Widget: Floating assistant on every page",
                 "  — Command Bar (Ctrl+K): Quick natural-language commands",
-                "  — Auto Reminders: AI-triggered appointment reminders",
                 "  — Morning Briefing: Daily summary for clinic admins",
-                "  — Patient Risk Scoring: Automatic risk assessment",
                 "Set your Model Preference: Economy (cheapest), Balanced, or Quality",
                 "Set your Monthly AI Budget limit (e.g., ₹500)",
                 "Click \"Save Settings\""
@@ -6725,7 +6722,9 @@
         "label": "Show staff",
         "prompt": "Show all staff members"
       }
-    }
+    },
+    "offTitle": "Der KI-Chat ist ausgeschaltet",
+    "offDescription": "Administratoren können ihn unter Einstellungen → KI einschalten."
   },
   "onboarding": {
     "steps": {
@@ -7062,13 +7061,13 @@
       "tokensUsed": "Tokens Used",
       "allTime": "All-time: {value}",
       "estimatedCost": "Estimated AI Cost",
-      "viaOpenRouter": "via OpenRouter",
       "thisMonth": "This Month",
       "allTimeLabel": "All-Time",
       "insightsGenerated": "Insights Generated",
       "topSkills": "Top Skills (this month)",
       "execCount": "{count}x",
-      "costsNote": "Costs are estimates based on logged token usage."
+      "costsNote": "Die Kosten sind Schätzungen nach Listenpreisen, umgerechnet in Ihre Währung.",
+      "ofBudget": "Monatsbudget: {amount}"
     },
     "auditMonitor": {
       "title": "Audit Log Intelligence",

@@ -41,6 +41,7 @@ export const NOT_AUDITED: Readonly<Record<string, string>> = {
   AIConversation: 'AI chat history; AI use is logged as AI_INTERACTION',
   AISkillExecution: 'AI working data',
   AIInsight: 'AI working data',
+  AIUsage: 'what the AI calls used and cost',
   PatientRiskScore: 'computed by the AI',
   DeviceDataLog: 'device readings',
   PushDevice: 'push notification registrations',

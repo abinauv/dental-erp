@@ -107,6 +107,7 @@ model Hospital {
   leaves                 Leave[]
   aiConversations        AIConversation[]
   aiSkillExecutions      AISkillExecution[]
+  aiUsage                AIUsage[]
   aiInsights             AIInsight[]
   patientRiskScores      PatientRiskScore[]
   patientPortalEnabled   Boolean                 @default(false)
@@ -2439,6 +2440,26 @@ model AISkillExecution {
   @@index([skill])
   @@index([status])
   @@index([createdAt])
+}
+
+/// One row per call to the AI provider, for the usage figures and the monthly
+/// budget (lib/ai/usage.ts).
+model AIUsage {
+  id           String   @id @default(cuid())
+  hospitalId   String
+  userId       String?
+  task         String   @db.VarChar(64)
+  provider     String   @db.VarChar(32)
+  model        String   @db.VarChar(191)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  // Null when the model's price isn't known (lib/ai/pricing.ts).
+  costUsd      Decimal? @db.Decimal(12, 6)
+  createdAt    DateTime @default(now())
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, createdAt])
 }
 
 model AIInsight {

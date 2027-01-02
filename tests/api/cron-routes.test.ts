@@ -63,6 +63,18 @@ const mockHospitals = [{ id: 'h1', name: 'Test Clinic' }]
 describe('GET /api/cron/briefing', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // No saved AI settings: the defaults apply.
+    vi.mocked(prisma.setting.findMany).mockResolvedValue([])
+  })
+
+  it('skips clinics that turned AI or the morning briefing off', async () => {
+    for (const key of ['ai_enabled', 'ai_morning_briefing']) {
+      vi.mocked(prisma.hospital.findMany).mockResolvedValue(mockHospitals as any)
+      vi.mocked(prisma.setting.findMany).mockResolvedValue([{ key, value: 'false' }] as any)
+      const res = await briefingGET(authedReq('briefing'))
+      expect((await res.json()).results).toEqual([{ hospitalId: 'h1', status: 'off' }])
+    }
+    expect(complete).not.toHaveBeenCalled()
   })
 
   it('returns 401 without auth header', async () => {

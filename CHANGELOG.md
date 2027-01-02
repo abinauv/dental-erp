@@ -41,6 +41,94 @@ before it are not itemized here; see the git history and the
 - **Check for birth dates in the future too**: patients born before 1950 whose file
   had two-digit years, as Excel often writes them in CSV files.
 
+## [3.3.2] - 2027-01-02
+
+A security release: please update as soon as you can. It closes two ways in which
+anyone with a login, whatever their role, could get at passwords and keys. No
+database migration.
+
+### Security
+
+- **Anyone signed in could get files from the server by email, its secret keys
+  included.** The email API accepted attachments by file path or web address. With
+  the keys, someone could sign in as an admin of any clinic on the server. An
+  attachment now has to bring its own content, at most ten per message, and the
+  mail connection refuses to read files or addresses. Affects 2.0.0 to 3.3.1.
+- **Anyone signed in could read and change the saved mail and SMS settings**,
+  passwords included. Reading and changing clinic settings now needs the admin role
+  on the server, not only in the menu. Affects 2.0.0 to 3.3.1.
+- The saved mail password and SMS key are no longer sent to the browser, not even
+  to admins. Settings → Communications says that one is saved; leave the field
+  blank to keep it. Changing the mail server or the username asks for the password
+  again. The JSON export under System Settings → Backup & Export leaves both out.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- **Has anyone you don't fully trust had a login, or can your server be reached from
+  the internet? Then replace these after updating**, because updating doesn't undo a
+  leak. The
+  [security advisories](https://github.com/abinauv/dental-erp/security/advisories)
+  have the exact steps and ways to look for misuse.
+  1. `NEXTAUTH_SECRET` in `.env`. Everyone has to sign in again.
+  2. Your mail password and SMS key, at the provider, then in Settings →
+     Communications.
+  3. The database passwords: in MySQL first, then in `.env`. Changing only `.env`
+     locks the app out of its database.
+  4. Payment gateway keys, at the provider. Put a new `ENCRYPTION_KEY` in `.env`
+     at the same time, then enter the new keys in Settings → Billing: the saved
+     ones can't be read after that change.
+  5. Any other password or key in `.env`, such as those for AI, file storage and
+     single sign-on.
+
+## [3.3.1] - 2027-01-01
+
+Fixes for the AI features: they follow each person's role, use models that still
+exist, and obey Settings → AI. If you use AI, please update soon. One database
+migration.
+
+### Security
+
+- **The AI chat and command bar ignored roles.** Any signed-in staff member could
+  ask them to record a payment, create an invoice, or show invoices, staff, stock
+  and treatments, whatever their role allows in the app. Both are now limited to
+  what the person can do on the app's own screens. The report builder and the AI
+  analysis of the audit log had the same gap and now follow the Reports page
+  (admins, accountants and doctors) and the audit log (admins).
+
+### Fixed
+
+- **The AI settings take effect.** Settings → AI saved them, but nothing read them,
+  and the page itself always showed the defaults. Turning AI, the chat
+  or the command bar off hides it and refuses requests; the morning briefing has
+  its own switch; economy, balanced and quality choose the size of model; payments
+  and invoices above the financial limit are left to people; and AI features pause
+  once the month's estimated cost reaches the budget. Two switches with nothing
+  behind them, for reminders and risk scoring, are gone.
+- **AI features through OpenRouter use current models.** Two of the three default
+  models were on their way out: Gemini 2.5 Pro, used for most features, is no
+  longer offered, and Claude Opus 4.5, used for clinical ones, stops working on
+  22 January 2027. The defaults are now Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
+- Long AI answers leave room for the model's thinking, so they aren't cut off.
+- The report builder, the morning briefing and other features that send the AI only
+  instructions didn't work with `AI_PROVIDER` set to `anthropic` or `bedrock`, and
+  long chats could fail there. Claude needs a message from the user first.
+- The usage figures on Settings → AI count every AI call, with an estimated cost
+  in the clinic's currency.
+
+### Upgrading
+
+- One migration, applied automatically by the Docker image:
+  `20270103120000_ai_usage`. It adds a table.
+- **Check Settings → AI.** What was saved there starts to apply. Where nothing was
+  saved, the values the page shows apply: a limit of 5,000 per AI transaction and
+  a budget of 10,000 a month, in your currency.
+- **Using OpenRouter?** What you send to the AI, patient details included, now goes
+  to Anthropic's models. Most of it went to Google's before. If you keep a list of
+  who processes your patients' data, or a data agreement, check it.
+- New and optional: `AI_PRICE_INPUT`, `AI_PRICE_OUTPUT` and `AI_USD_RATE`, for a
+  model or currency the app has no price or exchange rate for.
+
 ## [3.3.0] - 2027-01-01
 
 Tells admins when their installation needs a security update. Please update to

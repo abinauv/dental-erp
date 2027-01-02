@@ -74,6 +74,12 @@ describe('AI_MODELS', () => {
     })
   })
 
+  it('uses no model that is shut down or retiring', () => {
+    for (const tier of EXPECTED_TIERS) {
+      expect(AI_MODELS[tier].model).not.toMatch(/gemini-2\.5|opus-4\.5/)
+    }
+  })
+
   // 3. Clinical tier specifics
   describe('clinical tier', () => {
     const clinical = AI_MODELS.clinical

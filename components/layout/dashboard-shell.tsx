@@ -6,7 +6,7 @@ import { Sidebar } from './sidebar'
 import { MobileSidebar } from './mobile-sidebar'
 import { Header } from './header'
 import { SidebarProvider } from './sidebar-context'
-import { AIProvider } from '@/components/ai/ai-provider'
+import { AIProvider, type AIFeatures } from '@/components/ai/ai-provider'
 import { CommandBar } from '@/components/ai/command-bar'
 import { ChatWidget } from '@/components/ai/chat-widget'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -26,12 +26,20 @@ interface DashboardShellProps {
   }
   /** The installed version, so people can tell whether an update is for them. */
   version?: string
+  /** Which parts of the AI assistant are on (Settings → AI). */
+  aiFeatures?: AIFeatures
 }
 
-export function DashboardShell({ children, user, hospital, version }: DashboardShellProps) {
+export function DashboardShell({
+  children,
+  user,
+  hospital,
+  version,
+  aiFeatures = { chat: true, commandBar: true },
+}: DashboardShellProps) {
   const pathname = usePathname()
   return (
-    <AIProvider>
+    <AIProvider features={aiFeatures}>
       <SidebarProvider>
         <div className="flex h-screen overflow-hidden">
           {/* Sidebar - hidden on mobile */}
@@ -64,8 +72,8 @@ export function DashboardShell({ children, user, hospital, version }: DashboardS
           </div>
         </div>
       </SidebarProvider>
-      <CommandBar />
-      <ChatWidget />
+      {aiFeatures.commandBar && <CommandBar />}
+      {aiFeatures.chat && <ChatWidget />}
       <KeyboardShortcutHelp />
     </AIProvider>
   )

@@ -1,10 +1,16 @@
 /**
  * OpenRouter provider (default). OpenAI-compatible chat completions over HTTP;
- * model strings are OpenRouter identifiers (e.g. `google/gemini-2.5-pro`).
+ * model strings are OpenRouter identifiers (e.g. `anthropic/claude-sonnet-5.5`).
  */
 
-import type { AIProvider, ChatMessage, CompletionResponse } from '../provider'
-import type { ModelConfig } from '../models'
+import type {
+  AIProvider,
+  ChatMessage,
+  CompletionResponse,
+  CompletionUsage,
+  OnUsage,
+} from '../provider'
+import { SIZE_MODELS, THINKING_TOKENS, type ModelConfig } from '../models'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
 
@@ -19,6 +25,33 @@ function getHeaders(): Record<string, string> {
   }
 }
 
+function readUsage(usage: any): CompletionUsage {
+  return {
+    promptTokens: usage?.prompt_tokens || 0,
+    completionTokens: usage?.completion_tokens || 0,
+    totalTokens: usage?.total_tokens || 0,
+    // OpenRouter says what the call cost, in US dollars.
+    ...(typeof usage?.cost === 'number' ? { costUsd: usage.cost } : {}),
+  }
+}
+
+/**
+ * The model and how it should answer. Current Claude models refuse a
+ * `temperature` (HTTP 400); how long they think is set by `reasoning` instead:
+ * https://openrouter.ai/docs/use-cases/reasoning-tokens
+ */
+function modelParams(config: Partial<ModelConfig>) {
+  const model = config.model || SIZE_MODELS.standard
+  const maxTokens = config.maxTokens || 4096
+  return model.startsWith('anthropic/')
+    ? {
+        model,
+        max_tokens: maxTokens + THINKING_TOKENS,
+        reasoning: { effort: config.size === 'small' ? 'low' : 'medium' },
+      }
+    : { model, max_tokens: maxTokens, temperature: config.temperature ?? 0.7 }
+}
+
 async function complete(
   messages: ChatMessage[],
   config: Partial<ModelConfig> = {}
@@ -27,10 +60,8 @@ async function complete(
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || 'google/gemini-2.5-pro',
+      ...modelParams(config),
       messages,
-      max_tokens: config.maxTokens || 4096,
-      temperature: config.temperature ?? 0.7,
     }),
   })
 
@@ -41,27 +72,22 @@ async function complete(
   const data = await res.json()
   return {
     content: data.choices?.[0]?.message?.content || '',
-    usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      totalTokens: data.usage?.total_tokens || 0,
-    },
+    usage: readUsage(data.usage),
     model: data.model || config.model || 'unknown',
   }
 }
 
 async function streamResponse(
   messages: ChatMessage[],
-  config: Partial<ModelConfig> = {}
+  config: Partial<ModelConfig> = {},
+  onUsage?: OnUsage
 ): Promise<Response> {
   const res = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
-      model: config.model || 'google/gemini-2.5-pro',
+      ...modelParams(config),
       messages,
-      max_tokens: config.maxTokens || 4096,
-      temperature: config.temperature ?? 0.7,
       stream: true,
     }),
   })
@@ -90,6 +116,9 @@ async function streamResponse(
           }
           try {
             const parsed = JSON.parse(payload)
+            if (parsed.usage) {
+              onUsage?.(readUsage(parsed.usage), parsed.model || config.model || 'unknown')
+            }
             const content = parsed.choices?.[0]?.delta?.content
             if (content) {
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: content })}\n\n`))

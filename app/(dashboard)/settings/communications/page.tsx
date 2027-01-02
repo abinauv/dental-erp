@@ -28,6 +28,8 @@ export default function CommunicationSettingsPage() {
   // SMS Settings
   const [smsGateway, setSmsGateway] = useState('MSG91')
   const [smsApiKey, setSmsApiKey] = useState('')
+  // The server says whether a key is saved, never what it is.
+  const [smsApiKeySet, setSmsApiKeySet] = useState(false)
   const [smsSenderId, setSmsSenderId] = useState('')
   const [smsRoute, setSmsRoute] = useState('4')
   const [smsEnabled, setSmsEnabled] = useState(true)
@@ -38,6 +40,7 @@ export default function CommunicationSettingsPage() {
   const [emailSecure, setEmailSecure] = useState(false)
   const [emailUser, setEmailUser] = useState('')
   const [emailPassword, setEmailPassword] = useState('')
+  const [emailPasswordSet, setEmailPasswordSet] = useState(false)
   const [emailFromName, setEmailFromName] = useState('Your Dental Clinic')
   const [emailFromEmail, setEmailFromEmail] = useState('')
   const [emailReplyTo, setEmailReplyTo] = useState('')
@@ -71,7 +74,7 @@ export default function CommunicationSettingsPage() {
       // Load SMS settings
       if (data.sms) {
         setSmsGateway(data.sms.gateway || 'MSG91')
-        setSmsApiKey(data.sms.apiKey || '')
+        setSmsApiKeySet(data.sms.apiKey_set === true)
         setSmsSenderId(data.sms.senderId || '')
         setSmsRoute(data.sms.route || '4')
         setSmsEnabled(data.sms.enabled !== 'false' && data.sms.enabled !== false)
@@ -92,7 +95,7 @@ export default function CommunicationSettingsPage() {
         setEmailPort(data.email.smtp_port || '587')
         setEmailSecure(data.email.smtp_secure === 'true' || data.email.smtp_secure === true)
         setEmailUser(data.email.smtp_user || '')
-        setEmailPassword(data.email.smtp_password || '')
+        setEmailPasswordSet(data.email.smtp_password_set === true)
         setEmailFromName(data.email.from_name || 'Your Dental Clinic')
         setEmailFromEmail(data.email.from_email || '')
         setEmailReplyTo(data.email.replyTo || '')
@@ -115,7 +118,7 @@ export default function CommunicationSettingsPage() {
     try {
       const settings = {
         gateway: smsGateway,
-        apiKey: smsApiKey,
+        ...(smsApiKey && { apiKey: smsApiKey }),
         senderId: smsSenderId,
         route: smsRoute,
         enabled: smsEnabled,
@@ -142,6 +145,8 @@ export default function CommunicationSettingsPage() {
         title: t('success'),
         description: t('smsSaved'),
       })
+      if (smsApiKey) setSmsApiKeySet(true)
+      setSmsApiKey('')
     } catch (error: any) {
       toast({
         title: t('error'),
@@ -161,7 +166,7 @@ export default function CommunicationSettingsPage() {
         smtp_port: emailPort,
         smtp_secure: emailSecure,
         smtp_user: emailUser,
-        smtp_password: emailPassword,
+        ...(emailPassword && { smtp_password: emailPassword }),
         from_name: emailFromName,
         from_email: emailFromEmail,
         replyTo: emailReplyTo,
@@ -189,6 +194,8 @@ export default function CommunicationSettingsPage() {
         title: t('success'),
         description: t('emailSaved'),
       })
+      if (emailPassword || !emailHost) setEmailPasswordSet(!!emailPassword)
+      setEmailPassword('')
     } catch (error: any) {
       toast({
         title: t('error'),
@@ -293,6 +300,10 @@ export default function CommunicationSettingsPage() {
   }
 
   const handleSaveReviewSettings = async () => {
+    if (googleReviewUrl && !/^https?:\/\//i.test(googleReviewUrl)) {
+      toast({ title: t('error'), description: t('reviewUrlInvalid'), variant: 'destructive' })
+      return
+    }
     setLoading(true)
     try {
       const settings = {
@@ -396,7 +407,10 @@ export default function CommunicationSettingsPage() {
                   <Input
                     id="sms-api-key"
                     type="password"
-                    placeholder={t('apiKeyPlaceholder')}
+                    autoComplete="off"
+                    placeholder={
+                      smsApiKeySet ? t('secretSavedPlaceholder') : t('apiKeyPlaceholder')
+                    }
                     value={smsApiKey}
                     onChange={(e) => setSmsApiKey(e.target.value)}
                   />
@@ -509,7 +523,12 @@ export default function CommunicationSettingsPage() {
                     <Input
                       id="email-password"
                       type="password"
-                      placeholder={t('smtpPasswordPlaceholder')}
+                      autoComplete="off"
+                      placeholder={
+                        emailPasswordSet
+                          ? t('secretSavedPlaceholder')
+                          : t('smtpPasswordPlaceholder')
+                      }
                       value={emailPassword}
                       onChange={(e) => setEmailPassword(e.target.value)}
                     />
