@@ -6,9 +6,9 @@ import {
   APPOINTMENT_TYPE_ALIASES,
   PAYMENT_METHOD_ALIASES,
   resolveEnum,
-  parseDate,
   coerceValue,
 } from '@/lib/import/schema-definitions'
+import { parseDate } from '@/lib/import/dates'
 import type { FieldDefinition } from '@/lib/import/schema-definitions'
 
 // ---------------------------------------------------------------------------
@@ -157,29 +157,29 @@ describe('parseDate', () => {
   it('parses ISO format (YYYY-MM-DD)', () => {
     const d = parseDate('2025-02-17')
     expect(d).toBeTruthy()
-    expect(d!.getFullYear()).toBe(2025)
-    expect(d!.getMonth()).toBe(1) // 0-indexed
-    expect(d!.getDate()).toBe(17)
+    expect(d!.getUTCFullYear()).toBe(2025)
+    expect(d!.getUTCMonth()).toBe(1) // 0-indexed
+    expect(d!.getUTCDate()).toBe(17)
   })
 
   it('parses DD/MM/YYYY (Indian format)', () => {
     const d = parseDate('17/02/2025')
     expect(d).toBeTruthy()
-    expect(d!.getFullYear()).toBe(2025)
-    expect(d!.getMonth()).toBe(1)
-    expect(d!.getDate()).toBe(17)
+    expect(d!.getUTCFullYear()).toBe(2025)
+    expect(d!.getUTCMonth()).toBe(1)
+    expect(d!.getUTCDate()).toBe(17)
   })
 
   it('parses DD-MM-YYYY', () => {
     const d = parseDate('17-02-2025')
     expect(d).toBeTruthy()
-    expect(d!.getDate()).toBe(17)
+    expect(d!.getUTCDate()).toBe(17)
   })
 
   it('parses DD MMM YYYY (e.g., 17 Feb 2025)', () => {
     const d = parseDate('17 Feb 2025')
     expect(d).toBeTruthy()
-    expect(d!.getFullYear()).toBe(2025)
+    expect(d!.getUTCFullYear()).toBe(2025)
   })
 
   it('returns null for empty string', () => {
@@ -197,8 +197,8 @@ describe('parseDate', () => {
   it('handles single-digit day/month', () => {
     const d = parseDate('1/2/2025')
     expect(d).toBeTruthy()
-    expect(d!.getDate()).toBe(1)
-    expect(d!.getMonth()).toBe(1)
+    expect(d!.getUTCDate()).toBe(1)
+    expect(d!.getUTCMonth()).toBe(1)
   })
 })
 

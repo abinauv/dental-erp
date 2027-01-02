@@ -55,8 +55,57 @@ describe('parseFile — CSV', () => {
     const csv = 'Item,Price,Qty\nWidget,1500.50,10\nGadget,2999,5'
     const result = await parseFile(Buffer.from(csv), 'csv')
 
-    expect(result.rows[0].Price).toBe('1500.5')
+    expect(result.rows[0].Price).toBe('1500.50')
     expect(result.rows[0].Qty).toBe('10')
+  })
+
+  it('leaves values as they are written', async () => {
+    const values = [
+      '0442345678', // a landline: the 0 belongs to it
+      '+919876543210',
+      '007',
+      '12345678901234567890',
+      '03-04-2020',
+      '25-04-2020',
+      '=1+1',
+      '#N/A',
+      'TRUE',
+      'आरती',
+      'Großhändler',
+    ]
+    const csv = `Value,Other\r\n${values.map((v) => `${v},x`).join('\r\n')}\r\n`
+    const result = await parseFile(Buffer.from(csv), 'csv')
+    expect(result.rows.map((r) => r.Value)).toEqual(values)
+  })
+
+  it('writes out numbers Excel shortened', async () => {
+    const result = await parseFile(Buffer.from('Amount,Code\n1.25E+06,12E3\n-1.5E+10,1E'), 'csv')
+    expect(result.rows).toEqual([
+      { Amount: '1250000', Code: '12E3' },
+      { Amount: '-15000000000', Code: '1E' },
+    ])
+  })
+
+  it('handles quotes, line breaks in cells, a byte order mark and short rows', async () => {
+    const csv = '\uFEFF"Name","Note, if any",Last\n"A ""B"" C","two\nlines",z\nonly\n"x","y",\n,,\n'
+    const result = await parseFile(Buffer.from(csv), 'csv')
+    expect(result.columns).toEqual(['Name', 'Note, if any', 'Last'])
+    expect(result.rows).toEqual([
+      { Name: 'A "B" C', 'Note, if any': 'two\nlines', Last: 'z' },
+      { Name: 'only', 'Note, if any': '', Last: '' },
+      { Name: 'x', 'Note, if any': 'y', Last: '' },
+    ])
+  })
+
+  it('leaves out columns without a header', async () => {
+    const result = await parseFile(Buffer.from('Name,,City\nAsha,stray,Salem'), 'csv')
+    expect(result.rows).toEqual([{ Name: 'Asha', City: 'Salem' }])
+  })
+
+  it('says so when a quote is never closed', async () => {
+    await expect(parseFile(Buffer.from('Name,City\n"Asha,Salem'), 'csv')).rejects.toThrow(
+      'never closed, in row 2'
+    )
   })
 
   it('skips empty rows', async () => {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getStorage, toStorageKey } from '@/lib/storage'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { fileDates, unclearDateWarning } from '@/lib/import/dates'
 import { parseFile } from '@/lib/import/parsers'
 import { ENTITY_SCHEMAS, coerceValue } from '@/lib/import/schema-definitions'
 import { logger } from '@/lib/logger'
@@ -64,9 +65,27 @@ export async function POST(req: NextRequest) {
       if (targetField) reverseMap[targetField as string] = sourceCol
     }
 
+    // How each column of dates is written
+    const clinic = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { country: true },
+    })
+    const dates = fileDates(schema.fields, parsed.rows, reverseMap, clinic?.country)
+
     // Validate each row
     const errors: ValidationError[] = []
     const transformedPreview: Record<string, any>[] = []
+
+    for (const [field, column] of Object.entries(dates)) {
+      if (!column.unclear) continue
+      errors.push({
+        row: column.unclear.index + 1,
+        field,
+        value: column.unclear.value,
+        message: unclearDateWarning(column.unclear.value, column.order),
+        severity: 'warning',
+      })
+    }
 
     for (let i = 0; i < parsed.rows.length; i++) {
       const sourceRow = parsed.rows[i]
@@ -85,7 +104,7 @@ export async function POST(req: NextRequest) {
           rawValue = sourceRow[sourceCol]
         }
 
-        const { value, error: coerceError } = coerceValue(rawValue, field)
+        const { value, error: coerceError } = coerceValue(rawValue, field, dates[field.name]?.order)
         transformedRow[field.name] = value
 
         if (coerceError) {
