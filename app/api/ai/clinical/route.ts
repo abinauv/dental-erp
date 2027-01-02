@@ -22,7 +22,7 @@ import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
 import { allergyRecord } from '@/lib/allergies'
-import { medicalAccess } from '@/lib/medical-history'
+import { medicalAccess, medicalNotes, medicalWords } from '@/lib/medical-history'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -93,7 +93,10 @@ async function patientSummary(hospitalId: string, body: Record<string, unknown>)
   if (!patientId)
     return NextResponse.json({ error: await translateError('patientId required') }, { status: 400 })
 
-  const patient = await prisma.patient.findFirst({ where: { id: patientId, hospitalId } })
+  const patient = await prisma.patient.findFirst({
+    where: { id: patientId, hospitalId },
+    include: { medicalHistory: true },
+  })
   if (!patient)
     return NextResponse.json({ error: await translateError('Patient not found') }, { status: 404 })
 
@@ -138,8 +141,9 @@ async function patientSummary(hospitalId: string, body: Record<string, unknown>)
       .slice(0, 3)
       .map((t) => ({ status: t.status, createdAt: t.createdAt })),
     outstandingBalance,
-    riskScore: riskScores[0]?.overallScore ?? null,
-    riskFactors: riskScores[0]?.factors ?? null,
+    medicalHistory: medicalNotes(patient.medicalHistory, 'full'),
+    riskScore: riskScores[0]?.overallScore ?? 'not calculated',
+    riskFactors: riskScores[0]?.factors ?? 'not calculated',
   }
 
   try {
@@ -148,7 +152,7 @@ async function patientSummary(hospitalId: string, body: Record<string, unknown>)
         {
           role: 'system',
           content:
-            'Generate a concise 360° patient summary for a dental clinic. Include key demographics, visit history, financial status, and clinical flags.\n\nOutput valid JSON ONLY (no markdown, no explanation):\n{"summary":"one-paragraph overview","highlights":["key point 1","key point 2"],"flags":["allergy or risk 1"],"lastVisit":"human-readable date or \'No recent visit\'","nextAction":"recommended next step"}',
+            'Generate a concise 360° patient summary for a dental clinic. Include key demographics, visit history, financial status, and clinical flags. "Not recorded" means that nobody wrote it down: flag it as something to ask, and never turn it into "none", "no allergies" or "healthy".\n\nOutput valid JSON ONLY (no markdown, no explanation):\n{"summary":"one-paragraph overview","highlights":["key point 1","key point 2"],"flags":["allergy or risk 1"],"lastVisit":"human-readable date or \'No recent visit\'","nextAction":"recommended next step"}',
         },
         { role: 'user', content: JSON.stringify(snapshot) },
       ],
@@ -225,54 +229,29 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
   }
 }
 
-function recordedIllnesses(history: MedicalHistory) {
-  return [
-    history.isPregnant &&
-      `Pregnant${history.pregnancyWeeks ? ` (${history.pregnancyWeeks} weeks)` : ''}`,
-    history.hasBleedingDisorder && 'Bleeding disorder',
-    history.hasHeartDisease && `Heart disease: ${history.heartCondition ?? 'no details'}`,
-    history.hasHypertension && 'High blood pressure',
-    history.hasDiabetes && `Diabetes: ${history.diabetesType ?? 'no details'}`,
-    history.hasAsthma && 'Asthma',
-    history.hasThyroid && `Thyroid disorder: ${history.thyroidType ?? 'no details'}`,
-    history.hasHepatitis && `Hepatitis: ${history.hepatitisType ?? 'no details'}`,
-    history.hasHiv && 'HIV',
-    history.hasEpilepsy && 'Epilepsy',
-    history.otherConditions,
-  ].filter(Boolean)
-}
-
 /** What matters for choosing a drug. */
 function recordedHistory(history: MedicalHistory) {
-  const allergies = allergyRecord(history)
-  const illnesses = recordedIllnesses(history)
+  const { allergies, illnesses, medicines } = medicalWords(history)
+  const { drug, food, material } = allergyRecord(history)
   return {
-    allergies: {
-      ALLERGIC: {
-        drugs: allergies.drug ?? 'not named',
-        others: [allergies.food, allergies.material].filter(Boolean),
-      },
-      NONE_KNOWN: 'none known, the patient was asked',
-      NOT_RECORDED: 'not recorded',
-    }[allergies.status],
+    allergies:
+      drug || food || material
+        ? { drugs: drug ?? 'not named', others: [food, material].filter(Boolean) }
+        : allergies,
     illnesses: illnesses.length ? illnesses : 'not recorded',
-    takes: history.currentMedications || 'not recorded',
+    takes: medicines ?? 'not recorded',
   }
 }
 
-/**
- * Which parts could be checked. Allergies are recorded on their own, so a
- * history can exist and still say nothing about illnesses.
- */
+/** Which parts could be checked. Each is recorded, or not, on its own. */
 function checkedAgainst(history: MedicalHistory | null) {
-  const allergiesRecorded = allergyRecord(history).status !== 'NOT_RECORDED'
-  const illnessesRecorded =
-    !!history && (recordedIllnesses(history).length > 0 || !!history.currentMedications)
-  return {
-    historyRecorded: allergiesRecorded || illnessesRecorded,
-    allergiesRecorded,
-    illnessesRecorded,
+  const { illnesses, medicines } = medicalWords(history)
+  const recorded = {
+    allergiesRecorded: allergyRecord(history).status !== 'NOT_RECORDED',
+    illnessesRecorded: illnesses.length > 0,
+    medicinesRecorded: !!medicines,
   }
+  return { historyRecorded: Object.values(recorded).includes(true), ...recorded }
 }
 
 // ---------------------------------------------------------------------------

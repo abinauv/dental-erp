@@ -194,13 +194,13 @@ describe('patient page', () => {
 
   it('says so when the history has nothing in it', async () => {
     await page({ ...none })
-    expect(await screen.findByText('No illnesses or medicines recorded')).toBeInTheDocument()
+    expect(await screen.findByText(/Illnesses and medicines are not recorded/)).toBeInTheDocument()
   })
 
   it('tells a role without access that the history is not shown, not that there is none', async () => {
     await page(undefined, 'none')
     expect(await screen.findByText(/isn't shown to your role/)).toBeInTheDocument()
-    expect(screen.queryByText('No illnesses or medicines recorded')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Illnesses and medicines are not recorded/)).not.toBeInTheDocument()
   })
 })
 

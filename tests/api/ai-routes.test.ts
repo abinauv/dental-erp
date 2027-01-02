@@ -1445,7 +1445,7 @@ describe('POST /api/ai/clinical', () => {
       })
     })
 
-    it('says which half of the history nobody asked about', async () => {
+    it('says which part of the history is not recorded', async () => {
       const ask = async (medicalHistory: object) => {
         const { body } = await check({ age: 40, medicalHistory }, SAFE)
         const { allergiesRecorded, illnessesRecorded, historyRecorded } = body.data
@@ -1456,14 +1456,14 @@ describe('POST /api/ai/clinical', () => {
       expect(await ask({ hasAllergies: false, allergiesAskedAt })).toMatchObject({
         allergiesRecorded: true,
         illnessesRecorded: false,
-        allergies: 'none known, the patient was asked',
+        allergies: expect.stringMatching(/^No known allergies, the patient was asked on 20/),
         illnesses: 'not recorded',
         takes: 'not recorded',
       })
       expect(await ask({ hasDiabetes: true })).toMatchObject({
         allergiesRecorded: false,
         illnessesRecorded: true,
-        allergies: 'not recorded',
+        allergies: 'Allergies not recorded, so not known',
       })
       expect(await ask({ hasAllergies: true, materialAllergies: 'Latex' })).toMatchObject({
         allergies: { drugs: 'not named', others: ['Latex'] },

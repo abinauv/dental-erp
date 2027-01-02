@@ -103,7 +103,9 @@ describe('POST /api/ai/analyze', () => {
     mockOpenRouter.complete.mockRejectedValue(new Error('away'))
     await mod.POST(makeRequest({ type: 'risk_score', patientId: 'p1' }))
     const prompt = mockOpenRouter.complete.mock.calls.at(-1)[0][0].content
-    expect(prompt).toContain('Allergies: none known\nIllnesses and medicines: not recorded')
+    expect(prompt).toMatch(
+      /No known allergies, the patient was asked on 20\S+\nIllnesses: not recorded\nMedicines: not recorded\nSmoking and alcohol: not recorded/
+    )
   })
 
   it('calculates risk score with AI and persists it', async () => {

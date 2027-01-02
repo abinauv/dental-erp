@@ -62,8 +62,8 @@ describe('the medical history on a page', () => {
 
   it('keeps "nothing recorded" and "no risks recorded" apart', () => {
     expect(shownTo('LAB_TECH', null)).toContain("aren't known")
-    expect(shownTo('LAB_TECH', NOTHING)).toContain('No infection risks are recorded.')
-    expect(shownTo('DOCTOR', null)).toBe('No illnesses or medicines recorded')
+    expect(shownTo('LAB_TECH', NOTHING)).toContain('Nobody has recorded an infection risk.')
+    expect(shownTo('DOCTOR', null)).toBe(en.patients.detail.nothingRecorded)
   })
 
   it('shows a doctor only the infection risks on a lab order, without a word about their role', () => {

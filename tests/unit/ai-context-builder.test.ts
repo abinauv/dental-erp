@@ -303,9 +303,17 @@ describe('buildContext', () => {
       [{ isPregnant: true, pregnancyWeeks: 16 }, 'Pregnant (16 weeks)'],
       [{ isPregnant: true }, 'Pregnant'],
       [{ hasBleedingDisorder: true }, 'Bleeding disorder'],
-      [{}, 'recorded, with no allergies or illnesses in it'],
-    ])('names %j', async (history, expected) => {
-      expect(await medical(history)).toBe(expected)
+    ])('names %j, and that the rest is not recorded', async (history, expected) => {
+      const text = await medical(history)
+      expect(text).toContain(expected)
+      expect(text).toMatch(/medicines not recorded, so not known\. .*Ask the patient\.$/)
+      expect(text.startsWith('Allergies: ')).toBe('drugAllergies' in history)
+    })
+
+    it('never takes an empty record for "none"', async () => {
+      expect(await medical({})).toBe(
+        'Allergies not recorded, so not known, illnesses not recorded, so not known, medicines not recorded, so not known. Not recorded means that nobody wrote it down. Ask the patient.'
+      )
     })
 
     it('names everything that is recorded', async () => {

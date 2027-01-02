@@ -105,12 +105,13 @@ describe('medicalNotes, for the AI', () => {
 
   it('tells "nobody asked" from "none known"', () => {
     const blank = { hasAllergies: false, hasHepatitis: false }
-    const asked = { ...blank, allergiesAskedAt: new Date() }
+    const asked = { ...blank, allergiesAskedAt: new Date('2027-01-05T09:00:00Z') }
     for (const role of ['DOCTOR', 'LAB_TECH']) {
-      expect(notes(role, blank as any)).toMatch(/^Allergies not recorded, ask the patient, no /)
-      expect(notes(role, asked as any)).toMatch(/^No known allergies, the patient was asked, no /)
+      expect(notes(role, blank as any)).toMatch(/^Allergies not recorded, so not known/)
+      expect(notes(role, asked as any)).toMatch(
+        /^No known allergies, the patient was asked on 2027-01-05, .* not recorded, so not known/
+      )
       expect(notes(role, { ...blank, hasAllergies: true } as any)).toMatch(/^Allergic, but to what/)
-      expect(notes(role, asked as any)).toMatch(/does not mean that there are none/)
     }
   })
 

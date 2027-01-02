@@ -12,6 +12,10 @@ import { useToast } from '@/hooks/use-toast'
 import VideoRoom from '@/components/video/video-room'
 import { ArrowLeft, Video, User, Phone, XCircle, Loader2 } from 'lucide-react'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
+import { MedicalHistorySummary } from '@/components/patients/medical-history-summary'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
+import type { MedicalAccess } from '@/lib/medical-history'
 
 interface Consultation {
   id: string
@@ -32,13 +36,8 @@ interface Consultation {
     email: string | null
     dateOfBirth: string | null
     gender: string | null
-    medicalHistory: {
-      hasAllergies: boolean
-      drugAllergies: string | null
-      hasDiabetes: boolean
-      hasHypertension: boolean
-      hasHeartDisease: boolean
-    } | null
+    medicalAccess: MedicalAccess
+    medicalHistory?: Partial<MedicalHistory> | null
   }
   doctor: {
     id: string
@@ -303,29 +302,16 @@ export default function DoctorVideoPage({ params }: { params: Promise<{ id: stri
                 {consultation.patient.gender.toLowerCase()}
               </div>
             )}
-            {consultation.patient.medicalHistory && (
-              <div className="pt-2 border-t space-y-1">
-                <p className="text-xs font-medium text-muted-foreground uppercase">
-                  {t('medicalAlerts')}
-                </p>
-                {consultation.patient.medicalHistory.hasAllergies && (
-                  <p className="text-xs text-red-600">
-                    {t('allergies', {
-                      value: consultation.patient.medicalHistory.drugAllergies || t('allergiesYes'),
-                    })}
-                  </p>
-                )}
-                {consultation.patient.medicalHistory.hasDiabetes && (
-                  <p className="text-xs text-orange-600">{t('diabetes')}</p>
-                )}
-                {consultation.patient.medicalHistory.hasHypertension && (
-                  <p className="text-xs text-orange-600">{t('hypertension')}</p>
-                )}
-                {consultation.patient.medicalHistory.hasHeartDisease && (
-                  <p className="text-xs text-red-600">{t('heartDisease')}</p>
-                )}
-              </div>
-            )}
+            <PatientAllergies patientId={consultation.patient.id} className="static" />
+            <div className="pt-2 border-t space-y-1 text-sm">
+              <p className="text-xs font-medium text-muted-foreground uppercase">
+                {t('medicalAlerts')}
+              </p>
+              <MedicalHistorySummary
+                access={consultation.patient.medicalAccess}
+                history={consultation.patient.medicalHistory}
+              />
+            </div>
             <Link href={`/patients/${consultation.patient.id}`}>
               <Button variant="link" className="px-0 h-auto text-sm">
                 {t('viewFullProfile')}

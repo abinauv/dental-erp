@@ -93,42 +93,51 @@ export function withoutClinicalText<T extends object>(treatment: T, role: string
   ) as T
 }
 
-/** The allergies as a note, which never takes "nobody asked" for "none". */
-function allergyNote(history: Partial<MedicalHistory>): string {
-  const { status, drug, food, material } = allergyRecord(history)
-  const substances = [drug, food, material].filter(Boolean)
-  return {
-    ALLERGIC: substances.length
-      ? `Allergies: ${substances.join('; ')}`
-      : 'Allergic, but to what is not recorded',
-    NONE_KNOWN: 'No known allergies, the patient was asked',
-    NOT_RECORDED: 'Allergies not recorded, ask the patient',
-  }[status]
-}
-
-/** The rest of what is recorded, as short notes. Only what is in the object it gets. */
-function medicalFlags(history: Partial<MedicalHistory>): string[] {
+/**
+ * A history in words, part by part, for the AI and for the checks that use it.
+ *
+ * An empty field is "not recorded", never "none": no page asks for illnesses or
+ * medicines, and nothing says whether somebody did. Only for allergies is it known
+ * that somebody asked (lib/allergies.ts).
+ */
+export function medicalWords(history: Partial<MedicalHistory> | null | undefined) {
+  const h = history ?? {}
   const detail = (text: string | null | undefined) => (text ? ` (${text})` : '')
-  return [
-    history.hasDiabetes && `Diabetes${detail(history.diabetesType)}`,
-    history.hasHypertension && 'Hypertension',
-    history.hasHeartDisease && `Heart disease${detail(history.heartCondition)}`,
-    history.hasBleedingDisorder && 'Bleeding disorder',
-    history.hasAsthma && 'Asthma',
-    history.hasThyroid && `Thyroid disorder${detail(history.thyroidType)}`,
-    history.hasHepatitis && `Hepatitis${detail(history.hepatitisType)}`,
-    history.hasHiv && 'HIV',
-    history.hasEpilepsy && 'Epilepsy',
-    history.isPregnant &&
-      `Pregnant${detail(history.pregnancyWeeks ? `${history.pregnancyWeeks} weeks` : null)}`,
-    history.otherConditions?.trim(),
-  ].filter((flag): flag is string => !!flag)
+  const { status, drug, food, material, askedAt } = allergyRecord(h)
+  const substances = [drug, food, material].filter(Boolean).join('; ')
+  const infections = [
+    h.hasHepatitis && `Hepatitis${detail(h.hepatitisType)}`,
+    h.hasHiv && 'HIV',
+  ].filter((note): note is string => !!note)
+  return {
+    allergies: {
+      ALLERGIC: substances
+        ? `Allergies: ${substances}`
+        : 'Allergic, but to what is not recorded, so not known',
+      NONE_KNOWN: `No known allergies, the patient was asked on ${askedAt?.slice(0, 10)}`,
+      NOT_RECORDED: 'Allergies not recorded, so not known',
+    }[status],
+    infections,
+    illnesses: [
+      h.hasDiabetes && `Diabetes${detail(h.diabetesType)}`,
+      h.hasHypertension && 'Hypertension',
+      h.hasHeartDisease && `Heart disease${detail(h.heartCondition)}`,
+      h.hasBleedingDisorder && 'Bleeding disorder',
+      h.hasAsthma && 'Asthma',
+      h.hasThyroid && `Thyroid disorder${detail(h.thyroidType)}`,
+      ...infections,
+      h.hasEpilepsy && 'Epilepsy',
+      h.isPregnant && `Pregnant${detail(h.pregnancyWeeks ? `${h.pregnancyWeeks} weeks` : null)}`,
+      h.otherConditions?.trim(),
+    ].filter((note): note is string => !!note),
+    medicines: h.currentMedications?.trim() || null,
+  }
 }
 
 /**
  * The history in a sentence, for the AI and for what it answers. `history` is what
  * medicalHistoryFor left for the role, so the sentence says what is missing and
- * why, and never passes off "not shown" as "nothing recorded".
+ * why, and never passes off "not shown" as "nothing recorded", or that as "none".
  */
 export function medicalNotes(
   history: Partial<MedicalHistory> | null | undefined,
@@ -137,15 +146,25 @@ export function medicalNotes(
   if (access === 'none') {
     return 'not shown to this role, allergies included. Whether something is recorded is not shown either.'
   }
-  const flags = history ? medicalFlags(history) : []
-  const nothing =
-    access === 'full'
-      ? 'no illnesses recorded, which does not mean that there are none'
-      : 'no infection risks recorded, which does not mean that there are none'
-  const recorded = history
-    ? [allergyNote(history), ...(flags.length ? flags : [nothing])].join(', ')
-    : 'nothing recorded yet, which does not mean that there is nothing. Ask the patient.'
-  return access === 'full'
-    ? recorded
-    : `${recorded}. This role sees only allergies and infection risks (hepatitis, HIV). Anything else is not shown to it.`
+  const { allergies, infections, illnesses, medicines } = medicalWords(history)
+  const missing = (what: string) => `${what} not recorded, so not known`
+  const parts = !history
+    ? ['nothing recorded yet']
+    : access === 'full'
+      ? [
+          allergies,
+          ...(illnesses.length ? illnesses : [missing('illnesses')]),
+          ...(medicines ? [] : [missing('medicines')]),
+        ]
+      : [allergies, ...(infections.length ? infections : [missing('infection risks')])]
+  const gaps = !history || parts.some((part) => part.endsWith('not known'))
+  return [
+    parts.join(', '),
+    gaps && 'Not recorded means that nobody wrote it down. Ask the patient',
+    access === 'alerts' &&
+      'This role sees only allergies and infection risks (hepatitis, HIV). Anything else is not shown to it',
+  ]
+    .filter(Boolean)
+    .join('. ')
+    .concat(gaps || access === 'alerts' ? '.' : '')
 }

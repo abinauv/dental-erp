@@ -62,8 +62,11 @@ offered through Razorpay only. One small database migration.
 
 - **Prescriptions never showed the patient's allergies**, neither while writing one nor
   on a saved one.
-- The AI drug check and risk score treated "nobody asked" like "nothing found" as soon as
-  any medical history existed. They now say which part hasn't been recorded.
+- **An empty medical history no longer reads like a clean one.** As soon as any record
+  existed, the AI chat, the drug check, the risk score and the patient's page took empty
+  fields for "no allergies" and "no illnesses". They now say "not recorded", part by
+  part, and the drug check is green only when allergies, illnesses and medicines are all
+  recorded. Video consultations show the whole history instead of a few illnesses.
 - **Consent forms in the patient portal were cut off at the right edge on phones.** The
   signature field was wider than the screen, and pushed the text out of view.
 - The app's icon and the file that describes it to phones were missing or led to the
@@ -82,8 +85,9 @@ offered through Razorpay only. One small database migration.
   that patients gave on an intake form are still found under Forms on the patient's page;
   they aren't taken over by themselves.
 - The update adds one column to the database, for the date on which somebody asked.
-  `docker compose up -d` does that by itself, and changes nothing that is there. No
-  configuration changes.
+  `docker compose up -d` does that by itself. It also clears the AI summaries of
+  patients, which may have said "no allergies"; the next visit to the patient's page
+  writes a new one. No configuration changes.
 - **Accountants and lab technicians see less of a patient's record now.** If someone
   needs the whole history for their work, an admin can change their role under Staff.
 - **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your

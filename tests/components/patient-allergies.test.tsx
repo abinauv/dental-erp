@@ -191,7 +191,9 @@ describe('who sees what', () => {
     answer(nothing, clean)
     as('LAB_TECH')
     await waitFor(() => expect(risks()).toHaveAttribute('data-infections', 'NOT_RECORDED'))
-    expect(risks()).toHaveTextContent('No infection risks are recorded. Maybe nobody asked')
+    expect(risks()).toHaveTextContent(
+      "Nobody has recorded an infection risk. That doesn't mean there is none."
+    )
     // The lab doesn't see the patient
     expect(both()).toHaveTextContent('Allergies not recorded. Ask the doctor or the front desk.')
   })

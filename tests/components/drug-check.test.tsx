@@ -75,17 +75,16 @@ describe('the drug check in the treatment form', () => {
     const { type } = renderForm()
     type('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
-    expect(await screen.findByText(/No medical history is recorded/)).toBeTruthy()
+    expect(await screen.findByText(/Nothing is recorded about this patient/)).toBeTruthy()
   })
 
-  it('says which half of the history nobody asked about', async () => {
+  it('says which part of the history is not recorded, and is green only when all is', async () => {
+    const all = { allergiesRecorded: true, illnessesRecorded: true, medicinesRecorded: true }
     for (const [recorded, warning] of [
-      [{ allergiesRecorded: false, illnessesRecorded: true }, /Allergies are not recorded/],
-      [
-        { allergiesRecorded: true, illnessesRecorded: false },
-        /Nothing is recorded about illnesses/,
-      ],
-      [{ allergiesRecorded: true, illnessesRecorded: true }, null],
+      [{ ...all, allergiesRecorded: false }, /Allergies are not recorded/],
+      [{ ...all, illnessesRecorded: false }, /Illnesses are not recorded/],
+      [{ ...all, medicinesRecorded: false }, /not recorded which medicines/],
+      [all, null],
     ] as const) {
       fetchMock.mockResolvedValue(
         answer({ safe: true, interactions: [], historyRecorded: true, ...recorded })
@@ -93,9 +92,14 @@ describe('the drug check in the treatment form', () => {
       const { type } = renderForm()
       type('Paracetamol')
       fireEvent.click(screen.getByRole('button', { name: 'Check' }))
-      expect(await screen.findByText(SAFE)).toBeTruthy()
-      if (warning) expect(screen.getByText(warning)).toBeTruthy()
-      else expect(screen.queryByText(/Ask first/)).toBeNull()
+      if (warning) {
+        expect(await screen.findByText(warning)).toBeTruthy()
+        expect(screen.getByText(/^Incomplete check/)).toBeTruthy()
+        expect(screen.queryByText(SAFE)).toBeNull()
+      } else {
+        expect(await screen.findByText(SAFE)).toBeTruthy()
+        expect(screen.queryByText(/Ask first/)).toBeNull()
+      }
       cleanup()
     }
   })

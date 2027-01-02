@@ -1074,9 +1074,10 @@
       "alertsTitle": "Infection risks",
       "notShown": "The medical history isn't shown to your role. That says nothing about whether something is recorded.",
       "alertsOnly": "Your role sees only allergies and infection risks. Ask the dentist about anything else.",
-      "noAlerts": "No infection risks are recorded. Maybe nobody asked: that doesn't mean there are none.",
-      "alertsUnknown": "No medical history is recorded, so infection risks aren't known. Ask the dentist.",
-      "infectionRisks": "Infection risks"
+      "noAlerts": "Nobody has recorded an infection risk. That doesn't mean there is none.",
+      "alertsUnknown": "Nothing is recorded about this patient's health, so infection risks aren't known. Ask the dentist.",
+      "infectionRisks": "Infection risks",
+      "notRecorded": "Not recorded. Ask the patient."
     },
     "gender": {
       "all": "All Genders",
@@ -1222,7 +1223,7 @@
       "medicalHistory": "Medical History",
       "chronicConditions": "Chronic Conditions",
       "currentMedications": "Current Medications",
-      "noIllnesses": "No illnesses or medicines recorded",
+      "nothingRecorded": "Illnesses and medicines are not recorded. That doesn't mean there are none.",
       "timelineTitle": "Patient Timeline",
       "timelineDesc": "Complete history of appointments, treatments, payments, and documents",
       "filterByType": "Filter by type",
@@ -1370,7 +1371,7 @@
         "hepatitis": "hepatitis",
         "hepatitisType": "hepatitis {type}",
         "hiv": "HIV",
-        "notRecorded": "No infection risks are recorded. Maybe nobody asked: that doesn't mean there are none.",
+        "notRecorded": "Nobody has recorded an infection risk. That doesn't mean there is none.",
         "unknown": "Infection risks could not be checked. Do not assume there are none."
       }
     }
@@ -1528,10 +1529,6 @@
       "reason": "Reason: {reason}",
       "patientInfo": "Patient Information",
       "medicalAlerts": "Medical Alerts",
-      "diabetes": "Diabetes",
-      "hypertension": "Hypertension",
-      "heartDisease": "Heart Disease",
-      "currentMedications": "Current Medications: {medications}",
       "viewProfile": "View Full Patient Profile",
       "doctor": "Doctor",
       "treatments": "Treatments",
@@ -1995,9 +1992,13 @@
       "drugPrompt": "Enter a medication to check against the patient's history.",
       "drugPlaceholder": "e.g. Amoxicillin 500 mg",
       "check": "Check",
-      "noHistory": "No medical history is recorded for this patient, so allergies and illnesses could not be checked. Ask first.",
-      "noAllergiesRecorded": "Allergies are not recorded for this patient, so they could not be checked. Ask first.",
-      "noIllnessesRecorded": "Nothing is recorded about illnesses and medicines, so they could not be checked. Ask first.",
+      "noHistory": "Nothing is recorded about this patient's allergies, illnesses and medicines, so they could not be checked. Ask first.",
+      "notRecorded": {
+        "allergies": "Allergies are not recorded for this patient, so they could not be checked. Ask first.",
+        "illnesses": "Illnesses are not recorded for this patient, so they could not be checked. Ask first.",
+        "medicines": "It is not recorded which medicines the patient takes, so interactions with them could not be checked. Ask first."
+      },
+      "nothingFoundYet": "Incomplete check: nothing found in what is recorded",
       "noInteractions": "✓ No interactions detected",
       "interactionsDetected": "⚠ Interactions detected",
       "allergyLine": "🚫 Allergy: {allergen} — {reaction}",
@@ -5767,11 +5768,6 @@
       "cancel": "Cancel",
       "patientInfo": "Patient Information",
       "medicalAlerts": "Medical Alerts",
-      "allergies": "Allergies: {value}",
-      "allergiesYes": "Yes",
-      "diabetes": "Diabetes",
-      "hypertension": "Hypertension",
-      "heartDisease": "Heart Disease",
       "viewFullProfile": "View Full Profile",
       "consultationDetails": "Consultation Details",
       "scheduled": "Scheduled",

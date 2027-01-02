@@ -29,15 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           email: true,
           dateOfBirth: true,
           gender: true,
-          medicalHistory: {
-            select: {
-              hasAllergies: true,
-              drugAllergies: true,
-              hasDiabetes: true,
-              hasHypertension: true,
-              hasHeartDisease: true,
-            },
-          },
+          medicalHistory: true,
         },
       },
       doctor: {
