@@ -5,7 +5,9 @@ import { AdminNotices } from './admin-notices'
 import { Sidebar } from './sidebar'
 import { MobileSidebar } from './mobile-sidebar'
 import { Header } from './header'
+import { SectionNav } from './section-nav'
 import { SidebarProvider } from './sidebar-context'
+import { RoleProvider } from './role-context'
 import { AIProvider, type AIFeatures } from '@/components/ai/ai-provider'
 import { CommandBar } from '@/components/ai/command-bar'
 import { ChatWidget } from '@/components/ai/chat-widget'
@@ -66,8 +68,9 @@ export function DashboardShell({
             <Header user={user} />
             <main className="flex-1 overflow-auto bg-muted/30 p-4 md:p-6">
               <Breadcrumb className="mb-4" />
+              <SectionNav role={user.role} />
               {user.role === 'ADMIN' && pathname === '/dashboard' && <AdminNotices />}
-              {children}
+              <RoleProvider value={user.role}>{children}</RoleProvider>
             </main>
           </div>
         </div>

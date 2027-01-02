@@ -201,6 +201,22 @@ describe('GET /api/payments', () => {
     expect(body.pagination.totalPages).toBe(5)
   })
 
+  it.each([
+    [{ provider: 'PHONEPE', isEnabled: true }, 'PHONEPE'],
+    [{ provider: 'PAYTM', isEnabled: true }, 'PAYTM'],
+    [{ provider: 'PHONEPE', isEnabled: false }, null],
+    [{ provider: 'RAZORPAY', isEnabled: true }, null],
+    [null, null],
+  ])('says whose payments are missing from the list: %j', async (gateway, missing) => {
+    mockAuth()
+    vi.mocked(prisma.payment.findMany).mockResolvedValue([])
+    vi.mocked(prisma.payment.count).mockResolvedValue(0)
+    vi.mocked(prisma.payment.aggregate).mockResolvedValue({ _sum: {} } as any)
+    vi.mocked(prisma.paymentGatewayConfig.findUnique).mockResolvedValue(gateway as any)
+    const body = await (await paymentsGET(makeReq('/api/payments'))).json()
+    expect(body.unrecordedGateway).toBe(missing)
+  })
+
   it('handles null summary amounts', async () => {
     mockAuth()
     vi.mocked(prisma.payment.findMany).mockResolvedValue([])

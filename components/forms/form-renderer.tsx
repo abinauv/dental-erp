@@ -155,7 +155,9 @@ export function FormRenderer({
       case 'paragraph':
         return (
           <div key={field.id} className="py-2">
-            <p className="text-sm text-muted-foreground whitespace-pre-wrap">{field.label}</p>
+            <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
+              {field.label}
+            </p>
           </div>
         )
 

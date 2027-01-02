@@ -271,6 +271,7 @@ async function getFinancialAnalytics(dateFrom: Date, dateTo: Date, hospitalId: s
         COUNT(*) as count
       FROM \`Invoice\`
       WHERE hospitalId = ${hospitalId}
+      AND status <> 'CANCELLED'
       AND createdAt >= ${dateFrom}
       AND createdAt <= ${dateTo}
       GROUP BY month`,

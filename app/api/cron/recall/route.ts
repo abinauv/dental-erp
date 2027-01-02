@@ -3,6 +3,7 @@ import { isCronRequest } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { ceilToUTCDay } from '@/lib/date-column'
 import { translateError } from '@/lib/i18n/api-messages'
+import { insightData } from '@/lib/ai/insight-access'
 
 /**
  * GET /api/cron/recall
@@ -97,7 +98,7 @@ export async function GET(req: Request) {
           severity: noVisitPatients.length > 10 ? 'WARNING' : 'INFO',
           title: 'Patient Recall Required',
           description,
-          data: {
+          data: insightData('recall', {
             noVisitPatients: noVisitPatients
               .slice(0, 10)
               .map((p) => `${p.firstName} ${p.lastName}`),
@@ -107,7 +108,7 @@ export async function GET(req: Request) {
             overdueFollowUps: overdueFollowUps
               .slice(0, 5)
               .map((t) => `${t.patient.firstName} ${t.patient.lastName}`),
-          } as any,
+          }),
           expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
         },
       })

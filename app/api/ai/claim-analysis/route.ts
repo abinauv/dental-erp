@@ -13,9 +13,11 @@ import { translateError } from '@/lib/i18n/api-messages'
  */
 export async function POST(req: Request) {
   try {
-    const { session, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
-    if (!hospitalId || !session) {
-      return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    const { error, session, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
+    if (error || !hospitalId || !session) {
+      return (
+        error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+      )
     }
 
     const { claimId } = await req.json()

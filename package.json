@@ -1,6 +1,6 @@
 {
   "name": "dental-erp",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "Free, open-source dental clinic and hospital management system for India and beyond — AI-powered, GST billing, patient portal, tele-dentistry, self-hosted with Docker",
   "private": true,
   "engines": {
@@ -154,6 +154,9 @@
     "exceljs": {
       "unzipper": "^0.12.5",
       "uuid": "^11.1.1"
+    },
+    "prisma": {
+      "mysql2": "^3.25.0"
     },
     "eslint": {
       "minimatch": "^11.0.10"

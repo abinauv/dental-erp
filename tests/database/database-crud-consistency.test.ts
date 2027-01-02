@@ -198,6 +198,7 @@ describe('8.1 CRUD Operations', () => {
         firstName: 'John',
         lastName: 'Doe',
         hospitalId: HOSPITAL_A,
+        treatments: [],
       })
       prismaMock.appointment.count.mockResolvedValueOnce(4)
       prismaMock.treatment.count.mockResolvedValueOnce(3)

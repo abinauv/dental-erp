@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
@@ -25,7 +26,6 @@ interface Patient {
   lastName: string
   phone: string
   dateOfBirth: string | null
-  allergies: string | null
 }
 
 interface MedicationOption {
@@ -297,6 +297,8 @@ export default function NewPrescriptionPage() {
       </div>
 
       <div className="space-y-6">
+        <PatientAllergies patientId={selectedPatient?.id} />
+
         {/* Patient Selection */}
         <Card>
           <CardHeader>
@@ -312,11 +314,6 @@ export default function NewPrescriptionPage() {
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {selectedPatient.patientId} · {selectedPatient.phone}
-                    {selectedPatient.allergies && (
-                      <span className="text-destructive ml-2">
-                        {t('allergiesLabel', { allergies: selectedPatient.allergies })}
-                      </span>
-                    )}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setSelectedPatient(null)}>

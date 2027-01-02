@@ -55,7 +55,7 @@ export const INTENT_ROLES: Readonly<Record<string, readonly string[]>> = {
 
   show_staff: ADMIN,
 
-  // The dashboard shows these figures to everyone.
+  // For everyone, as the dashboard is: money only for the roles that see it there.
   daily_summary: EVERYONE,
 }
 

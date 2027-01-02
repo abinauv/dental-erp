@@ -7,6 +7,8 @@
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
+import { medicalAccess, medicalHistoryFor, medicalNotes } from '@/lib/medical-history'
+import { seesCharges } from '@/lib/patient-privacy'
 import { getTaxProvider } from '@/lib/tax'
 import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
@@ -572,7 +574,13 @@ export async function execCreateInvoice(
     return { success: false, message: `Patient "${params.query || params.patientName}" not found.` }
 
   const unbilled = await prisma.treatment.findMany({
-    where: { hospitalId, patientId: patient.id, status: 'COMPLETED', invoiceItems: { none: {} } },
+    where: {
+      hospitalId,
+      patientId: patient.id,
+      status: 'COMPLETED',
+      // On no invoice, or only on cancelled ones
+      invoiceItems: { none: { invoice: { status: { not: 'CANCELLED' } } } },
+    },
     include: { procedure: { select: { name: true } } },
   })
   if (unbilled.length === 0)
@@ -1240,7 +1248,9 @@ export async function execShowStaff(hospitalId: string) {
 // 9. DAILY SUMMARY / ANALYTICS
 // ---------------------------------------------------------------------------
 
-export async function execDailySummary(hospitalId: string) {
+export async function execDailySummary(hospitalId: string, role: string) {
+  // As on the dashboard: money is for the roles with Billing or Reports.
+  const withMoney = seesCharges(role)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const tomorrow = new Date(today)
@@ -1265,12 +1275,16 @@ export async function execDailySummary(hospitalId: string) {
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'COMPLETED' } }),
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'CANCELLED' } }),
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'NO_SHOW' } }),
-    prisma.invoice.count({ where: { hospitalId, status: { in: ['PENDING', 'PARTIALLY_PAID'] } } }),
-    prisma.invoice.count({ where: { hospitalId, status: 'OVERDUE' } }),
-    prisma.payment.aggregate({
-      where: { hospitalId, paymentDate: { gte: today, lt: tomorrow }, status: 'COMPLETED' },
-      _sum: { amount: true },
-    }),
+    withMoney &&
+      prisma.invoice.count({
+        where: { hospitalId, status: { in: ['PENDING', 'PARTIALLY_PAID'] } },
+      }),
+    withMoney && prisma.invoice.count({ where: { hospitalId, status: 'OVERDUE' } }),
+    withMoney &&
+      prisma.payment.aggregate({
+        where: { hospitalId, paymentDate: { gte: today, lt: tomorrow }, status: 'COMPLETED' },
+        _sum: { amount: true },
+      }),
     prisma.inventoryItem
       .findMany({
         where: { hospitalId, isActive: true },
@@ -1295,11 +1309,14 @@ export async function execDailySummary(hospitalId: string) {
         noShow: noShowToday,
         remaining: todayAppointments - completedToday - cancelledToday - noShowToday,
       },
-      billing: {
-        todayCollected: `₹${Number(todayRevenue._sum.amount || 0).toLocaleString('en-IN')}`,
-        pendingInvoices,
-        overdueInvoices,
-      },
+      // The words keep the AI from calling it zero
+      billing: todayRevenue
+        ? {
+            todayCollected: `₹${Number(todayRevenue._sum.amount || 0).toLocaleString('en-IN')}`,
+            pendingInvoices,
+            overdueInvoices,
+          }
+        : 'not shown to this role',
       lowStockItems: lowStockCount,
       activeLabOrders,
     },
@@ -1310,7 +1327,11 @@ export async function execDailySummary(hospitalId: string) {
 // 10. PATIENT DETAILS (deep look-up, extended version of check_patient)
 // ---------------------------------------------------------------------------
 
-export async function execCheckPatient(params: Record<string, string>, hospitalId: string) {
+export async function execCheckPatient(
+  params: Record<string, string>,
+  hospitalId: string,
+  role: string
+) {
   const q = params.query
   const patient = await prisma.patient.findFirst({
     where: {
@@ -1331,15 +1352,7 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
   })
   if (!patient) return { success: false, message: `Patient "${q}" not found.` }
 
-  const flags: string[] = []
-  if (patient.medicalHistory) {
-    const h = patient.medicalHistory
-    if (h.drugAllergies) flags.push(`Allergies: ${h.drugAllergies}`)
-    if (h.hasDiabetes) flags.push('Diabetes')
-    if (h.hasHypertension) flags.push('Hypertension')
-    if (h.isPregnant) flags.push('Pregnant')
-    if (h.hasBleedingDisorder) flags.push('Bleeding Disorder')
-  }
+  const { medicalHistory } = medicalHistoryFor(patient.medicalHistory, role)
 
   return {
     success: true,
@@ -1350,8 +1363,10 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
       phone: patient.phone,
       gender: patient.gender,
       email: patient.email,
-      medicalFlags: flags,
-      outstandingBalance: `₹${patient.invoices.reduce((s, i) => s + Number(i.balanceAmount), 0).toLocaleString('en-IN')}`,
+      medicalHistory: medicalNotes(medicalHistory, medicalAccess(role)),
+      outstandingBalance: seesCharges(role)
+        ? `₹${patient.invoices.reduce((s, i) => s + Number(i.balanceAmount), 0).toLocaleString('en-IN')}`
+        : 'not shown to this role',
       recentAppointments: patient.appointments.map(
         (a) => `${a.scheduledDate.toISOString().split('T')[0]} – ${a.appointmentType} (${a.status})`
       ),
@@ -1399,7 +1414,7 @@ export async function executeIntent(
     case 'search_patients':
       return execSearchPatients(params, hospitalId)
     case 'check_patient':
-      return execCheckPatient(params, hospitalId)
+      return execCheckPatient(params, hospitalId, role)
 
     // Appointments
     case 'book_appointment':
@@ -1471,7 +1486,7 @@ export async function executeIntent(
 
     // Analytics
     case 'daily_summary':
-      return execDailySummary(hospitalId)
+      return execDailySummary(hospitalId, role)
 
     default:
       return null

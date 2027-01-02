@@ -59,7 +59,7 @@ server at no cost.
 - **Your data stays with you.** You host it: on a small VPS, an office server or
   a Raspberry Pi (images for `amd64` and `arm64`).
 - **Built for Indian clinics.** GST invoicing (CGST/SGST), amounts in words,
-  Razorpay, PhonePe and Paytm payments, Indian SMS gateways, and the
+  online payments through Razorpay, Indian SMS gateways, and the
   9 AM–9 PM rule for promotional SMS.
 - **Ready for other countries.** EU VAT and US sales tax, US English and German,
   and per-clinic currency, time zone and date formats.
@@ -98,7 +98,7 @@ server at no cost.
 - **Invoices** with GST, EU VAT or US sales tax, discounts, payment terms and
   printing
 - **Payments** by cash, card, UPI and more; refunds; **online payment links**
-  through Razorpay, PhonePe or Paytm
+  through Razorpay
 - **Payment plans** (EMI) with instalment tracking
 - **Insurance**: policies, pre-authorizations and claims from submission to
   settlement
@@ -220,6 +220,7 @@ Email and SMS are set up per clinic in **Settings → Communications**; the
 | Guide                                    | What it covers                                               |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | [Self-hosting](SELF_HOSTING.md)          | Installing, HTTPS, email, backups, upgrades, troubleshooting |
+| [Allergies](docs/ALLERGIES.md)           | Where to record them, what the line says, and who sees it    |
 | [Development](docs/DEVELOPMENT.md)       | Running from source, the dev services, scripts, tests        |
 | [File storage](docs/STORAGE.md)          | Local disk or S3, and moving between them                    |
 | [Localization](docs/LOCALIZATION.md)     | Languages, tax systems, translating the UI and API messages  |
@@ -240,7 +241,7 @@ staff, settings, email and SMS accounts, and data isolated from the others.
 
 **Does it do GST billing?**
 Yes. Invoices calculate CGST and SGST, show the tax breakdown and the amount in
-words, and can be printed or paid online through Razorpay, PhonePe or Paytm.
+words, and can be printed or paid online through Razorpay.
 Clinics in other countries can use EU VAT or US sales tax instead.
 
 **Can clinics outside India use it?**

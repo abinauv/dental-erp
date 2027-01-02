@@ -2,7 +2,9 @@
  * Assembles runtime context for AI prompts by querying the database.
  */
 
+import { seesCharges } from '@/lib/patient-privacy'
 import { prisma } from '@/lib/prisma'
+import { medicalAccess, medicalHistoryFor, medicalNotes } from '@/lib/medical-history'
 
 export interface AIContext {
   hospital: { id: string; name: string; plan: string }
@@ -13,7 +15,8 @@ export interface AIContext {
     name: string
     age?: number | null
     gender?: string | null
-    medicalFlags: string[]
+    /** The medical history, as far as the user's role sees it (lib/medical-history) */
+    medical: string
     currentMedications?: string | null
     outstandingBalance: number
     treatmentPlans: { title: string; status: string }[]
@@ -57,20 +60,8 @@ export async function buildContext(params: {
     })
 
     if (patient) {
-      const flags: string[] = []
-      if (patient.medicalHistory) {
-        const h = patient.medicalHistory
-        if (h.drugAllergies) flags.push(`Allergy: ${h.drugAllergies}`)
-        if (h.hasDiabetes) flags.push('Diabetes' + (h.diabetesType ? ` (${h.diabetesType})` : ''))
-        if (h.hasHypertension) flags.push('Hypertension')
-        if (h.hasHeartDisease) flags.push('Heart Disease')
-        if (h.hasHepatitis)
-          flags.push('Hepatitis' + (h.hepatitisType ? ` (${h.hepatitisType})` : ''))
-        if (h.hasHiv) flags.push('HIV+')
-        if (h.hasEpilepsy) flags.push('Epilepsy')
-        if (h.isPregnant) flags.push(`Pregnant${h.pregnancyWeeks ? ` (${h.pregnancyWeeks}w)` : ''}`)
-        if (h.hasBleedingDisorder) flags.push('Bleeding Disorder')
-      }
+      const user = medicalAccess(params.userRole)
+      const { medicalHistory } = medicalHistoryFor(patient.medicalHistory, params.userRole)
 
       ctx.patient = {
         id: patient.id,
@@ -78,13 +69,13 @@ export async function buildContext(params: {
         name: `${patient.firstName} ${patient.lastName}`,
         age: patient.age,
         gender: patient.gender,
-        medicalFlags: flags,
-        currentMedications: patient.medicalHistory?.currentMedications,
-        outstandingBalance: patient.invoices.reduce(
-          (sum, inv) => sum + Number(inv.balanceAmount),
-          0
-        ),
-        treatmentPlans: patient.treatmentPlans.map((tp) => ({
+        medical: medicalNotes(medicalHistory, user),
+        currentMedications: medicalHistory?.currentMedications,
+        outstandingBalance: seesCharges(params.userRole)
+          ? patient.invoices.reduce((sum, inv) => sum + Number(inv.balanceAmount), 0)
+          : 0,
+        // What is planned for the patient says what they have
+        treatmentPlans: (user === 'full' ? patient.treatmentPlans : []).map((tp) => ({
           title: tp.title,
           status: tp.status,
         })),
@@ -94,12 +85,14 @@ export async function buildContext(params: {
         })),
       }
 
-      // Fetch latest risk score
-      const risk = await prisma.patientRiskScore.findFirst({
-        where: { patientId: patient.id },
-        orderBy: { calculatedAt: 'desc' },
-      })
-      if (risk) ctx.patient.riskScore = risk.overallScore
+      // The latest risk score, which comes from the medical history
+      if (user === 'full') {
+        const risk = await prisma.patientRiskScore.findFirst({
+          where: { patientId: patient.id },
+          orderBy: { calculatedAt: 'desc' },
+        })
+        if (risk) ctx.patient.riskScore = risk.overallScore
+      }
     }
   }
 
@@ -120,8 +113,7 @@ export function serializeContext(ctx: AIContext): string {
     lines.push(`Patient: ${ctx.patient.name} | ID: ${ctx.patient.patientId}`)
     if (ctx.patient.age)
       lines.push(`  Age: ${ctx.patient.age}, Gender: ${ctx.patient.gender || 'N/A'}`)
-    if (ctx.patient.medicalFlags.length > 0)
-      lines.push(`  Medical flags: ${ctx.patient.medicalFlags.join(', ')}`)
+    lines.push(`  Medical history: ${ctx.patient.medical}`)
     if (ctx.patient.currentMedications)
       lines.push(`  Current medications: ${ctx.patient.currentMedications}`)
     if (ctx.patient.outstandingBalance > 0)

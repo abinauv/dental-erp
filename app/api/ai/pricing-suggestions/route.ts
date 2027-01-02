@@ -63,6 +63,7 @@ export async function GET(request: NextRequest) {
         where: {
           hospitalId: hospitalId!,
           createdAt: { gte: thirtyDaysAgo },
+          status: { not: 'CANCELLED' },
         },
         select: {
           totalAmount: true,

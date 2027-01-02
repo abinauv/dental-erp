@@ -133,7 +133,7 @@ describe('treatment page', () => {
 })
 
 describe('patient page', () => {
-  const page = (medicalHistory) => {
+  const page = (medicalHistory, medicalAccess = 'full') => {
     api({
       '/api/patients/p1/timeline': { timeline: [] },
       '/api/patients/p1': {
@@ -144,6 +144,7 @@ describe('patient page', () => {
           state: null,
           pincode: null,
           occupation: null,
+          medicalAccess,
           medicalHistory,
           appointments: [],
           treatments: [],
@@ -156,10 +157,6 @@ describe('patient page', () => {
     return show(<PatientDetailPage params={Promise.resolve({ id: 'p1' })} />)
   }
   const none = {
-    hasAllergies: false,
-    drugAllergies: null,
-    foodAllergies: null,
-    materialAllergies: null,
     hasDiabetes: false,
     diabetesType: null,
     hasHypertension: false,
@@ -178,19 +175,16 @@ describe('patient page', () => {
     currentMedications: null,
   }
 
-  it('shows the medical history as recorded: allergies, conditions, medications', async () => {
+  it('shows the medical history as recorded: conditions, medications', async () => {
     await page({
       ...none,
-      hasAllergies: true,
-      drugAllergies: 'Penicillin',
       hasDiabetes: true,
       diabetesType: 'Type 2',
       hasHypertension: true,
       otherConditions: 'Migraine',
       currentMedications: 'Metformin 500 mg',
     })
-    expect(await screen.findByText('Drugs: Penicillin')).toBeInTheDocument()
-    expect(screen.getByText('Diabetes (Type 2)')).toBeInTheDocument()
+    expect(await screen.findByText('Diabetes (Type 2)')).toBeInTheDocument()
     expect(screen.getByText('Hypertension')).toBeInTheDocument()
     expect(screen.getByText('Migraine')).toBeInTheDocument()
     expect(screen.getByText('Metformin 500 mg')).toBeInTheDocument()
@@ -198,14 +192,15 @@ describe('patient page', () => {
     expect(screen.queryByText('O_POSITIVE')).not.toBeInTheDocument()
   })
 
-  it('says when allergies are noted without details, and when nothing is recorded', async () => {
-    await page({ ...none, hasAllergies: true })
-    expect(await screen.findByText('Allergies noted, not specified')).toBeInTheDocument()
-  })
-
   it('says so when the history has nothing in it', async () => {
     await page({ ...none })
-    expect(await screen.findByText('No medical history recorded')).toBeInTheDocument()
+    expect(await screen.findByText(/Illnesses and medicines are not recorded/)).toBeInTheDocument()
+  })
+
+  it('tells a role without access that the history is not shown, not that there is none', async () => {
+    await page(undefined, 'none')
+    expect(await screen.findByText(/isn't shown to your role/)).toBeInTheDocument()
+    expect(screen.queryByText(/Illnesses and medicines are not recorded/)).not.toBeInTheDocument()
   })
 })
 

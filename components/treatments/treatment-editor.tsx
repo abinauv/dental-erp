@@ -23,6 +23,7 @@ import { DentalChart } from '@/components/treatments/dental-chart'
 import { procedureCategoryConfig } from '@/lib/treatment-utils'
 import { TreatmentAssist } from '@/components/ai/treatment-assist'
 import { VoiceInput } from '@/components/clinical/voice-input'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import {
   fetchPatientOption,
   usePatientSearch,
@@ -61,6 +62,9 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
   const fmt = useClinicFormatters()
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
+  // The patient in the address, until the form has them: the allergies line is
+  // there from the start instead of pushing the page down later.
+  const [opening, setOpening] = useState(preselectedPatientId)
   const preselectedAppointmentId = searchParams.get('appointmentId')
 
   const [doctors, setDoctors] = useState<Doctor[]>([])
@@ -158,6 +162,8 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
         }
       } catch (error) {
         console.error('Error fetching data:', error)
+      } finally {
+        setOpening(null)
       }
     }
 
@@ -301,6 +307,8 @@ export function TreatmentEditor({ treatmentId }: { treatmentId?: string }) {
           <p className="text-muted-foreground">{editing ? tEdit('subtitle') : t('subtitle')}</p>
         </div>
       </div>
+
+      <PatientAllergies patientId={formData.patientId || opening} />
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">

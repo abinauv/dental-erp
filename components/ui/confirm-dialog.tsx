@@ -87,6 +87,7 @@ export function useConfirmDialog() {
     title: string
     description: string
     confirmLabel: string
+    cancelLabel?: string
     variant: 'destructive' | 'default'
     resolve: ((value: boolean) => void) | null
   }>({
@@ -102,6 +103,7 @@ export function useConfirmDialog() {
     title: string
     description: string
     confirmLabel?: string
+    cancelLabel?: string
     variant?: 'destructive' | 'default'
   }): Promise<boolean> => {
     return new Promise((resolve) => {
@@ -110,6 +112,7 @@ export function useConfirmDialog() {
         title: opts.title,
         description: opts.description,
         confirmLabel: opts.confirmLabel || 'Confirm',
+        cancelLabel: opts.cancelLabel,
         variant: opts.variant || 'destructive',
         resolve,
       })
@@ -128,6 +131,7 @@ export function useConfirmDialog() {
       title={state.title}
       description={state.description}
       confirmLabel={state.confirmLabel}
+      cancelLabel={state.cancelLabel}
       variant={state.variant}
       onConfirm={() => {
         state.resolve?.(true)

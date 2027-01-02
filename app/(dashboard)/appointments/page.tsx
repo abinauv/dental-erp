@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { Button } from '@/components/ui/button'
@@ -62,6 +62,7 @@ import {
   formatDate,
   getPatientName,
   getDoctorName,
+  todayForInput,
 } from '@/lib/appointment-utils'
 import { ExportMenu } from '@/components/ui/export-menu'
 
@@ -102,8 +103,16 @@ interface PaginationInfo {
   totalPages: number
 }
 
+/** The day before or after a `YYYY-MM-DD` date. */
+function dayFrom(date: string, days: number): string {
+  const day = new Date(`${date}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
 export default function AppointmentsPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const t = useTranslations('appointments.list')
   const tStatus = useTranslations('appointments.status')
   const tType = useTranslations('appointments.type')
@@ -119,9 +128,14 @@ export default function AppointmentsPage() {
 
   // Filters
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || 'all')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [dateFilter, setDateFilter] = useState('')
+  // '' is every date. Null is nobody's choice: today, or every date while
+  // searching, because whoever looks for a patient rarely means only today.
+  const [chosenDate, setChosenDate] = useState<string | null>(null)
+  // The user's own date, so only known in the browser.
+  const [today, setToday] = useState('')
+  const dateFilter = chosenDate ?? (search ? '' : today)
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
 
   // AI no-show risk
@@ -192,7 +206,24 @@ export default function AppointmentsPage() {
     )
   }
 
+  useEffect(() => {
+    const update = () => setToday(todayForInput())
+    update()
+    // The front desk leaves the page open overnight.
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+
+  // Every filter starts again on the first page.
+  const filter = (change: () => void) => {
+    change()
+    setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }))
+  }
+
+  const latestRequest = useRef(0)
   const fetchAppointments = async () => {
+    // An answer that arrives late must not replace the one for another day.
+    const request = ++latestRequest.current
     try {
       setLoading(true)
       const params = new URLSearchParams({
@@ -210,18 +241,19 @@ export default function AppointmentsPage() {
       if (!response.ok) throw new Error('Failed to fetch appointments')
 
       const data = await response.json()
+      if (request !== latestRequest.current) return
       setAppointments(data.appointments)
       setPagination(data.pagination)
     } catch (error) {
       console.error('Error fetching appointments:', error)
     } finally {
-      setLoading(false)
+      if (request === latestRequest.current) setLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchAppointments()
-  }, [pagination.page, search, statusFilter, typeFilter, dateFilter])
+    if (today) fetchAppointments()
+  }, [pagination.page, search, statusFilter, typeFilter, dateFilter, today])
 
   const handleCheckIn = async (id: string) => {
     try {
@@ -357,12 +389,15 @@ export default function AppointmentsPage() {
                 <Input
                   placeholder={t('searchPlaceholder')}
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => filter(() => setSearch(e.target.value))}
                   className="pl-9"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(value) => filter(() => setStatusFilter(value))}
+                >
                   <SelectTrigger className="w-[140px]">
                     <SelectValue placeholder={t('statusPlaceholder')} />
                   </SelectTrigger>
@@ -377,7 +412,10 @@ export default function AppointmentsPage() {
                     <SelectItem value="NO_SHOW">{tStatus('NO_SHOW')}</SelectItem>
                   </SelectContent>
                 </Select>
-                <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <Select
+                  value={typeFilter}
+                  onValueChange={(value) => filter(() => setTypeFilter(value))}
+                >
                   <SelectTrigger className="w-[140px]">
                     <SelectValue placeholder={t('typePlaceholder')} />
                   </SelectTrigger>
@@ -390,12 +428,47 @@ export default function AppointmentsPage() {
                     <SelectItem value="CHECK_UP">{tType('CHECK_UP')}</SelectItem>
                   </SelectContent>
                 </Select>
-                <Input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="w-[160px]"
-                />
+                <div className="flex gap-1">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={t('previousDay')}
+                    disabled={!dateFilter}
+                    onClick={() => filter(() => setChosenDate(dayFrom(dateFilter, -1)))}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Input
+                    type="date"
+                    aria-label={t('dateLabel')}
+                    value={dateFilter}
+                    onChange={(e) => filter(() => setChosenDate(e.target.value))}
+                    className="w-[150px]"
+                  />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={t('nextDay')}
+                    disabled={!dateFilter}
+                    onClick={() => filter(() => setChosenDate(dayFrom(dateFilter, 1)))}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+                <Button
+                  variant={today && dateFilter === today ? 'secondary' : 'outline'}
+                  aria-pressed={!!today && dateFilter === today}
+                  onClick={() => filter(() => setChosenDate(search ? today : null))}
+                >
+                  {t('today')}
+                </Button>
+                <Button
+                  variant={today && !dateFilter ? 'secondary' : 'outline'}
+                  aria-pressed={!!today && !dateFilter}
+                  onClick={() => filter(() => setChosenDate(''))}
+                >
+                  {t('allDates')}
+                </Button>
               </div>
             </div>
           </CardContent>
@@ -449,13 +522,28 @@ export default function AppointmentsPage() {
                     <TableCell colSpan={7} className="h-24 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <Calendar className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">{t('noAppointments')}</p>
-                        <Link href="/appointments/new">
-                          <Button variant="outline" size="sm">
-                            <Plus className="h-4 w-4 mr-2" />
-                            {t('bookNew')}
-                          </Button>
-                        </Link>
+                        <p className="text-muted-foreground">
+                          {dateFilter
+                            ? t('noneOnDay', { date: fmt.formatDate(dateFilter) })
+                            : t('noAppointments')}
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {dateFilter && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => filter(() => setChosenDate(''))}
+                            >
+                              {t('showAll')}
+                            </Button>
+                          )}
+                          <Link href="/appointments/new">
+                            <Button variant="outline" size="sm">
+                              <Plus className="h-4 w-4 mr-2" />
+                              {t('bookNew')}
+                            </Button>
+                          </Link>
+                        </div>
                       </div>
                     </TableCell>
                   </TableRow>

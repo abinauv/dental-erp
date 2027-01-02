@@ -5,6 +5,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { listLimit } from '@/lib/list-limit'
+import { unrecordedGateway } from '@/lib/payment-gateways/unrecorded'
 
 // Parse a query-string date, returning null for empty values, the "all" sentinel,
 // or anything that isn't a valid date — so a bad value never reaches Prisma.
@@ -86,7 +87,7 @@ export async function GET(request: NextRequest) {
     const summaryWhere = { ...where }
     delete summaryWhere.OR // Remove search for summary
 
-    const [payments, total, totalReceived, totalRefunded] = await Promise.all([
+    const [payments, total, totalReceived, totalRefunded, gateway] = await Promise.all([
       prisma.payment.findMany({
         where,
         include: {
@@ -122,10 +123,16 @@ export async function GET(request: NextRequest) {
         where: { ...summaryWhere, status: 'REFUNDED' },
         _sum: { refundAmount: true },
       }),
+      prisma.paymentGatewayConfig.findUnique({
+        where: { hospitalId },
+        select: { provider: true, isEnabled: true },
+      }),
     ])
 
     return NextResponse.json({
       payments,
+      // Its payments are missing from this list until someone records them
+      unrecordedGateway: unrecordedGateway(gateway),
       summary: {
         totalReceived: totalReceived._sum.amount || 0,
         totalRefunded: totalRefunded._sum.refundAmount || 0,

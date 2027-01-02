@@ -73,6 +73,9 @@ vi.mock('@/lib/prisma', () => ({
     patientRiskScore: {
       findMany: vi.fn(),
     },
+    medicalHistory: {
+      findUnique: vi.fn(),
+    },
   },
 }))
 
@@ -500,7 +503,7 @@ describe('POST /api/ai/command', () => {
     expect(data.intent).toBe('check_patient')
     expect(data.result.success).toBe(true)
     expect(data.result.summary.name).toBe('John Doe')
-    expect(data.result.summary.medicalFlags).toContain('Allergies: Penicillin')
+    expect(data.result.summary.medicalHistory).toContain('Allergies: Penicillin')
   })
 
   it('successfully executes check_stock intent', async () => {
@@ -1107,6 +1110,21 @@ describe('POST /api/ai/clinical', () => {
       expect(data.success).toBe(true)
       expect(data.data.summary).toContain('Alice Smith')
       expect(data.data.nextAction).toBe('Schedule follow-up')
+      expect(prisma.patient.update).toHaveBeenCalledOnce()
+
+      // Somebody recorded an allergy while the AI was writing: that summary isn't kept
+      vi.mocked(prisma.patient.update).mockClear()
+      vi.mocked(prisma.medicalHistory.findUnique).mockResolvedValueOnce({
+        updatedAt: new Date(),
+      } as any)
+      const again = await clinicalPOST(
+        new NextRequest('http://localhost/api/ai/clinical', {
+          method: 'POST',
+          body: JSON.stringify({ type: 'patient_summary', patientId: 'p1' }),
+        })
+      )
+      expect((await again.json()).cached).toBe(false)
+      expect(prisma.patient.update).not.toHaveBeenCalled()
     })
   })
 
@@ -1438,7 +1456,38 @@ describe('POST /api/ai/clinical', () => {
       for (const word of ['Penicillin', 'Bleeding disorder', 'Warfarin', 'Amoxicillin']) {
         expect(sent).toContain(word)
       }
-      expect(body.data.historyRecorded).toBe(true)
+      expect(body.data).toMatchObject({
+        historyRecorded: true,
+        allergiesRecorded: true,
+        illnessesRecorded: true,
+      })
+    })
+
+    it('says which part of the history is not recorded', async () => {
+      const ask = async (medicalHistory: object) => {
+        const { body } = await check({ age: 40, medicalHistory }, SAFE)
+        const { allergiesRecorded, illnessesRecorded, historyRecorded } = body.data
+        const sent = JSON.parse(vi.mocked(complete).mock.calls[0][0][1].content as string)
+        return { allergiesRecorded, illnessesRecorded, historyRecorded, ...sent.recordedHistory }
+      }
+      const allergiesAskedAt = new Date()
+      expect(await ask({ hasAllergies: false, allergiesAskedAt })).toMatchObject({
+        allergiesRecorded: true,
+        illnessesRecorded: false,
+        allergies: expect.stringMatching(/^No known allergies, the patient was asked on 20/),
+        illnesses: 'not recorded',
+        takes: 'not recorded',
+      })
+      expect(await ask({ hasDiabetes: true })).toMatchObject({
+        allergiesRecorded: false,
+        illnessesRecorded: true,
+        allergies: 'Allergies not recorded, so not known',
+      })
+      expect(await ask({ hasAllergies: true, materialAllergies: 'Latex' })).toMatchObject({
+        allergies: { drugs: 'not named', others: ['Latex'] },
+      })
+      // A history in which every answer is still the default
+      expect((await ask({ hasAllergies: false })).historyRecorded).toBe(false)
     })
 
     it('says when there is no history to check against', async () => {

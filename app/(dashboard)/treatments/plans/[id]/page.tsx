@@ -4,6 +4,7 @@ import { useState, useEffect, use } from 'react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -294,6 +295,8 @@ export default function TreatmentPlanDetailPage({ params }: { params: Promise<{ 
           </Button>
         </div>
       </div>
+
+      <PatientAllergies patientId={plan.patient.id} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content */}

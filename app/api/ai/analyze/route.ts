@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { allergyRecord } from '@/lib/allergies'
+import { MEDICAL_ROLES, medicalWords } from '@/lib/medical-history'
 
 /**
  * POST /api/ai/analyze
@@ -15,7 +17,7 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Body: { type, patientId?, data? }
  */
 export async function POST(req: Request) {
-  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, user, hospitalId } = await requireAuthAndRole(MEDICAL_ROLES)
   if (error || !user || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -46,36 +48,31 @@ export async function POST(req: Request) {
         { error: await translateError('Patient not found') },
         { status: 404 }
       )
-    if (!patient.medicalHistory) {
+    const h = patient.medicalHistory
+    const { allergies, illnesses, medicines } = medicalWords(h)
+    const habits = [
+      h && h.smokingStatus !== 'NEVER' && `Smoking: ${h.smokingStatus}`,
+      h && h.alcoholConsumption !== 'NEVER' && `Alcohol: ${h.alcoholConsumption}`,
+    ].filter(Boolean)
+    // A record whose every answer is still the default says nothing.
+    const asked = allergyRecord(h).status !== 'NOT_RECORDED'
+    if (!asked && !illnesses.length && !medicines && !habits.length) {
       return NextResponse.json(
         { error: await translateError('No medical history on file for this patient') },
         { status: 400 }
       )
     }
-
-    const h = patient.medicalHistory
     const historyText = [
-      h.drugAllergies && `Drug allergies: ${h.drugAllergies}`,
-      h.hasDiabetes && `Diabetes${h.diabetesType ? ` (${h.diabetesType})` : ''}`,
-      h.hasHypertension && 'Hypertension',
-      h.hasHeartDisease && `Heart disease${h.heartCondition ? `: ${h.heartCondition}` : ''}`,
-      h.hasHepatitis && `Hepatitis${h.hepatitisType ? ` (${h.hepatitisType})` : ''}`,
-      h.hasHiv && 'HIV+',
-      h.hasEpilepsy && 'Epilepsy',
-      h.isPregnant && `Pregnant${h.pregnancyWeeks ? ` (${h.pregnancyWeeks} weeks)` : ''}`,
-      h.hasBleedingDisorder && 'Bleeding disorder',
-      h.smokingStatus !== 'NEVER' && `Smoking: ${h.smokingStatus}`,
-      h.alcoholConsumption !== 'NEVER' && `Alcohol: ${h.alcoholConsumption}`,
-      h.currentMedications && `Current medications: ${h.currentMedications}`,
-      h.otherConditions && `Other: ${h.otherConditions}`,
-    ]
-      .filter(Boolean)
-      .join('\n')
+      allergies,
+      ...(illnesses.length ? illnesses : ['Illnesses: not recorded']),
+      medicines ? `Current medications: ${medicines}` : 'Medicines: not recorded',
+      ...(habits.length ? habits : ['Smoking and alcohol: not recorded']),
+    ].join('\n')
 
     const prompt = `You are a dental risk-scoring system. Based on the patient's medical history, calculate a risk score from 0–100 and list specific contraindications for dental treatment.
 
 SCORING GUIDE:
-- Drug allergies: +15
+- Allergies: +15
 - Diabetes (uncontrolled +20, controlled +10)
 - Hypertension: +10
 - Heart disease: +15
@@ -87,7 +84,9 @@ SCORING GUIDE:
 - Heavy smoking/alcohol: +10 each
 
 PATIENT MEDICAL HISTORY:
-${historyText || '(none on file)'}
+${historyText}
+
+"Not recorded" means that nobody wrote it down, not that there is none. Don't count it as healthy, and say in the recommendation what has to be asked.
 
 Respond ONLY with JSON:
 {

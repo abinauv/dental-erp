@@ -60,6 +60,11 @@ vi.mock('@/components/ui/card', () => ({
   CardTitle: ({ children, className }: any) => <h3 className={className}>{children}</h3>,
 }))
 
+// The line has tests of its own
+vi.mock('@/components/patients/patient-allergies', () => ({
+  PatientAllergies: ({ patientId }: any) => <div data-testid="allergies">{patientId}</div>,
+}))
+
 import VideoRoom from '@/components/video/video-room'
 
 // ---------------------------------------------------------------------------
@@ -84,9 +89,8 @@ const mockPatient = {
   phone: '9876543210',
   email: 'john@test.com',
   gender: 'MALE',
+  medicalAccess: 'full' as const,
   medicalHistory: {
-    hasAllergies: true,
-    drugAllergies: 'Penicillin',
     hasDiabetes: true,
     hasHypertension: false,
     hasHeartDisease: false,
@@ -178,10 +182,10 @@ describe('VideoRoom', () => {
       expect(screen.getByText('male')).toBeInTheDocument()
     })
 
-    it('shows medical alerts', () => {
+    it('shows the allergies, and the rest of the medical history', () => {
       render(<VideoRoom {...defaultProps} patient={mockPatient} />)
+      expect(screen.getByTestId('allergies')).toHaveTextContent('p-1')
       expect(screen.getByText('Medical Alerts')).toBeInTheDocument()
-      expect(screen.getByText(/Penicillin/)).toBeInTheDocument()
       expect(screen.getByText('Diabetes')).toBeInTheDocument()
     })
 

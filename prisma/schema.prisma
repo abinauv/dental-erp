@@ -577,6 +577,8 @@ model MedicalHistory {
   drugAllergies     String? @db.Text
   foodAllergies     String?
   materialAllergies String?
+  // When somebody last asked. Without it, hasAllergies = false means "not recorded".
+  allergiesAskedAt  DateTime?
 
   hasDiabetes         Boolean @default(false)
   diabetesType        String?

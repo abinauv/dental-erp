@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { readFileSync } from 'fs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Mock NextResponse
@@ -59,6 +60,22 @@ describe('proxy', () => {
       expect(mockNext).toHaveBeenCalled()
     })
   }
+
+  // A browser asks for these without signing in
+  it('serves the manifest and the icons it names without auth', async () => {
+    const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'))
+    const icons = manifest.icons.map((icon: { src: string }) => icon.src)
+    expect(icons).toEqual(['/icon-192.png', '/icon-512.png'])
+    for (const path of ['/manifest.json', '/icon.svg', ...icons]) {
+      await middleware(makeRequest(path, { loggedIn: false }))
+    }
+    expect(mockRedirect).not.toHaveBeenCalled()
+    for (const { src, sizes } of manifest.icons) {
+      // A PNG says its size in bytes 16 to 23
+      const png = readFileSync(`public${src}`)
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(sizes)
+    }
+  })
 
   // API routes pass through
   it('allows all API routes through', async () => {
@@ -164,6 +181,25 @@ describe('proxy', () => {
   it('redirects DOCTOR from /inventory to /dashboard', async () => {
     await middleware(makeRequest('/inventory', { loggedIn: true, role: 'DOCTOR' }))
     expect(mockRedirect).toHaveBeenCalled()
+  })
+
+  // A page with rules of its own inside a section that more roles can open
+  it('keeps admin pages inside a section for admins', async () => {
+    for (const [path, role] of [
+      ['/communications/analytics', 'RECEPTIONIST'],
+      ['/communications/automations', 'RECEPTIONIST'],
+      ['/communications/feedback', 'RECEPTIONIST'],
+      ['/reports/audit-log', 'ACCOUNTANT'],
+      ['/reports/audit-log', 'DOCTOR'],
+      ['/appointments/waitlist', 'LAB_TECH'],
+    ]) {
+      mockRedirect.mockClear()
+      await middleware(makeRequest(path, { loggedIn: true, role }))
+      expect(mockRedirect.mock.calls[0]?.[0].pathname, path).toBe('/dashboard')
+      mockRedirect.mockClear()
+      await middleware(makeRequest(path, { loggedIn: true, role: 'ADMIN' }))
+      expect(mockRedirect, path).not.toHaveBeenCalled()
+    }
   })
 
   // Onboarding and dashboard are allowed for any authenticated role.

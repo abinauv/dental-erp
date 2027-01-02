@@ -21,6 +21,8 @@ import {
   Upload,
   BookOpen,
   Languages,
+  Sparkles,
+  DollarSign,
 } from 'lucide-react'
 
 const settingsCategories = [
@@ -63,6 +65,13 @@ const settingsCategories = [
     icon: Link2,
     href: '/settings/integrations',
     color: 'text-cyan-600 bg-cyan-50',
+  },
+  { key: 'ai', icon: Sparkles, href: '/settings/ai', color: 'text-violet-600 bg-violet-50' },
+  {
+    key: 'pricing',
+    icon: DollarSign,
+    href: '/settings/pricing',
+    color: 'text-lime-700 bg-lime-50',
   },
   {
     key: 'import',

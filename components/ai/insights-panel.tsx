@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAI, type Insight } from './ai-provider'
+import { useRole } from '@/components/layout/role-context'
 import { cn } from '@/lib/utils'
 
 const SEVERITY_STYLES: Record<string, string> = {
@@ -26,7 +27,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   INVENTORY: '📦',
 }
 
-function InsightCard({ insight, onDismiss }: { insight: Insight; onDismiss: () => void }) {
+function InsightCard({ insight, onDismiss }: { insight: Insight; onDismiss?: () => void }) {
   const t = useTranslations('ai.insights')
   return (
     <div
@@ -55,22 +56,24 @@ function InsightCard({ insight, onDismiss }: { insight: Insight; onDismiss: () =
             <p className="text-xs mt-0.5 leading-relaxed">{insight.description}</p>
           </div>
         </div>
-        <button
-          onClick={onDismiss}
-          className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-          aria-label={t('dismiss')}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        {onDismiss && (
+          <button
+            onClick={onDismiss}
+            className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            aria-label={t('dismiss')}
           >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        )}
       </div>
     </div>
   )
@@ -83,6 +86,8 @@ function InsightCard({ insight, onDismiss }: { insight: Insight; onDismiss: () =
 export function InsightsPanel({ maxItems = 4 }: { maxItems?: number }) {
   const t = useTranslations('ai.insights')
   const { insights, insightsLoading, loadInsights, dismissInsight, generateInsights } = useAI()
+  // Writing new ones and putting one away counts for the whole clinic
+  const isAdmin = useRole() === 'ADMIN'
 
   useEffect(() => {
     loadInsights()
@@ -95,12 +100,14 @@ export function InsightsPanel({ maxItems = 4 }: { maxItems?: number }) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold">{t('title')}</h3>
-        <button
-          onClick={generateInsights}
-          className="text-xs text-muted-foreground hover:text-primary transition-colors"
-        >
-          {t('refresh')}
-        </button>
+        {isAdmin && (
+          <button
+            onClick={generateInsights}
+            className="text-xs text-muted-foreground hover:text-primary transition-colors"
+          >
+            {t('refresh')}
+          </button>
+        )}
       </div>
 
       {/* Loading */}
@@ -121,7 +128,7 @@ export function InsightsPanel({ maxItems = 4 }: { maxItems?: number }) {
         <InsightCard
           key={insight.id}
           insight={insight}
-          onDismiss={() => dismissInsight(insight.id)}
+          onDismiss={isAdmin ? () => dismissInsight(insight.id) : undefined}
         />
       ))}
 

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -45,6 +46,9 @@ export default function NewAppointmentPage() {
   const tPriority = useTranslations('appointments.priority')
   const searchParams = useSearchParams()
   const preselectedPatientId = searchParams.get('patientId')
+  // The patient in the address, until the form has them: the allergies line is
+  // there from the start instead of pushing the page down later.
+  const [opening, setOpening] = useState(preselectedPatientId)
 
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -91,6 +95,7 @@ export default function NewAppointmentPage() {
         console.error('Error fetching data:', err)
       } finally {
         setLoading(false)
+        setOpening(null)
       }
     }
 
@@ -192,6 +197,8 @@ export default function NewAppointmentPage() {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
+        {/* In the same place as on the finished page, so that it stays and asks once */}
+        <PatientAllergies patientId={opening} />
         <Card>
           <CardContent className="pt-6">
             <div className="space-y-4">
@@ -219,6 +226,8 @@ export default function NewAppointmentPage() {
           <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
+
+      <PatientAllergies patientId={selectedPatient?.id ?? opening} />
 
       <form onSubmit={handleSubmit}>
         <div className="grid gap-6 md:grid-cols-2">

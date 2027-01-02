@@ -2,8 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSessionCookie } from 'better-auth/cookies'
 import { auth } from '@/lib/auth'
 
-// Routes that require specific roles
+// Routes that require specific roles, as in config/nav.ts and the APIs behind
+// them (tests/unit/nav-roles.test.ts compares the three). The first prefix that
+// matches decides, so a page with rules of its own comes before its section.
 const roleRoutes: Record<string, string[]> = {
+  '/appointments/waitlist': ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  '/communications/analytics': ['ADMIN'],
+  '/communications/automations': ['ADMIN'],
+  '/communications/feedback': ['ADMIN'],
+  '/reports/audit-log': ['ADMIN'],
   '/settings': ['ADMIN'],
   '/staff': ['ADMIN'],
   '/inventory': ['ADMIN'],
@@ -32,6 +39,10 @@ const publicRoutes = [
   '/invite/accept',
   '/portal',
   '/pay',
+  // The app's icons and the manifest that names them. A browser asks for these
+  // without signing in, and got the login page instead.
+  '/icon',
+  '/manifest.json',
 ]
 
 // Read the full session (incl. role) for role-gated prefixes. getSessionCookie

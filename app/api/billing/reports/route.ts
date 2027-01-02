@@ -102,7 +102,7 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
   ] = await Promise.all([
     // Invoice summary
     prisma.invoice.aggregate({
-      where: { hospitalId, createdAt: dateFilter },
+      where: { hospitalId, createdAt: dateFilter, status: { not: 'CANCELLED' } },
       _sum: { totalAmount: true, discountAmount: true },
       _count: true,
     }),

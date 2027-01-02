@@ -8,11 +8,12 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 /**
  * GET /api/ai/inventory-forecast
- * Returns AI-generated demand forecast and reorder suggestions.
+ * Returns AI-generated demand forecast and reorder suggestions, for the roles with
+ * the Inventory menu.
  */
 export async function GET(req: Request) {
   try {
-    const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
+    const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
     if (error || !hospitalId) {
       return (
         error ||

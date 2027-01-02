@@ -27,6 +27,7 @@ import {
   Share2,
   Clock,
   Link2,
+  ListOrdered,
   CalendarClock,
   Video,
   Zap,
@@ -46,6 +47,8 @@ export interface NavItem {
   roles?: string[]
   badge?: string
   subItems?: NavItem[]
+  /** Show the subItems as tabs above each of them (components/layout/section-nav.tsx). */
+  tabs?: boolean
 }
 
 export interface NavSection {
@@ -81,6 +84,7 @@ export const navigation: NavSection[] = [
         title: 'Appointments',
         href: '/appointments',
         icon: Calendar,
+        tabs: true,
         subItems: [
           {
             title: 'All Appointments',
@@ -88,10 +92,15 @@ export const navigation: NavSection[] = [
             icon: Calendar,
           },
           {
+            title: 'Queue',
+            href: '/appointments/queue',
+            icon: ListOrdered,
+          },
+          {
             title: 'Waitlist',
             href: '/appointments/waitlist',
             icon: Clock,
-            roles: ['ADMIN', 'RECEPTIONIST'],
+            roles: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
           },
         ],
       },
@@ -273,6 +282,7 @@ export const navigation: NavSection[] = [
         href: '/communications',
         icon: MessageSquare,
         roles: ['ADMIN', 'RECEPTIONIST'],
+        tabs: true,
         subItems: [
           {
             title: 'Send Messages',
@@ -309,6 +319,7 @@ export const navigation: NavSection[] = [
         href: '/staff',
         icon: UserCog,
         roles: ['ADMIN'],
+        tabs: true,
         subItems: [
           {
             title: 'All Staff',
@@ -337,6 +348,7 @@ export const navigation: NavSection[] = [
         href: '/reports',
         icon: BarChart3,
         roles: ['ADMIN', 'ACCOUNTANT', 'DOCTOR'],
+        tabs: true,
         subItems: [
           {
             title: 'Overview',

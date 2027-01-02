@@ -28,6 +28,16 @@ test.describe('Appointment Management', () => {
       ).toBeVisible()
     })
 
+    test('opens on today', async ({ adminPage: page }) => {
+      await page.goto('/appointments')
+      const today = await page.evaluate(() => {
+        const now = new Date()
+        const two = (n: number) => String(n).padStart(2, '0')
+        return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+      })
+      await expect(page.getByLabel('Date')).toHaveValue(today)
+    })
+
     test('should have status filter', async ({ adminPage: page }) => {
       await page.goto('/appointments')
       // Status filter dropdown
@@ -45,8 +55,12 @@ test.describe('Appointment Management', () => {
       await page.goto('/appointments')
       // The pager only renders when totalPages > 1. The seed creates 14
       // appointments against a page size of 10, so it must be there.
-      await expect(page.getByRole('button', { name: /next/i })).toBeVisible({ timeout: 10000 })
-      await expect(page.getByRole('button', { name: /previous/i })).toBeVisible()
+      // The page opens on today, so ask for every date first.
+      await page.getByRole('button', { name: 'All dates' }).click()
+      await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible({
+        timeout: 10000,
+      })
+      await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeVisible()
       await expect(page.getByText(/Showing 1 to 10 of 14/)).toBeVisible()
     })
   })

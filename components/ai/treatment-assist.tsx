@@ -221,6 +221,9 @@ function DrugCheck({
   onCheck: () => void
 }) {
   const t = useTranslations('treatments.assist')
+  const unknown = (['allergies', 'illnesses', 'medicines'] as const).filter(
+    (part) => result[`${part}Recorded`] === false
+  )
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">{t('drugPrompt')}</p>
@@ -256,14 +259,24 @@ function DrugCheck({
           <p
             className={cn(
               'text-xs font-semibold',
-              result.safe ? 'text-emerald-700' : 'text-red-700'
+              !result.safe ? 'text-red-700' : unknown.length ? 'text-amber-800' : 'text-emerald-700'
             )}
           >
-            {result.safe ? t('noInteractions') : t('interactionsDetected')}
+            {/* Green only when everything that matters is recorded */}
+            {!result.safe
+              ? t('interactionsDetected')
+              : t(unknown.length ? 'nothingFoundYet' : 'noInteractions')}
           </p>
           {result.historyRecorded === false && (
             <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">{t('noHistory')}</p>
           )}
+          {/* Something is recorded: say about which parts nothing is. */}
+          {result.historyRecorded === true &&
+            unknown.map((part) => (
+              <p key={part} className="rounded bg-amber-50 p-2 text-xs text-amber-800">
+                {t(`notRecorded.${part}`)}
+              </p>
+            ))}
 
           {(result.interactions as any[])?.map((interaction, i) => (
             <div

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { Button } from '@/components/ui/button'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -44,6 +45,9 @@ import {
   getPatientName,
   getDoctorName,
 } from '@/lib/appointment-utils'
+import { MedicalHistorySummary } from '@/components/patients/medical-history-summary'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
+import type { MedicalAccess } from '@/lib/medical-history'
 
 interface Appointment {
   id: string
@@ -75,14 +79,8 @@ interface Appointment {
     email: string | null
     address: string | null
     city: string | null
-    medicalHistory: {
-      hasAllergies: boolean
-      drugAllergies: string | null
-      hasDiabetes: boolean
-      hasHypertension: boolean
-      hasHeartDisease: boolean
-      currentMedications: string | null
-    } | null
+    medicalAccess: MedicalAccess
+    medicalHistory?: Partial<MedicalHistory> | null
   }
   doctor: {
     id: string
@@ -352,6 +350,8 @@ export default function AppointmentDetailsPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
+      <PatientAllergies patientId={appointment.patient.id} />
+
       <div className="grid gap-6 md:grid-cols-2">
         {/* Appointment Details */}
         <Card>
@@ -498,42 +498,14 @@ export default function AppointmentDetailsPage({ params }: { params: Promise<{ i
               )}
             </div>
 
-            {appointment.patient.medicalHistory && (
-              <>
-                <Separator />
-                <div>
-                  <h4 className="font-medium mb-2">{t('medicalAlerts')}</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {appointment.patient.medicalHistory.hasAllergies && (
-                      <Badge variant="destructive">{t('allergies')}</Badge>
-                    )}
-                    {appointment.patient.medicalHistory.hasDiabetes && (
-                      <Badge variant="secondary">{t('diabetes')}</Badge>
-                    )}
-                    {appointment.patient.medicalHistory.hasHypertension && (
-                      <Badge variant="secondary">{t('hypertension')}</Badge>
-                    )}
-                    {appointment.patient.medicalHistory.hasHeartDisease && (
-                      <Badge variant="destructive">{t('heartDisease')}</Badge>
-                    )}
-                  </div>
-                  {appointment.patient.medicalHistory.drugAllergies && (
-                    <p className="text-sm text-red-600 mt-2">
-                      {t('drugAllergies', {
-                        allergies: appointment.patient.medicalHistory.drugAllergies,
-                      })}
-                    </p>
-                  )}
-                  {appointment.patient.medicalHistory.currentMedications && (
-                    <p className="text-sm text-muted-foreground mt-2">
-                      {t('currentMedications', {
-                        medications: appointment.patient.medicalHistory.currentMedications,
-                      })}
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
+            <Separator />
+            <div>
+              <h4 className="font-medium mb-2">{t('medicalAlerts')}</h4>
+              <MedicalHistorySummary
+                access={appointment.patient.medicalAccess}
+                history={appointment.patient.medicalHistory}
+              />
+            </div>
 
             <div className="pt-2">
               <Link href={`/patients/${appointment.patient.id}`}>

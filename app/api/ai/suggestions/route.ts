@@ -5,6 +5,7 @@ import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { opensBilling } from '@/lib/patient-privacy'
 
 function suggestionsPrompt(contextStr: string, page: string) {
   return `You are the context-aware suggestion engine for DentalERP.
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
 
   // Enrich context with page-specific data
   let enrichment = ''
-  if (page.startsWith('/billing')) {
+  if (page.startsWith('/billing') && opensBilling(user.role)) {
     const overdue = await prisma.invoice.count({ where: { hospitalId, status: 'OVERDUE' } })
     if (overdue > 0) enrichment += `\nOverdue invoices: ${overdue}`
   }
@@ -81,7 +82,7 @@ export async function GET(req: NextRequest) {
     })
     if (unconfirmed > 0) enrichment += `\nUnconfirmed appointments tomorrow: ${unconfirmed}`
   }
-  if (page.startsWith('/inventory')) {
+  if (page.startsWith('/inventory') && user.role === 'ADMIN') {
     const allItems = await prisma.inventoryItem.findMany({
       where: { hospitalId, isActive: true },
       select: { name: true, currentStock: true, reorderLevel: true },

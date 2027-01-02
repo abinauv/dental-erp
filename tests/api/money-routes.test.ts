@@ -29,8 +29,13 @@ vi.mock('@/lib/payment-gateways', () => ({
 const db = vi.hoisted(() => {
   const tables: Record<string, any[]> = {}
   const broken = { table: '' }
-  const matches = (row: any, where: any = {}) =>
+  const matches = (row: any, where: any = {}): boolean =>
     Object.entries(where).every(([key, want]: [string, any]) => {
+      if (key === 'plan')
+        return matches(
+          tables.paymentPlan.find((p) => p.id === row.planId),
+          want
+        )
       const have = row[key]
       if (want && typeof want === 'object' && 'in' in want) return want.in.includes(have)
       if (want && typeof want === 'object' && 'startsWith' in want)
@@ -69,6 +74,9 @@ const db = vi.hoisted(() => {
         for (const [key, value] of Object.entries(data)) if (value !== undefined) row[key] = value
         return { ...row }
       },
+      updateMany: async ({ where, data }: any) => {
+        for (const row of rows()) if (matches(row, where)) Object.assign(row, data)
+      },
       delete: async ({ where }: any) => {
         tables[name] = rows().filter((row) => row.id !== where.id)
       },
@@ -92,7 +100,7 @@ const db = vi.hoisted(() => {
 vi.mock('@/lib/prisma', () => ({ default: db.client, prisma: db.client }))
 
 import { POST as createInvoice } from '@/app/api/invoices/route'
-import { PUT as editInvoice } from '@/app/api/invoices/[id]/route'
+import { DELETE as cancelInvoice, PUT as editInvoice } from '@/app/api/invoices/[id]/route'
 import { POST as pay } from '@/app/api/invoices/[id]/payments/route'
 import { DELETE as deletePayment, PUT as editPayment } from '@/app/api/payments/[id]/route'
 import { POST as refund } from '@/app/api/payments/[id]/refund/route'
@@ -287,6 +295,73 @@ describe('online payments', () => {
     answers.push(await ask('order_1'))
     expect(answers).toEqual(Array(4).fill({ status: 200, body: { status: 'ok' } }))
     gateway.verifyWebhook.mockReturnValue(true)
+  })
+})
+
+describe('cancelling an invoice', () => {
+  const payment = (id: string, status: string, o = {}) => ({
+    id,
+    hospitalId: 'h1',
+    invoiceId: 'i1',
+    status,
+    amount: d(100),
+    refundAmount: null,
+    ...o,
+  })
+
+  it('keeps it, with every payment and every open checkout', async () => {
+    db.tables.payment = [
+      payment('p1', 'REFUNDED', { refundAmount: d(100) }),
+      payment('p2', 'PENDING', { gatewayOrderId: 'o1' }),
+    ]
+    const before = structuredClone(db.tables.payment.map(({ id, status }) => [id, status]))
+    const answer = await send(cancelInvoice, {})
+    expect([answer.status, answer.body.invoice.status]).toEqual([200, 'CANCELLED'])
+    expect(invoice()).toEqual(['CANCELLED', 0, 900])
+    expect(db.tables.payment.map(({ id, status }) => [id, status])).toEqual(before)
+  })
+
+  it('still records money that arrives for a checkout opened before', async () => {
+    db.tables.paymentLink = [
+      { id: 'l1', hospitalId: 'h1', token: 't1', invoiceId: 'i1', amount: d(900), usedAt: null },
+    ]
+    db.tables.payment = [payment('p1', 'PENDING', { gatewayOrderId: 'order_1', amount: d(900) })]
+    gateway.verifyPayment.mockResolvedValue({ verified: true, amount: 900, status: 'COMPLETED' })
+    await send(cancelInvoice, {})
+    const order = { token: 't1', orderId: 'order_1', paymentId: 'pay_1', signature: 's' }
+    expect((await send(verify, order)).status).toBe(200)
+    expect(db.tables.payment[0].status).toBe('COMPLETED')
+    expect(invoice()).toEqual(['CANCELLED', 900, 0])
+  })
+
+  it.each([
+    ['from the list', () => send(cancelInvoice, {})],
+    ['by changing its status', () => send(editInvoice, { status: 'CANCELLED' })],
+  ])('ends its payment plan: %s', async (_name, cancel) => {
+    Object.assign(db.tables.invoice[0], { payments: [], cgstRate: d(0), sgstRate: d(0) })
+    db.tables.hospital = [{ id: 'h1', country: 'IN' }]
+    db.tables.paymentPlan = [
+      { id: 'plan1', invoiceId: 'i1', status: 'ACTIVE', nextDueDate: 1 },
+      { id: 'plan2', invoiceId: 'i2', status: 'ACTIVE', nextDueDate: 1 },
+    ]
+    db.tables.paymentPlanSchedule = [
+      { id: 's1', planId: 'plan1', status: 'PAID' },
+      { id: 's2', planId: 'plan1', status: 'PENDING' },
+      { id: 's3', planId: 'plan2', status: 'PENDING' },
+    ]
+    expect((await cancel()).status).toBe(200)
+    expect(db.tables.paymentPlan.map((p) => p.status)).toEqual(['CANCELLED', 'ACTIVE'])
+    expect(db.tables.paymentPlanSchedule.map((s) => s.status)).toEqual([
+      'PAID',
+      'WAIVED',
+      'PENDING',
+    ])
+  })
+
+  it('is not found for an invoice of another clinic', async () => {
+    db.tables.invoice[0].hospitalId = 'h2'
+    expect((await send(cancelInvoice, {})).status).toBe(404)
+    expect(invoice()[0]).toBe('PENDING')
   })
 })
 

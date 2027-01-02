@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { FormRenderer, type FormField } from './form-renderer'
 import { FileText, Eye, CheckCircle2, XCircle, Clock, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 
 interface FormSubmission {
@@ -64,6 +65,8 @@ export function PatientFormSubmissions({ patientId }: PatientFormSubmissionsProp
   const t = useTranslations('forms.submissions')
   const { formatDateTime } = useClinicFormatters()
   const [submissions, setSubmissions] = useState<FormSubmission[]>([])
+  // Left out by the API for a role that doesn't see medical history
+  const [contentShown, setContentShown] = useState(true)
   const [loading, setLoading] = useState(true)
   const [viewSubmission, setViewSubmission] = useState<FormSubmission | null>(null)
   const [reviewStatus, setReviewStatus] = useState('')
@@ -79,6 +82,7 @@ export function PatientFormSubmissions({ patientId }: PatientFormSubmissionsProp
       const res = await fetch(`/api/forms?patientId=${patientId}`)
       const data = await res.json()
       if (data.submissions) setSubmissions(data.submissions)
+      setContentShown(data.contentShown !== false)
     } catch {
       toast.error(t('toast.loadError'))
     } finally {
@@ -149,13 +153,17 @@ export function PatientFormSubmissions({ patientId }: PatientFormSubmissionsProp
             </div>
           ) : (
             <div className="space-y-3">
+              {!contentShown && <p className="text-sm text-muted-foreground">{t('notShown')}</p>}
               {submissions.map((s) => {
                 const sc = statusConfig[s.status] || statusConfig.SUBMITTED
                 return (
                   <div
                     key={s.id}
-                    className="flex items-center gap-3 p-3 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
-                    onClick={() => handleViewSubmission(s)}
+                    className={cn(
+                      'flex items-center gap-3 p-3 border rounded-lg',
+                      contentShown && 'hover:bg-accent/50 cursor-pointer transition-colors'
+                    )}
+                    onClick={contentShown ? () => handleViewSubmission(s) : undefined}
                   >
                     <FileText className="h-5 w-5 text-muted-foreground shrink-0" />
                     <div className="flex-1 min-w-0">

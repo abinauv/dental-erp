@@ -691,9 +691,20 @@
       "errGeneric": "Payment failed",
       "errVerify": "Payment verification failed"
     },
+    "unrecordedGateway": {
+      "PHONEPE": {
+        "title": "Zahlungen über PhonePe werden nicht automatisch erfasst",
+        "text": "Nachdem ein Patient bezahlt hat, bleibt die Rechnung hier offen. Prüfen Sie die Zahlungen in Ihrem PhonePe-Dashboard und erfassen Sie jede bei ihrer Rechnung."
+      },
+      "PAYTM": {
+        "title": "Prüfen Sie Zahlungen über Paytm selbst",
+        "text": "Laut der Dokumentation von Paytm nimmt Paytm Zahlungsanfragen in der Form, in der DentalERP sie stellt, nicht an. Die Zahlungsseite öffnet sich daher möglicherweise nicht. Mit einem Paytm-Konto konnten wir es nicht ausprobieren. Hat ein Patient bezahlt, finden Sie die Zahlung in Ihrem Paytm-Dashboard: Erfassen Sie sie bei der Rechnung."
+      }
+    },
     "gateway": {
       "title": "Payment Gateway",
-      "description": "Connect your own Razorpay, PhonePe, or Paytm merchant account to accept online payments",
+      "description": "Connect your own Razorpay account to accept online payments",
+      "unrecordedOnceOff": "Wenn Sie es ausschalten oder Razorpay wählen, lässt es sich vorerst nicht wieder einschalten.",
       "active": "Active",
       "live": "Live",
       "testMode": "Test Mode",
@@ -764,9 +775,11 @@
         "cancel": "Rechnung stornieren"
       },
       "cancelDialog": {
-        "title": "Rechnung stornieren",
-        "description": "Möchten Sie diese Rechnung wirklich löschen/stornieren?",
-        "confirm": "Rechnung stornieren"
+        "title": "Diese Rechnung stornieren?",
+        "description": "Sie bleibt mit ihren Zahlungen als storniert in der Liste und kann nicht mehr bezahlt werden. Ihre Behandlungen können erneut abgerechnet werden. Das lässt sich nicht rückgängig machen.",
+        "confirm": "Rechnung stornieren",
+        "keep": "Behalten",
+        "failed": "Die Rechnung wurde nicht storniert"
       },
       "pagination": {
         "showing": "{from} bis {to} von {total} Rechnungen",
@@ -1057,6 +1070,15 @@
     }
   },
   "patients": {
+    "medical": {
+      "alertsTitle": "Infektionsrisiken",
+      "notShown": "Die Krankengeschichte wird Ihrer Rolle nicht angezeigt. Das sagt nichts darüber aus, ob etwas erfasst ist.",
+      "alertsOnly": "Ihre Rolle sieht nur Allergien und Infektionsrisiken. Fragen Sie bei allem anderen die Zahnärztin oder den Zahnarzt.",
+      "noAlerts": "Niemand hat ein Infektionsrisiko erfasst. Das heißt nicht, dass es keines gibt.",
+      "alertsUnknown": "Zur Gesundheit dieses Patienten ist nichts erfasst. Ob es Infektionsrisiken gibt, ist daher nicht bekannt. Fragen Sie die Zahnärztin oder den Zahnarzt.",
+      "infectionRisks": "Infektionsrisiken",
+      "notRecorded": "Nicht erfasst. Bitte den Patienten fragen."
+    },
     "gender": {
       "all": "Alle Geschlechter",
       "MALE": "Männlich",
@@ -1199,10 +1221,9 @@
       "relation": "Relation",
       "noEmergencyContact": "No emergency contact on file",
       "medicalHistory": "Krankengeschichte",
-      "allergies": "Allergien",
       "chronicConditions": "Vorerkrankungen",
       "currentMedications": "Aktuelle Medikamente",
-      "noMedicalHistory": "Keine Krankengeschichte erfasst",
+      "nothingRecorded": "Erkrankungen und Medikamente sind nicht erfasst. Das heißt nicht, dass es keine gibt.",
       "timelineTitle": "Patient Timeline",
       "timelineDesc": "Complete history of appointments, treatments, payments, and documents",
       "filterByType": "Filter by type",
@@ -1284,12 +1305,6 @@
       "colInvoice": "Invoice #",
       "colAmount": "Amount",
       "colPaid": "Paid",
-      "allergiesNoted": "Allergien vermerkt, nicht näher angegeben",
-      "allergyKind": {
-        "drug": "Medikamente",
-        "food": "Lebensmittel",
-        "material": "Materialien"
-      },
       "condition": {
         "diabetes": "Diabetes",
         "hypertension": "Bluthochdruck",
@@ -1301,6 +1316,63 @@
         "hiv": "HIV",
         "epilepsy": "Epilepsie",
         "pregnant": "Schwanger"
+      }
+    },
+    "allergies": {
+      "title": "Allergien",
+      "titleWithInfections": "Allergien und Infektionsrisiken",
+      "question": "Hat der Patient Allergien?",
+      "answer": {
+        "ALLERGIC": "Ja, der Patient ist allergisch",
+        "NONE_KNOWN": "Keine bekannten Allergien (Patient wurde gefragt)",
+        "NOT_RECORDED": "Noch nicht gefragt"
+      },
+      "field": {
+        "drug": "Medikamente",
+        "material": "Dentalmaterialien, Latex",
+        "food": "Lebensmittel und anderes"
+      },
+      "placeholder": {
+        "drug": "z. B. Penicillin, Ibuprofen",
+        "material": "z. B. Latex, Nickel",
+        "food": "z. B. Erdnüsse"
+      },
+      "kind": {
+        "drug": "Medikament",
+        "material": "Material",
+        "food": "Lebensmittel oder anderes"
+      },
+      "substanceUnknown": "Der Patient weiß nicht, was die Allergie auslöst",
+      "problem": {
+        "substanceMissing": "Bitte eintragen, wogegen der Patient allergisch ist, oder ankreuzen, dass es nicht bekannt ist.",
+        "tooLong": "Dieser Text ist zu lang.",
+        "invalid": "Bitte eine der Antworten wählen."
+      },
+      "removes": "Beim Speichern wird entfernt, was eingetragen ist: {substances}.",
+      "conflict": "Jemand hat die Allergien inzwischen geändert. Das Formular zeigt jetzt den gespeicherten Stand. Bitte noch einmal prüfen.",
+      "saveFailed": "Nicht gespeichert. Bitte erneut versuchen.",
+      "save": "Allergien speichern",
+      "allergicTo": "Allergisch gegen:",
+      "state": {
+        "ALLERGIC": "Allergisch, Auslöser nicht eingetragen",
+        "NONE_KNOWN": "Keine bekannten Allergien",
+        "NOT_RECORDED": "Allergien nicht eingetragen. Bitte den Patienten fragen.",
+        "failed": "Allergien konnten nicht geladen werden. Bitte nicht davon ausgehen, dass es keine gibt.",
+        "notShown": "Allergien werden für Ihre Rolle nicht angezeigt. Bitte den Arzt fragen.",
+        "loading": "Allergien werden geprüft…"
+      },
+      "askTheClinic": "Allergien nicht eingetragen. Bitte in der Praxis nachfragen.",
+      "askedOn": "(gefragt am {date})",
+      "retry": "Erneut versuchen",
+      "record": "Eintragen",
+      "change": "Ändern",
+      "infections": {
+        "recorded": "Infektionsrisiko: {infections}",
+        "hepatitis": "Hepatitis",
+        "hepatitisType": "Hepatitis {type}",
+        "hiv": "HIV",
+        "notRecorded": "Niemand hat ein Infektionsrisiko erfasst. Das heißt nicht, dass es keines gibt.",
+        "unknown": "Infektionsrisiken konnten nicht geprüft werden. Bitte nicht davon ausgehen, dass es keine gibt."
       }
     }
   },
@@ -1341,6 +1413,13 @@
       "allStatus": "Alle Status",
       "typePlaceholder": "Typ",
       "allTypes": "Alle Typen",
+      "today": "Heute",
+      "previousDay": "Vorheriger Tag",
+      "nextDay": "Nächster Tag",
+      "allDates": "Alle Tage",
+      "dateLabel": "Datum",
+      "noneOnDay": "Keine Termine am {date}",
+      "showAll": "Alle Tage anzeigen",
       "colAppointment": "Termin",
       "colPatient": "Patient",
       "colDoctor": "Arzt",
@@ -1450,12 +1529,6 @@
       "reason": "Grund: {reason}",
       "patientInfo": "Patienteninformationen",
       "medicalAlerts": "Medizinische Warnhinweise",
-      "allergies": "Allergien",
-      "diabetes": "Diabetes",
-      "hypertension": "Bluthochdruck",
-      "heartDisease": "Herzerkrankung",
-      "drugAllergies": "Arzneimittelallergien: {allergies}",
-      "currentMedications": "Aktuelle Medikamente: {medications}",
       "viewProfile": "Vollständiges Patientenprofil anzeigen",
       "doctor": "Arzt",
       "treatments": "Behandlungen",
@@ -1919,9 +1992,15 @@
       "drugPrompt": "Enter a medication to check against the patient's history.",
       "drugPlaceholder": "e.g. Amoxicillin 500 mg",
       "check": "Check",
-      "noHistory": "Für diesen Patienten ist keine Anamnese hinterlegt. Allergien und Erkrankungen konnten nicht geprüft werden. Bitte zuerst erfragen.",
-      "noInteractions": "✓ No interactions detected",
-      "interactionsDetected": "⚠ Interactions detected",
+      "noHistory": "Zu Allergien, Erkrankungen und Medikamenten dieses Patienten ist nichts erfasst, sie konnten nicht geprüft werden. Bitte zuerst erfragen.",
+      "notRecorded": {
+        "allergies": "Allergien sind für diesen Patienten nicht erfasst und konnten nicht geprüft werden. Bitte zuerst erfragen.",
+        "illnesses": "Erkrankungen sind für diesen Patienten nicht erfasst und konnten nicht geprüft werden. Bitte zuerst erfragen.",
+        "medicines": "Welche Medikamente der Patient nimmt, ist nicht erfasst. Wechselwirkungen damit konnten nicht geprüft werden. Bitte zuerst erfragen."
+      },
+      "nothingFoundYet": "Prüfung unvollständig: in dem, was erfasst ist, wurde nichts gefunden",
+      "noInteractions": "✓ Keine Wechselwirkungen gefunden",
+      "interactionsDetected": "⚠ Wechselwirkungen gefunden",
       "allergyLine": "🚫 Allergy: {allergen} — {reaction}",
       "recommendations": "Recommendations: {list}",
       "drugDisclaimer": "⚠ AI-generated — for doctor review only.",
@@ -2140,7 +2219,6 @@
       "subtitle": "Create a new e-prescription for a patient",
       "patient": "Patient",
       "patientDesc": "Select the patient for this prescription",
-      "allergiesLabel": "Allergies: {allergies}",
       "change": "Change",
       "patientSearchPlaceholder": "Search patient by name, ID, or phone...",
       "searching": "Searching...",
@@ -2190,7 +2268,6 @@
       "ageOnly": "{age} yrs",
       "ageGender": "{age} yrs / {gender}",
       "phoneLabel": "Phone: ",
-      "allergiesLabel": "Allergies: {allergies}",
       "diagnosisLabel": "Diagnosis: ",
       "colNum": "#",
       "colMedication": "Medication",
@@ -2608,11 +2685,19 @@
         },
         "security": {
           "title": "Security Settings",
-          "desc": "Password policies, session timeout, and security logs"
+          "desc": "Passwortregeln und was Ihre Zugänge schützt"
         },
         "integrations": {
           "title": "Integrations",
           "desc": "Connect Google Calendar and other external services"
+        },
+        "ai": {
+          "title": "KI-Funktionen",
+          "desc": "Assistent und einzelne KI-Teile ein- oder ausschalten und prüfen, ob der KI-Schlüssel funktioniert"
+        },
+        "pricing": {
+          "title": "Preisberater",
+          "desc": "Vorschläge für Ihre Preise, je nachdem, was in den letzten Monaten gebucht wurde"
         },
         "import": {
           "title": "Data Import",
@@ -2864,10 +2949,10 @@
     },
     "security": {
       "title": "Security Settings",
-      "subtitle": "Configure security policies and access controls",
+      "subtitle": "Passwortregeln und was Ihre Zugänge schützt",
       "loading": "Loading settings...",
       "passwordPolicy": "Password Policy",
-      "passwordPolicyDesc": "Configure password requirements for all users",
+      "passwordPolicyDesc": "Die Regeln gelten, wenn jemand ein neues Passwort wählt. Bestehende Passwörter funktionieren weiter.",
       "minLength": "Minimum Password Length",
       "minLengthHint": "Minimum: 6 characters, Maximum: 32 characters",
       "requireUppercase": "Require Uppercase Letters",
@@ -2878,34 +2963,15 @@
       "requireNumbersHint": "At least one number (0-9)",
       "requireSpecial": "Require Special Characters",
       "requireSpecialHint": "At least one special character (!@#$%)",
-      "passwordExpiry": "Password Expiry (days)",
-      "passwordExpiryHint": "Set to 0 to disable password expiry",
-      "sessionManagement": "Session Management",
-      "sessionManagementDesc": "Configure user session timeout and security",
-      "sessionTimeout": "Session Timeout (minutes)",
-      "sessionTimeoutHint": "Users will be logged out after this period of inactivity",
-      "loginSecurity": "Login Security",
-      "loginSecurityDesc": "Protect against brute force attacks",
-      "maxAttempts": "Maximum Login Attempts",
-      "maxAttemptsHint": "Account will be locked after this many failed attempts",
-      "lockoutDuration": "Lockout Duration (minutes)",
-      "lockoutDurationHint": "How long the account remains locked",
-      "twoFactor": "Two-Factor Authentication",
-      "twoFactorDesc": "Add an extra layer of security to user accounts",
-      "requireTwoFactor": "Require Two-Factor Authentication",
-      "requireTwoFactorHint": "Force all users to enable 2FA for their accounts",
-      "ipManagement": "IP Address Management",
-      "ipManagementDesc": "Control access based on IP addresses (optional)",
-      "allowedIps": "Allowed IP Addresses",
-      "allowedIpsHint": "Enter one IP address or CIDR range per line. Leave empty to allow all IPs.",
-      "blockedIps": "Blocked IP Addresses",
-      "blockedIpsHint": "Enter one IP address or CIDR range per line. These IPs will be denied access.",
-      "noticeTitle": "Important Security Notice",
-      "notice1": "Changes to security settings affect all users immediately",
-      "notice2": "Stricter password policies may require users to reset their passwords",
-      "notice3": "Be careful with IP restrictions to avoid locking yourself out",
-      "notice4": "Always test security changes in a non-production environment first",
-      "notice5": "Enabling 2FA is highly recommended for admin accounts",
+      "signIn": "Anmeldung",
+      "signInDesc": "Das gilt für alle. Hier gibt es nichts einzustellen.",
+      "signInHours": "Alle werden 8 Stunden nach der Anmeldung abgemeldet.",
+      "signInAttempts": "Höchstens 5 Anmeldeversuche pro Minute über denselben Internetanschluss.",
+      "notYet": "Noch nicht verfügbar",
+      "notYetTwoFactor": "Zwei-Faktor-Anmeldung: zusätzlich zum Passwort ein Code vom Handy",
+      "notYetIdle": "Automatisches Abmelden nach einer Zeit ohne Aktivität",
+      "notYetLockout": "Sperren eines Kontos nach zu vielen falschen Passwörtern",
+      "notYetEarlier": "Frühere Versionen hatten hier Einstellungen dafür, auch für den Ablauf von Passwörtern und für Adresslisten. Sie hatten nie eine Wirkung.",
       "saving": "Saving...",
       "saveSecuritySettings": "Save Security Settings",
       "error": "Error",
@@ -3787,7 +3853,7 @@
         },
         "payment-gateway": {
           "title": "Online Payment Gateway",
-          "description": "Accept online payments from patients via Razorpay, PhonePe, or Paytm",
+          "description": "Accept online payments from patients via Razorpay",
           "estimatedTime": "15-30 min",
           "guides": [
             {
@@ -3826,65 +3892,6 @@
                 {
                   "label": "Razorpay API Keys Guide",
                   "url": "https://razorpay.com/docs/payments/dashboard/account-settings/api-keys/"
-                }
-              ]
-            },
-            {
-              "title": "Set Up PhonePe Business",
-              "description": "Accept UPI, cards, and wallet payments through PhonePe for Business.",
-              "steps": [
-                "Create a PhonePe Business account at business.phonepe.com",
-                "Complete KYC and business verification",
-                "Once approved, go to PhonePe Business Dashboard → Developers → API Keys",
-                "Note your Merchant ID, Salt Key, and Salt Index",
-                "In DentalERP, go to Settings → Billing Settings → \"Payment Gateway\" tab",
-                "Select \"PhonePe\" as the gateway",
-                "Enter your Merchant ID, Salt Key, and Salt Index",
-                "Toggle Test/Live mode appropriately",
-                "Click \"Save Gateway Settings\""
-              ],
-              "tips": [
-                "PhonePe is popular for UPI payments in India",
-                "PhonePe charges ~1.5-2% per transaction",
-                "Make sure your business category is set correctly during KYC"
-              ],
-              "link": {
-                "label": "Go to Billing Settings",
-                "href": "/settings/billing"
-              },
-              "externalLinks": [
-                {
-                  "label": "PhonePe Business Signup",
-                  "url": "https://business.phonepe.com"
-                }
-              ]
-            },
-            {
-              "title": "Set Up Paytm Business",
-              "description": "Accept payments via Paytm wallet, UPI, cards, and net banking.",
-              "steps": [
-                "Create a Paytm for Business account at business.paytm.com",
-                "Complete your business KYC verification",
-                "Go to Paytm Business Dashboard → Developer Settings → API Keys",
-                "Note your Merchant ID (MID) and Merchant Key",
-                "In DentalERP, go to Settings → Billing Settings → \"Payment Gateway\" tab",
-                "Select \"Paytm\" as the gateway",
-                "Enter your Merchant ID and Merchant Key",
-                "Set Website to \"WEBSTAGING\" for testing or \"DEFAULT\" for live",
-                "Click \"Save Gateway Settings\""
-              ],
-              "tips": [
-                "Use \"WEBSTAGING\" website value for testing, switch to \"DEFAULT\" when going live",
-                "Paytm offers lower rates for small businesses — check their pricing page"
-              ],
-              "link": {
-                "label": "Go to Billing Settings",
-                "href": "/settings/billing"
-              },
-              "externalLinks": [
-                {
-                  "label": "Paytm Business Signup",
-                  "url": "https://business.paytm.com"
                 }
               ]
             }
@@ -4245,27 +4252,20 @@
         },
         "security": {
           "title": "Security Settings",
-          "description": "Configure password policies, session timeouts, and two-factor authentication",
+          "description": "Set the rules for new passwords",
           "estimatedTime": "5 min",
           "guides": [
             {
               "title": "Configure Security Policies",
-              "description": "Set password strength rules, auto-logout timers, and enable 2FA for extra security.",
+              "description": "Decide how long and how varied a password has to be.",
               "steps": [
                 "Go to Settings → Security Settings",
                 "Set \"Minimum Password Length\" (recommended: 8 or more characters)",
                 "Enable password complexity requirements (uppercase, lowercase, numbers, special characters)",
-                "Set \"Session Timeout\" — users are auto-logged out after this many minutes of inactivity (recommended: 30-60 min)",
-                "Set \"Maximum Login Attempts\" (recommended: 5) — locks account after too many failed attempts",
-                "Set \"Lockout Duration\" (recommended: 30 minutes)",
-                "Toggle \"Require Two-Factor Authentication\" ON for extra security (recommended for admin accounts)",
                 "Click \"Save Settings\""
               ],
               "tips": [
-                "Security changes take effect immediately for all users",
-                "If you enable stricter password requirements, existing users will be asked to update their passwords",
-                "Two-factor authentication (2FA) adds an extra step using a phone app like Google Authenticator",
-                "Set IP restrictions only if your clinic has a fixed IP address — otherwise you might lock yourself out"
+                "The rules apply when someone chooses a new password. Passwords that are in use keep working"
               ],
               "link": {
                 "label": "Go to Security Settings",
@@ -4594,8 +4594,6 @@
     "list": {
       "title": "Staff Management",
       "subtitle": "Manage staff members, roles, and permissions",
-      "attendance": "Attendance",
-      "leaves": "Leaves",
       "addStaff": "Add Staff",
       "searchPlaceholder": "Search by name, employee ID, phone, or email…",
       "rolePlaceholder": "Role",
@@ -5346,6 +5344,7 @@
     "Patients": "Patienten",
     "Appointments": "Termine",
     "All Appointments": "Alle Termine",
+    "Queue": "Warteschlange",
     "Waitlist": "Warteliste",
     "Video Consults": "Videosprechstunden",
     "Treatments": "Behandlungen",
@@ -5446,7 +5445,8 @@
         "closeDialog": "Dialog / Modal schließen",
         "openCommandBar": "KI-Befehlsleiste öffnen"
       }
-    }
+    },
+    "sectionPages": "Seiten in {section}"
   },
   "adminNotices": {
     "updateTitle": "Sicherheitsupdate: Bitte auf {version} oder neuer aktualisieren",
@@ -5742,11 +5742,6 @@
       "cancel": "Cancel",
       "patientInfo": "Patient Information",
       "medicalAlerts": "Medical Alerts",
-      "allergies": "Allergies: {value}",
-      "allergiesYes": "Yes",
-      "diabetes": "Diabetes",
-      "hypertension": "Hypertension",
-      "heartDisease": "Heart Disease",
       "viewFullProfile": "View Full Profile",
       "consultationDetails": "Consultation Details",
       "scheduled": "Scheduled",
@@ -6894,6 +6889,7 @@
     "submissions": {
       "title": "Form Submissions",
       "empty": "No form submissions for this patient",
+      "notShown": "Was Patienten in Formulare geschrieben haben, wird Ihrer Rolle nicht angezeigt.",
       "signed": "(Signed)",
       "review": "Review",
       "statusLabel": "Status",

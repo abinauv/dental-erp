@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole, checkPatientLimit } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { allergyColumns, allergyProblem } from '@/lib/allergies'
+import { redactPatient } from '@/lib/patient-privacy'
+import { MEDICAL_ROLES, medicalHistoryFor } from '@/lib/medical-history'
 
 // Generate unique patient ID for the hospital
 async function generatePatientId(hospitalId: string): Promise<string> {
@@ -112,7 +115,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new patient
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -157,6 +160,7 @@ export async function POST(request: NextRequest) {
       emergencyContactPhone,
       emergencyContactRelation,
       medicalHistory,
+      allergies,
     } = body
 
     // Validate required fields
@@ -166,6 +170,21 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    // The form doesn't ask them either (app/(dashboard)/patients/new).
+    if (allergies && !MEDICAL_ROLES.includes(user.role)) {
+      return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+    }
+
+    if (allergies && allergyProblem(allergies)) {
+      return NextResponse.json(
+        { error: await translateError('Name what the patient is allergic to') },
+        { status: 400 }
+      )
+    }
+
+    // "Not asked yet" leaves nothing behind: nothing is known then.
+    const asked = !!allergies && allergies.status !== 'NOT_RECORDED'
 
     // Check for duplicate phone within this hospital
     const existingPatient = await prisma.patient.findFirst({
@@ -206,18 +225,25 @@ export async function POST(request: NextRequest) {
         emergencyContactPhone,
         emergencyContactRelation,
         hospitalId,
-        medicalHistory: medicalHistory
-          ? {
-              create: medicalHistory,
-            }
-          : undefined,
+        medicalHistory:
+          medicalHistory || asked
+            ? {
+                create: { ...medicalHistory, ...(asked && allergyColumns(allergies)) },
+              }
+            : undefined,
       },
       include: {
         medicalHistory: true,
       },
     })
 
-    return NextResponse.json(patient, { status: 201 })
+    // Whoever registers a patient may record the history, but reads back only what
+    // their role sees.
+    const { medicalHistory: recorded, ...rest } = redactPatient(patient, user.role)
+    return NextResponse.json(
+      { ...rest, ...medicalHistoryFor(recorded, user.role) },
+      { status: 201 }
+    )
   } catch (error) {
     logger.error({ err: error }, 'Error creating patient:')
     return NextResponse.json(

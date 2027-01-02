@@ -48,6 +48,8 @@ import { paymentMethodConfig, paymentStatusConfig } from '@/lib/billing-utils'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { RefundDialog } from '@/components/billing/refund-dialog'
+import { UnrecordedGatewayNotice } from '@/components/billing/unrecorded-gateway-notice'
+import type { UnrecordedGateway } from '@/lib/payment-gateways/unrecorded'
 
 interface Payment {
   id: string
@@ -97,6 +99,7 @@ export default function PaymentsPage() {
   const formatCurrency = (amount: Parameters<typeof fc>[0]) =>
     fc(amount, { minimumFractionDigits: 2 })
   const [payments, setPayments] = useState<Payment[]>([])
+  const [toCheck, setToCheck] = useState<UnrecordedGateway | null>(null)
   const [loading, setLoading] = useState(true)
   const [refunding, setRefunding] = useState<Payment | null>(null)
   const [summary, setSummary] = useState<Summary>({ totalReceived: 0, totalRefunded: 0 })
@@ -133,6 +136,7 @@ export default function PaymentsPage() {
 
       const data = await response.json()
       setPayments(data.payments)
+      setToCheck(data.unrecordedGateway ?? null)
       setSummary(data.summary)
       setPagination(data.pagination)
     } catch (error) {
@@ -249,6 +253,8 @@ export default function PaymentsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {toCheck && <UnrecordedGatewayNotice gateway={toCheck} />}
 
       {/* Filters */}
       <Card>

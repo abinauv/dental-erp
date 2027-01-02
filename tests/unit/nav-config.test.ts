@@ -162,13 +162,17 @@ describe('getNavigationForRole', () => {
     }
   })
 
-  it('DOCTOR does not see Waitlist subItem', () => {
-    const nav = getNavigationForRole('DOCTOR')
-    const care = nav.find((s) => s.title === 'Patient Care')!
-    const appointments = care.items.find((i) => i.title === 'Appointments')
-    if (appointments?.subItems) {
-      const waitlist = appointments.subItems.find((i) => i.title === 'Waitlist')
-      expect(waitlist).toBeUndefined()
+  it('shows the Waitlist to those who may change it, and the Queue to everybody', () => {
+    const pages = (role: string) =>
+      getNavigationForRole(role)
+        .find((s) => s.title === 'Patient Care')!
+        .items.find((i) => i.title === 'Appointments')!
+        .subItems!.map((i) => i.title)
+    for (const role of ['ADMIN', 'DOCTOR', 'RECEPTIONIST']) {
+      expect(pages(role)).toEqual(['All Appointments', 'Queue', 'Waitlist'])
+    }
+    for (const role of ['ACCOUNTANT', 'LAB_TECH']) {
+      expect(pages(role)).toEqual(['All Appointments', 'Queue'])
     }
   })
 

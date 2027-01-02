@@ -21,6 +21,10 @@ import { ArrowLeft, Loader2, Save } from 'lucide-react'
 import { RegionField } from '@/components/geo/region-field'
 import { getLocaleDefaults } from '@/lib/i18n/config'
 import { DuplicateDetector } from '@/components/ai/duplicate-detector'
+import { AllergyFields, allergyInput } from '@/components/patients/allergy-fields'
+import { allergyProblem, type AllergyProblem } from '@/lib/allergies'
+import { medicalAccess } from '@/lib/medical-history'
+import { useRole } from '@/components/layout/role-context'
 
 const BLOOD_GROUPS = [
   { value: 'A_POSITIVE', label: 'A+' },
@@ -40,7 +44,12 @@ export default function NewPatientPage() {
   const tGender = useTranslations('patients.gender')
   const tCommon = useTranslations('common')
   const clinicCountry = getLocaleDefaults(useLocale()).country
+  const tAllergies = useTranslations('patients.allergies')
   const [submitting, setSubmitting] = useState(false)
+  const role = useRole()
+  const asksAllergies = !role || medicalAccess(role) === 'full'
+  const [allergies, setAllergies] = useState(() => allergyInput())
+  const [allergiesProblem, setAllergiesProblem] = useState<AllergyProblem | null>(null)
 
   const [form, setForm] = useState({
     firstName: '',
@@ -81,12 +90,25 @@ export default function NewPatientPage() {
       return
     }
 
+    const problem = allergyProblem(allergies)
+    setAllergiesProblem(problem)
+    if (problem) {
+      toast({
+        variant: 'destructive',
+        title: t('validationError'),
+        description: tAllergies(`problem.${problem}`),
+      })
+      document.getElementById('allergies-drug')?.focus()
+      return
+    }
+
     setSubmitting(true)
     try {
       const payload: Record<string, unknown> = {
         firstName: form.firstName,
         lastName: form.lastName,
         phone: form.phone,
+        ...(asksAllergies && { allergies }),
       }
 
       if (form.dateOfBirth) payload.dateOfBirth = form.dateOfBirth
@@ -308,6 +330,26 @@ export default function NewPatientPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Allergies */}
+        {asksAllergies && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{tAllergies('title')}</CardTitle>
+              <CardDescription>{tAllergies('question')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <AllergyFields
+                value={allergies}
+                onChange={(next) => {
+                  setAllergies(next)
+                  setAllergiesProblem(null)
+                }}
+                problem={allergiesProblem}
+              />
+            </CardContent>
+          </Card>
+        )}
 
         {/* Additional Details */}
         <Card>

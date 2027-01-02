@@ -11,6 +11,125 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.6.0] - 2027-01-02
+
+Allergies can be recorded at last, and stay in view wherever a patient is treated. The
+medical history is shown by role, cancelling an invoice keeps it, and online payments are
+offered through Razorpay only. One small database migration.
+
+### Security
+
+- **Who sees a patient's medical history depends on their role.** Admins, doctors and
+  receptionists see all of it. Lab technicians see allergies and infection risks
+  (hepatitis, HIV), now on the lab order too. Accountants see none of it. The same goes
+  for the forms patients fill in, a dentist's notes in the timeline, the AI summary and
+  the AI chat. Whoever sees less reads that it isn't shown to their role, so that nobody
+  takes it for "nothing recorded".
+- **The AI insights on the dashboard show only what your menus show.** Every role got
+  all of them, with the clinic's billing and stock figures. Insights that cover the whole
+  clinic, such as the morning briefing, are now for admins; money is for the roles with
+  Billing or Reports, stock for admins, and patients by name for admins, doctors and
+  receptionists. Insights and notifications you already have follow the same rule, and so
+  do the AI's suggestions. The AI's stock forecast, which receptionists could call, and its
+  patient segments with what each patient paid, which doctors could call, are for admins,
+  like the pages they belong to.
+- **The dashboard shows revenue to the roles with Billing or Reports only**: admins,
+  doctors, receptionists and accountants. Lab technicians saw it too, on the dashboard and
+  in the AI chat's daily summary. They now get a dashboard without money and without
+  buttons to pages that they can't open.
+
+### Added
+
+- **Allergies, always in view.** Every page where you treat, plan, prescribe or book now
+  shows the patient's allergies in one line that stays in view while you scroll, above
+  all when recording a treatment, where they were missing until now. It
+  - names the substance in red, or says that there is an allergy nobody wrote a
+    substance for;
+  - says "No known allergies" only if somebody asked, with the date;
+  - says "Allergies not recorded. Ask the patient." for everybody else;
+  - says so while it is still checking, and when the allergies can't be loaded.
+
+  Lab technicians see it, too, together with the infection risks that are recorded
+  (hepatitis, HIV). Accountants don't.
+
+  The line costs a moment: with the processor slowed down four times, a patient's page
+  appears after 0.96 seconds instead of 0.88. The line is asked for together with the
+  patient, so that it isn't the last thing to appear.
+
+- **A place to record allergies.** There was none: the app showed allergies but had no
+  field for them. Admins, doctors and receptionists can now enter them when registering
+  a patient, and later from the line itself, without leaving the page they are on. The
+  app asks for the substance, or for a tick that the patient doesn't know it.
+- **Tabs to pages that nothing led to**: Queue and Waitlist under Appointments, and for
+  admins Analytics, Automations and Feedback under Communications, Invites under Staff
+  and the Audit Log under Reports. Attendance and Leaves moved into the tabs, too.
+  Settings now also lists AI Features and the Pricing Advisor.
+
+### Changed
+
+- **Appointments opens on today** instead of on the oldest visit. Arrows lead to the day
+  before and after, "All dates" shows everything, and a search covers all dates unless
+  you pick one. A change of filter starts on the first page again.
+- Doctors see the waitlist, which they could already change.
+- **Settings → Security shows only what works.** Password expiry, session timeout, login
+  attempts, lockout, two-factor sign-in and the address lists could be set there and
+  never had any effect. Password expiry and the address lists are gone. The page now
+  says what applies to every login (signed out after 8 hours, at most 5 attempts a
+  minute from one connection) and what isn't available yet. The password rules work as
+  before. What you saved there earlier still does nothing, and won't start to by itself.
+- **Online payments are offered through Razorpay only.** Payments through PhonePe and
+  Paytm aren't recorded automatically, so both are hidden. If you have one of them
+  switched on, it stays, and Settings → Billing and Billing → Payments tell you to check
+  the payments in its dashboard.
+
+### Fixed
+
+- **Prescriptions never showed the patient's allergies**, neither while writing one nor
+  on a saved one.
+- **An empty medical history no longer reads like a clean one.** As soon as any record
+  existed, the AI chat, the drug check, the risk score and the patient's page took empty
+  fields for "no allergies" and "no illnesses". They now say "not recorded", part by
+  part, and the drug check is green only when allergies, illnesses and medicines are all
+  recorded. Video consultations show the whole history instead of a few illnesses.
+- **Consent forms in the patient portal were cut off at the right edge on phones.** The
+  signature field was wider than the screen, and pushed the text out of view.
+- The app's icon and the file that describes it to phones were missing or led to the
+  login page, so the app could not be added to a home screen with its icon.
+- On phones, the "New Appointment" button above the queue was cut off.
+- **Cancelling an invoice keeps it.** "Cancel Invoice" used to erase an invoice without
+  payments, and with it its refunds and any checkout that was still open: money paid in
+  one of them didn't show up anywhere. The invoice now stays as cancelled, with its
+  number and its payments. Its payment plan ends, and its treatments can be billed again.
+- An invoice with a payment plan or a payment link can be cancelled. It failed before.
+- Reports leave cancelled invoices out of what was billed.
+
+### Upgrading
+
+- **Record your patients' allergies.** Until somebody does, the line says "not recorded"
+  for almost everybody. That is no fault: it means that the app doesn't know. Answers
+  that patients gave on an intake form are still found under Forms on the patient's page;
+  they aren't taken over by themselves. [docs/ALLERGIES.md](docs/ALLERGIES.md) is a short
+  guide for your team.
+- The update adds one column to the database, for the date on which somebody asked.
+  `docker compose up -d` does that by itself. It also clears the AI summaries of
+  patients, which may have said "no allergies"; the next visit to the patient's page
+  writes a new one. No configuration changes.
+- **Did you rely on the settings that are gone?** An admin can give someone a temporary
+  password under Staff, which they have to replace at their next sign-in. To allow only
+  certain internet connections, use your firewall, a VPN or your reverse proxy.
+- **Accountants and lab technicians see less of a patient's record now.** If someone
+  needs the whole history for their work, an admin can change their role under Staff.
+- **Lab technicians no longer see revenue on the dashboard.** There is nothing to set up.
+  For a program of your own that reads `/api/dashboard/stats`: the answer says so in
+  `moneyAccess` (`full` or `none`), and the amounts are missing then, not 0.
+- **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your
+  invoices, and record the missing ones on the invoice. Once you switch it off, it can't
+  be switched on again for now.
+- Treatments on invoices that were cancelled earlier show up as unbilled again.
+- Tools or apps of your own: an answer about a patient says in `medicalAccess` what was
+  left out (`full`, `alerts` or `none`). If `medicalHistory` is missing, it isn't shown;
+  only `null` means that nothing is recorded.
+
 ## [3.5.0] - 2027-01-02
 
 Makes the app faster, above all for clinics with years of records. One database

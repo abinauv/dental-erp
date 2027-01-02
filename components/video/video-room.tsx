@@ -6,16 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Phone,
-  MessageSquare,
-  FileText,
-  Clock,
-  User,
-  AlertTriangle,
-  Maximize,
-  Minimize,
-} from 'lucide-react'
+import { Phone, MessageSquare, FileText, Clock, User, Maximize, Minimize } from 'lucide-react'
+import { PatientAllergies } from '@/components/patients/patient-allergies'
+import { MedicalHistorySummary } from '@/components/patients/medical-history-summary'
+import type { MedicalHistory } from '@/lib/generated/prisma/client'
+import type { MedicalAccess } from '@/lib/medical-history'
 
 interface PatientInfo {
   id: string
@@ -26,13 +21,8 @@ interface PatientInfo {
   email?: string | null
   dateOfBirth?: string | null
   gender?: string | null
-  medicalHistory?: {
-    hasAllergies?: boolean
-    drugAllergies?: string | null
-    hasDiabetes?: boolean
-    hasHypertension?: boolean
-    hasHeartDisease?: boolean
-  } | null
+  medicalAccess: MedicalAccess
+  medicalHistory?: Partial<MedicalHistory> | null
 }
 
 interface VideoRoomProps {
@@ -238,39 +228,16 @@ export default function VideoRoom({
                     {patient.gender.toLowerCase()}
                   </div>
                 )}
-                {patient.medicalHistory && (
-                  <div className="space-y-1 pt-2 border-t">
-                    <div className="font-medium text-xs text-muted-foreground uppercase">
-                      {t('medicalAlerts')}
-                    </div>
-                    {patient.medicalHistory.hasAllergies && (
-                      <div className="flex items-center gap-1 text-red-600 text-xs">
-                        <AlertTriangle className="h-3 w-3" />
-                        {t('allergies', {
-                          value: patient.medicalHistory.drugAllergies || t('allergiesYes'),
-                        })}
-                      </div>
-                    )}
-                    {patient.medicalHistory.hasDiabetes && (
-                      <div className="flex items-center gap-1 text-orange-600 text-xs">
-                        <AlertTriangle className="h-3 w-3" />
-                        {t('diabetes')}
-                      </div>
-                    )}
-                    {patient.medicalHistory.hasHypertension && (
-                      <div className="flex items-center gap-1 text-orange-600 text-xs">
-                        <AlertTriangle className="h-3 w-3" />
-                        {t('hypertension')}
-                      </div>
-                    )}
-                    {patient.medicalHistory.hasHeartDisease && (
-                      <div className="flex items-center gap-1 text-red-600 text-xs">
-                        <AlertTriangle className="h-3 w-3" />
-                        {t('heartDisease')}
-                      </div>
-                    )}
+                <PatientAllergies patientId={patient.id} className="static" />
+                <div className="space-y-1 pt-2 border-t">
+                  <div className="font-medium text-xs text-muted-foreground uppercase">
+                    {t('medicalAlerts')}
                   </div>
-                )}
+                  <MedicalHistorySummary
+                    access={patient.medicalAccess}
+                    history={patient.medicalHistory}
+                  />
+                </div>
               </CardContent>
             </Card>
           )}

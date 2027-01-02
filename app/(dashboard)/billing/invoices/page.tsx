@@ -51,7 +51,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { invoiceStatusConfig, getDueDays } from '@/lib/billing-utils'
+import { isPayable } from '@/lib/invoice-status'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
+import { useToast } from '@/hooks/use-toast'
 
 interface Invoice {
   id: string
@@ -95,6 +97,7 @@ export default function InvoicesPage() {
   const formatCurrency = (amount: Parameters<typeof fc>[0]) =>
     fc(amount, { minimumFractionDigits: 2 })
   const { confirm, ConfirmDialogComponent } = useConfirmDialog()
+  const { toast } = useToast()
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loading, setLoading] = useState(true)
   const [pagination, setPagination] = useState<PaginationInfo>({
@@ -152,11 +155,12 @@ export default function InvoicesPage() {
     return <Badge className={`${config.bgColor} ${config.color} border-0`}>{label}</Badge>
   }
 
-  const handleDelete = async (id: string) => {
+  const handleCancel = async (id: string) => {
     const ok = await confirm({
       title: t('cancelDialog.title'),
       description: t('cancelDialog.description'),
       confirmLabel: t('cancelDialog.confirm'),
+      cancelLabel: t('cancelDialog.keep'),
     })
     if (!ok) return
 
@@ -164,10 +168,13 @@ export default function InvoicesPage() {
       const response = await fetch(`/api/invoices/${id}`, {
         method: 'DELETE',
       })
-      if (!response.ok) throw new Error('Failed to delete invoice')
+      if (!response.ok) {
+        const { error } = await response.json().catch(() => ({ error: undefined }))
+        toast({ variant: 'destructive', title: t('cancelDialog.failed'), description: error })
+      }
       fetchInvoices()
-    } catch (error) {
-      console.error('Error deleting invoice:', error)
+    } catch {
+      toast({ variant: 'destructive', title: t('cancelDialog.failed') })
     }
   }
 
@@ -350,7 +357,7 @@ export default function InvoicesPage() {
                         {invoice.dueDate ? (
                           <div className="flex flex-col">
                             <span className="text-sm">{formatDate(invoice.dueDate)}</span>
-                            {dueDays.isOverdue && invoice.status !== 'PAID' && (
+                            {dueDays.isOverdue && isPayable(invoice.status) && (
                               <span className="text-xs text-red-600 flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
                                 {dueDays.label}
@@ -408,7 +415,7 @@ export default function InvoicesPage() {
                             <DropdownMenuSeparator />
                             {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && (
                               <DropdownMenuItem
-                                onClick={() => handleDelete(invoice.id)}
+                                onClick={() => handleCancel(invoice.id)}
                                 className="text-red-600"
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
