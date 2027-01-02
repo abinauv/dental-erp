@@ -5,10 +5,11 @@ import { calculateInvoiceTotals } from '@/lib/billing-utils'
 import { DiscountType, InvoiceStatus } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { billsOwnTreatments } from '@/lib/invoice-treatments'
 
 // GET - Get single invoice with full details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -172,6 +173,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     // Recalculate totals if items are being updated
     if (items && items.length > 0) {
+      if (!(await billsOwnTreatments(hospitalId, existingInvoice.patientId, items))) {
+        return NextResponse.json(
+          { error: await translateError('Treatment not found') },
+          { status: 404 }
+        )
+      }
+
       const calculatedTotals = calculateInvoiceTotals(
         items.map((item: any) => ({
           quantity: item.quantity,

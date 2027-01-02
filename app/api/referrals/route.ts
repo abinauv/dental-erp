@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 function generateReferralCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || ''
     const search = searchParams.get('search') || ''
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
+    const limit = listLimit(searchParams, 20)
 
     const where: any = { hospitalId }
     if (status) where.status = status

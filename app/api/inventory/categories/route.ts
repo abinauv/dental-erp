@@ -6,7 +6,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET - Fetch all categories
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching categories:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch categories'), details: error.message },
+      { error: await translateError('Failed to fetch categories') },
       { status: 500 }
     )
   }

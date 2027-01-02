@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { generateOTP, hashOTP } from '@/lib/patient-auth'
+import { generateOTP, hashOTP, typedPhone } from '@/lib/patient-auth'
 import { smsService } from '@/lib/services/sms.service'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
@@ -12,25 +12,35 @@ import { translateError } from '@/lib/i18n/api-messages'
  */
 export async function POST(req: NextRequest) {
   try {
-    const { phone, hospitalSlug } = (await req.json()) as {
-      phone: string
-      hospitalSlug: string
-    }
+    const body = (await req.json()) as { phone?: unknown; hospitalSlug?: unknown }
+    const typed = typedPhone(body.phone)
+    const hospitalSlug = typeof body.hospitalSlug === 'string' ? body.hospitalSlug : ''
 
-    if (!phone || !hospitalSlug) {
+    if (!typed || !hospitalSlug) {
       return NextResponse.json(
         { error: await translateError('Phone number and clinic identifier are required') },
         { status: 400 }
       )
     }
 
+    // Count every request from an address, whatever the answer.
+    const WINDOW = 10 * 60 * 1000
+    const tooMany = async () =>
+      NextResponse.json(
+        { error: await translateError('Too many OTP requests. Please try again in 10 minutes.') },
+        { status: 429 }
+      )
+    if (!(await checkRateLimit(`otp-send-ip:${getClientIp(req)}`, 20, WINDOW)).allowed) {
+      return tooMany()
+    }
+
     // Find hospital
     const hospital = await prisma.hospital.findUnique({
       where: { slug: hospitalSlug },
-      select: { id: true, name: true, patientPortalEnabled: true },
+      select: { id: true, name: true, patientPortalEnabled: true, isActive: true },
     })
 
-    if (!hospital) {
+    if (!hospital?.isActive) {
       return NextResponse.json({ error: await translateError('Clinic not found') }, { status: 404 })
     }
 
@@ -43,36 +53,38 @@ export async function POST(req: NextRequest) {
 
     // Check patient exists at this hospital
     const patient = await prisma.patient.findFirst({
-      where: { hospitalId: hospital.id, phone, isActive: true },
-      select: { id: true, firstName: true },
+      where: { hospitalId: hospital.id, phone: typed, isActive: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, phone: true },
     })
 
+    // The same answer whether or not the number belongs to a patient: who is
+    // a patient here is nobody else's business.
+    const sent = () =>
+      NextResponse.json({
+        success: true,
+        message: 'If this number is registered with the clinic, a code is on its way to it',
+      })
     if (!patient) {
-      return NextResponse.json(
-        { error: await translateError('No patient account found with this phone number') },
-        { status: 404 }
-      )
+      // As many requests per number as for a patient, and then the same refusal.
+      const asked = `otp-send:${hospital.id}:${typed.replace(/\D/g, '')}`
+      return (await checkRateLimit(asked, 5, WINDOW)).allowed ? sent() : tooMany()
     }
 
-    // Rate limit: max 5 OTP requests per phone (and per IP) in 10 minutes,
-    // via the shared limiter.
-    const WINDOW = 10 * 60 * 1000
-    const [byPhone, byIp] = await Promise.all([
-      checkRateLimit(`otp-send:${hospital.id}:${phone}`, 5, WINDOW),
-      checkRateLimit(`otp-send-ip:${getClientIp(req)}`, 20, WINDOW),
-    ])
-
-    if (!byPhone.allowed || !byIp.allowed) {
-      return NextResponse.json(
-        { error: await translateError('Too many OTP requests. Please try again in 10 minutes.') },
-        { status: 429 }
-      )
-    }
+    // The number as the clinic has it, from here on.
+    const phone = patient.phone
+    const byPhone = await checkRateLimit(
+      `otp-send:${hospital.id}:${phone.replace(/\D/g, '')}`,
+      5,
+      WINDOW
+    )
+    if (!byPhone.allowed) return tooMany()
 
     const otp = generateOTP()
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000) // 5 minutes
 
-    await prisma.patientOTP.create({
+    const { id: otpId } = await prisma.patientOTP.create({
+      select: { id: true },
       data: {
         hospitalId: hospital.id,
         phone,
@@ -104,8 +116,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // In production we must not claim success if nothing was sent.
+    // In production we must not claim success if nothing was sent, and a code
+    // nobody received must not stay usable.
     if (!delivered && process.env.NODE_ENV === 'production') {
+      await prisma.patientOTP.deleteMany({ where: { id: otpId } })
       return NextResponse.json(
         {
           error: await translateError(
@@ -116,12 +130,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    return NextResponse.json({
-      success: true,
-      message: 'OTP sent to your phone number',
-      // Expose the OTP only outside production, to support local/dev testing.
-      ...(process.env.NODE_ENV !== 'production' && { otp }),
-    })
+    // Expose the OTP only outside production, to support local/dev testing.
+    return process.env.NODE_ENV === 'production'
+      ? sent()
+      : NextResponse.json({ success: true, message: 'OTP sent to your phone number', otp })
   } catch (err: unknown) {
     logger.error({ err }, 'Send OTP error:')
     return NextResponse.json({ error: await translateError('Failed to send OTP') }, { status: 500 })

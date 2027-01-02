@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { Prisma, StockAlertType, StockTransactionType } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 const TRANSACTION_TYPES = Object.values(StockTransactionType) as string[]
 
@@ -36,7 +37,7 @@ function parseType(value: unknown): StockTransactionType | null {
 
 // GET - Fetch stock transactions
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get('startDate')
     const endDate = searchParams.get('endDate')
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limit = listLimit(searchParams, 50)
     const skip = (page - 1) * limit
 
     const where: Prisma.StockTransactionWhereInput = { hospitalId }
@@ -114,7 +115,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching stock transactions:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch stock transactions'), details: error.message },
+      { error: await translateError('Failed to fetch stock transactions') },
       { status: 500 }
     )
   }
@@ -122,7 +123,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create stock transaction (adjustment, usage, wastage, etc.)
 export async function POST(request: NextRequest) {
-  const { error, hospitalId, session } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -179,6 +180,22 @@ export async function POST(request: NextRequest) {
 
       if (!item) {
         return { status: 404 as const, error: 'Inventory item not found' }
+      }
+
+      // The batch is one of this item's, and the supplier this clinic's own.
+      if (batchId) {
+        const batch = await tx.inventoryBatch.findFirst({
+          where: { id: String(batchId), itemId: item.id },
+          select: { id: true },
+        })
+        if (!batch) return { status: 404 as const, error: 'Batch not found' }
+      }
+      if (supplierId) {
+        const supplier = await tx.supplier.findFirst({
+          where: { id: String(supplierId), hospitalId },
+          select: { id: true },
+        })
+        if (!supplier) return { status: 404 as const, error: 'Supplier not found' }
       }
 
       const previousStock = item.currentStock
@@ -276,7 +293,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error creating stock transaction:')
     return NextResponse.json(
-      { error: await translateError('Failed to create stock transaction'), details: error.message },
+      { error: await translateError('Failed to create stock transaction') },
       { status: 500 }
     )
   }

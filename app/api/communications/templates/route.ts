@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Create template error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to create template') },
+      { error: await translateError('Failed to create template') },
       { status: 500 }
     )
   }
@@ -106,7 +106,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get templates error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get templates') },
+      { error: await translateError('Failed to get templates') },
       { status: 500 }
     )
   }

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { providerForResponse } from '@/lib/insurance-provider'
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: await translateError('Provider not found') }, { status: 404 })
   }
 
-  return NextResponse.json(provider)
+  return NextResponse.json(providerForResponse(provider))
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -72,7 +73,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           claimSubmissionUrl: claimSubmissionUrl?.trim() || null,
         }),
         ...(portalUsername !== undefined && { portalUsername: portalUsername?.trim() || null }),
-        ...(portalPassword !== undefined && { portalPassword: portalPassword?.trim() || null }),
+        // Blank keeps the saved one, as the form says; null removes it.
+        ...(portalPassword === null && { portalPassword: null }),
+        ...(portalPassword?.trim() && { portalPassword: portalPassword.trim() }),
         ...(isActive !== undefined && { isActive }),
       },
     })

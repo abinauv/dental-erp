@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { clinicHoursOn, DEFAULT_CLINIC_HOURS, weekdayOf } from '@/lib/working-hours'
+import {
+  clinicHoursOn,
+  DEFAULT_CLINIC_HOURS,
+  isTime,
+  usableShift,
+  weekdayOf,
+} from '@/lib/working-hours'
 
 const monday = new Date('2026-03-16')
 const sunday = new Date('2026-03-15')
@@ -55,5 +61,32 @@ describe('weekdayOf', () => {
   it('takes a YYYY-MM-DD date’s own weekday, whatever the server’s time zone', () => {
     expect(weekdayOf(new Date('2026-03-15'))).toBe(0)
     expect(weekdayOf(new Date('2026-03-16'))).toBe(1)
+  })
+})
+
+describe('isTime', () => {
+  it.each(['00:00', '9:00', '09:05', '23:59'])('accepts %s', (time) => {
+    expect(isTime(time)).toBe(true)
+  })
+
+  it.each(['24:00', '12:60', '12', '12:5', '12:00:00', ' 12:00', '', 'noon', 900, null, ['12:00']])(
+    'refuses %j',
+    (time) => {
+      expect(isTime(time)).toBe(false)
+    }
+  )
+})
+
+describe('usableShift', () => {
+  it('gives the shift back when both its times are times of day', () => {
+    const shift = { id: 's1', startTime: '9:00', endTime: '17:30' }
+    expect(usableShift(shift)).toBe(shift)
+  })
+
+  it('gives null for a shift with any other time, and for none', () => {
+    expect(usableShift({ startTime: '09:00', endTime: '99:00' })).toBeNull()
+    expect(usableShift({ startTime: '', endTime: '17:00' })).toBeNull()
+    expect(usableShift(null)).toBeNull()
+    expect(usableShift(undefined)).toBeNull()
   })
 })

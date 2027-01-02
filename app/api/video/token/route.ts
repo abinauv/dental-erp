@@ -10,7 +10,7 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Doctors get owner tokens; others get participant tokens.
  */
 export async function GET(req: Request) {
-  const { error, user, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
 
   const { searchParams } = new URL(req.url)

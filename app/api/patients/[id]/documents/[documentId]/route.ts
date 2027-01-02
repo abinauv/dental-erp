@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { getStorage, StorageNotFoundError, toStorageKey } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { contentDisposition } from '@/lib/file-safety'
 
 // GET /api/patients/[id]/documents/[documentId] - Get/download a specific document
 export async function GET(
@@ -69,8 +70,9 @@ export async function GET(
 
     return new NextResponse(new Uint8Array(object.body), {
       headers: {
-        'Content-Type': document.fileType,
-        'Content-Disposition': `attachment; filename="${document.originalName}"`,
+        'Content-Type': object.contentType,
+        'Content-Disposition': contentDisposition('attachment', document.originalName),
+        'X-Content-Type-Options': 'nosniff',
         // The stored size, not the recorded one — they disagree if a file was
         // ever replaced out of band, and a wrong Content-Length truncates.
         'Content-Length': object.size.toString(),
@@ -79,7 +81,7 @@ export async function GET(
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to fetch document') },
+      { error: await translateError('Failed to fetch document') },
       { status: 500 }
     )
   }
@@ -130,6 +132,19 @@ export async function PATCH(
     }
 
     if (treatmentId !== undefined) {
+      // The treatment must be this patient's own, as when uploading.
+      if (treatmentId) {
+        const treatment = await prisma.treatment.findFirst({
+          where: { id: String(treatmentId), hospitalId, patientId: id },
+          select: { id: true },
+        })
+        if (!treatment) {
+          return NextResponse.json(
+            { error: await translateError('Treatment not found') },
+            { status: 404 }
+          )
+        }
+      }
       updateData.treatmentId = treatmentId || null
     }
 
@@ -145,7 +160,7 @@ export async function PATCH(
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update document') },
+      { error: await translateError('Failed to update document') },
       { status: 500 }
     )
   }
@@ -156,7 +171,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -186,6 +201,10 @@ export async function DELETE(
     const permanent = searchParams.get('permanent') === 'true'
 
     if (permanent) {
+      if (user.role !== 'ADMIN') {
+        return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+      }
+
       // Remove the bytes before the row. Deletes are idempotent by driver
       // contract, so a file that is already gone is not an error — which is
       // what the previous existsSync guard was really for. It also meant a
@@ -217,7 +236,7 @@ export async function DELETE(
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting document:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to delete document') },
+      { error: await translateError('Failed to delete document') },
       { status: 500 }
     )
   }

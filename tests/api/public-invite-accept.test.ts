@@ -6,6 +6,12 @@ vi.mock('bcryptjs', () => ({
   default: { hash: vi.fn().mockResolvedValue('hashed-password') },
 }))
 
+const mockCheckRateLimit = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: mockCheckRateLimit,
+  getClientIp: () => 'test-ip',
+}))
+
 const mod = await import('@/app/api/public/invite/accept/route')
 
 function makePostRequest(body: any) {
@@ -37,6 +43,7 @@ const validInvite = {
 describe('POST /api/public/invite/accept', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockCheckRateLimit.mockResolvedValue({ allowed: true, remaining: 1, retryAfterMs: 0 })
     // No saved password rules: the defaults apply.
     ;(prisma.setting.findMany as any).mockResolvedValue([])
   })
@@ -72,6 +79,16 @@ describe('POST /api/public/invite/accept', () => {
         password: userPassword,
       }),
     })
+  })
+
+  it('allows twenty attempts in ten minutes from one address', async () => {
+    mockCheckRateLimit.mockResolvedValue({ allowed: false, remaining: 0, retryAfterMs: 90_000 })
+    const res = await mod.POST(
+      makePostRequest({ token: 'valid-token-123', password: 'SecurePass123!', phone: '9876543210' })
+    )
+    expect(res.status).toBe(429)
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('invite-accept:test-ip', 20, 10 * 60 * 1000)
+    expect(prisma.staffInvite.findUnique).not.toHaveBeenCalled()
   })
 
   it('refuses a password that breaks the clinic’s rules', async () => {

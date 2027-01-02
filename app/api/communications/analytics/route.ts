@@ -166,7 +166,7 @@ export async function GET(req: Request) {
   const templates =
     templateIds.length > 0
       ? await prisma.communicationTemplate.findMany({
-          where: { id: { in: templateIds } },
+          where: { id: { in: templateIds }, hospitalId: hospitalId! },
           select: { id: true, name: true, category: true },
         })
       : []

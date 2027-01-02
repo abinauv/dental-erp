@@ -7,6 +7,9 @@ import { auditUserAgent, beginAuditActor } from './audit-context'
 import { clientAddress } from './trusted-proxies'
 
 const COOKIE_NAME = 'patient-portal-token'
+// What a token is for. Staff and patient tokens are both signed by this server,
+// and one must never be taken for the other.
+const PATIENT_AUDIENCE = 'patient-portal'
 
 // Patient session tokens and OTP hashes are keyed with NEXTAUTH_SECRET. The
 // development fallback must never be used in production, where anyone who
@@ -27,6 +30,18 @@ interface PatientTokenPayload {
   patientId: string
   hospitalId: string
   phone: string
+}
+
+/**
+ * A phone number someone typed, or null when it isn't one. Look the patient up
+ * with it, and use the patient's own stored number for everything after that
+ * (limits, the code, the SMS): the database treats several spellings of a number
+ * as the same, and each of them must count as one phone.
+ */
+export function typedPhone(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const phone = value.normalize('NFKC').trim()
+  return /^(?=(?:\D*\d){5})[+(]?[\d(][\d\s()./-]{3,24}$/.test(phone) ? phone : null
 }
 
 /**
@@ -65,6 +80,7 @@ export function otpMatches(
 export async function createPatientToken(payload: PatientTokenPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: 'HS256' })
+    .setAudience(PATIENT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime('7d')
     .sign(jwtSecret())
@@ -75,8 +91,15 @@ export async function createPatientToken(payload: PatientTokenPayload): Promise<
  */
 async function verifyPatientToken(token: string): Promise<PatientTokenPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, jwtSecret())
-    return payload as unknown as PatientTokenPayload
+    const { payload } = await jwtVerify(token, jwtSecret(), { algorithms: ['HS256'] })
+    // Tokens from before 3.4.0 name no audience, and lapse within a week.
+    if (payload.aud !== undefined && payload.aud !== PATIENT_AUDIENCE) return null
+    const { patientId, hospitalId, phone } = payload
+    // A missing id would otherwise match any patient: Prisma leaves an
+    // undefined filter out.
+    if (typeof patientId !== 'string' || !patientId) return null
+    if (typeof hospitalId !== 'string' || !hospitalId) return null
+    return { patientId, hospitalId, phone: typeof phone === 'string' ? phone : '' }
   } catch {
     return null
   }
@@ -110,6 +133,8 @@ export async function getAuthenticatedPatient(req?: NextRequest) {
       id: payload.patientId,
       hospitalId: payload.hospitalId,
       isActive: true,
+      // Switching the portal off, or closing the clinic, ends the sessions too.
+      hospital: { isActive: true, patientPortalEnabled: true },
     },
     select: {
       id: true,
@@ -123,6 +148,8 @@ export async function getAuthenticatedPatient(req?: NextRequest) {
   })
 
   if (!patient) return null
+  // Signed in with a number that is no longer this patient's.
+  if (payload.phone && payload.phone !== patient.phone) return null
 
   const requestHeaders = req?.headers ?? (await headers())
   Object.assign(actor, {
@@ -150,13 +177,20 @@ export async function requirePatientAuth(req?: NextRequest) {
   return { error: null, patient }
 }
 
+// Secure wherever the app is served over https. A clinic that runs on plain http
+// in its own network needs the cookie without the flag, or the browser drops it.
+function cookieSecure(): boolean {
+  const address = process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ''
+  return address ? address.startsWith('https:') : process.env.NODE_ENV === 'production'
+}
+
 /**
  * Set patient auth cookie on response
  */
 export function setPatientCookie(response: NextResponse, token: string) {
   response.cookies.set(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: cookieSecure(),
     sameSite: 'lax',
     maxAge: 7 * 24 * 60 * 60, // 7 days
     path: '/',
@@ -170,7 +204,7 @@ export function setPatientCookie(response: NextResponse, token: string) {
 export function clearPatientCookie(response: NextResponse) {
   response.cookies.set(COOKIE_NAME, '', {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: cookieSecure(),
     sameSite: 'lax',
     maxAge: 0,
     path: '/',

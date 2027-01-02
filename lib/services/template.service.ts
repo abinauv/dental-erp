@@ -1,6 +1,7 @@
 // Communication Template Service
 
 import prisma from '@/lib/prisma'
+import { fillTemplate } from '@/lib/template-variables'
 import type { CommunicationChannel, TemplateCategory } from '@/lib/generated/prisma/enums'
 
 export interface TemplateVariable {
@@ -267,16 +268,13 @@ class TemplateService {
     })
   }
 
-  replaceVariables(content: string, variables: Record<string, string>): string {
-    let result = content
-
-    for (const [key, value] of Object.entries(variables)) {
-      // Replace {{variable}} format
-      const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'g')
-      result = result.replace(regex, value || '')
-    }
-
-    return result
+  /** `html` for an email body: the values are escaped, the template is not. */
+  replaceVariables(
+    content: string,
+    variables: Record<string, string>,
+    options: { html?: boolean } = {}
+  ): string {
+    return fillTemplate(content, variables, options)
   }
 
   extractVariables(content: string): string[] {

@@ -68,9 +68,10 @@ const clinicInfoSchema = z.object({
   }),
 })
 
-// GET /api/settings/clinic - Get clinic information
+// GET /api/settings/clinic - Get clinic information. The bank account and the PAN
+// are for admins.
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -78,6 +79,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const isAdmin = user.role === 'ADMIN'
     const clinicInfo = await prisma.hospital.findUnique({
       where: { id: hospitalId },
       select: {
@@ -95,11 +97,11 @@ export async function GET(req: NextRequest) {
         pincode: true,
         registrationNo: true,
         gstNumber: true,
-        panNumber: true,
+        panNumber: isAdmin,
         workingHours: true,
-        bankName: true,
-        bankAccountNo: true,
-        bankIfsc: true,
+        bankName: isAdmin,
+        bankAccountNo: isAdmin,
+        bankIfsc: isAdmin,
         upiId: true,
         slug: true,
         patientPortalEnabled: true,
@@ -125,7 +127,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get clinic info error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get clinic information') },
+      { error: await translateError('Failed to get clinic information') },
       { status: 500 }
     )
   }
@@ -164,7 +166,7 @@ export async function POST(req: NextRequest) {
 
     logger.error({ err: error }, 'Update clinic info error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to update clinic information') },
+      { error: await translateError('Failed to update clinic information') },
       { status: 500 }
     )
   }

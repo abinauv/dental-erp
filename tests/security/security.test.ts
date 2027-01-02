@@ -126,8 +126,8 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     hospital: { findUnique: vi.fn() },
     patient: { count: vi.fn() },
-    // getAuthenticatedHospital checks whether a password change is required.
-    user: { count: vi.fn(), findUnique: vi.fn().mockResolvedValue({ mustChangePassword: false }) },
+    // getAuthenticatedHospital reads the user's role, clinic and state here.
+    user: { count: vi.fn(), findUnique: vi.fn() },
   },
 }))
 
@@ -150,6 +150,21 @@ import {
 
 const mockGetSession = vi.mocked(auth.api.getSession)
 const mockPrisma = vi.mocked(prisma)
+
+// Someone signed in on the web: what the session holds, and their database row.
+function signedInAs(session: Record<string, unknown>, saved: Record<string, unknown> = {}) {
+  mockGetSession.mockResolvedValue({
+    user: { id: 'u1', email: 'a@t.com', name: 'A', ...session },
+  } as any)
+  mockPrisma.user.findUnique.mockResolvedValue({
+    role: session.role,
+    hospitalId: session.hospitalId,
+    isHospitalAdmin: false,
+    isActive: true,
+    mustChangePassword: false,
+    ...saved,
+  } as any)
+}
 
 describe('Security — Authorization', () => {
   beforeEach(() => {
@@ -193,9 +208,7 @@ describe('Security — Authorization', () => {
     })
 
     it('returns user when session exists and no role restriction', async () => {
-      mockGetSession.mockResolvedValue({
-        user: { id: 'u1', role: 'DOCTOR', hospitalId: 'h1', email: 'doc@test.com', name: 'Dr.' },
-      } as any)
+      signedInAs({ role: 'DOCTOR', hospitalId: 'h1' })
       const result = await requireAuthAndRole()
       expect(result.error).toBeNull()
       expect(result.user?.role).toBe('DOCTOR')
@@ -203,18 +216,21 @@ describe('Security — Authorization', () => {
     })
 
     it('returns 403 when role does not match', async () => {
-      mockGetSession.mockResolvedValue({
-        user: { id: 'u1', role: 'RECEPTIONIST', hospitalId: 'h1', email: 'r@t.com', name: 'R' },
-      } as any)
+      signedInAs({ role: 'RECEPTIONIST', hospitalId: 'h1' })
       const result = await requireAuthAndRole(['ADMIN'])
-      expect(result.error).not.toBeNull()
+      expect(result.error?.status).toBe(403)
       expect(result.user).toBeNull()
     })
 
+    it('goes by the saved role when the session still holds another', async () => {
+      signedInAs({ role: 'ADMIN', hospitalId: 'h1' }, { role: 'RECEPTIONIST' })
+      const result = await requireAuthAndRole(['ADMIN'])
+      expect(result.error?.status).toBe(403)
+      expect(result.hospitalId).toBeNull()
+    })
+
     it('allows matching role', async () => {
-      mockGetSession.mockResolvedValue({
-        user: { id: 'u1', role: 'ADMIN', hospitalId: 'h1', email: 'a@t.com', name: 'A' },
-      } as any)
+      signedInAs({ role: 'ADMIN', hospitalId: 'h1' })
       const result = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
       expect(result.error).toBeNull()
       expect(result.user?.role).toBe('ADMIN')
@@ -222,10 +238,8 @@ describe('Security — Authorization', () => {
   })
 
   describe('Hospital Isolation', () => {
-    it('getAuthenticatedHospital returns hospitalId from session', async () => {
-      mockGetSession.mockResolvedValue({
-        user: { id: 'u1', role: 'ADMIN', hospitalId: 'h-abc', email: 'a@t.com', name: 'A' },
-      } as any)
+    it('getAuthenticatedHospital returns the clinic the user belongs to now', async () => {
+      signedInAs({ role: 'ADMIN', hospitalId: 'h-old' }, { hospitalId: 'h-abc' })
       const result = await getAuthenticatedHospital()
       expect(result.hospitalId).toBe('h-abc')
     })

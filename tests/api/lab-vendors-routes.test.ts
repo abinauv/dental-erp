@@ -394,6 +394,8 @@ describe('GET /api/lab-orders/[id]', () => {
 describe('PUT /api/lab-orders/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1' } as any)
+    vi.mocked(prisma.labVendor.findFirst).mockResolvedValue({ id: 'v1' } as any)
     vi.mocked(prisma.$transaction).mockImplementation((arg: any) =>
       typeof arg === 'function' ? arg(prisma) : Promise.all(arg)
     )

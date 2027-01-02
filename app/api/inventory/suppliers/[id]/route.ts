@@ -24,7 +24,7 @@ const PENDING_ORDER_STATUSES: PurchaseOrderStatus[] = [
 
 // GET - Fetch single supplier with details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -89,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching supplier:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch supplier'), details: error.message },
+      { error: await translateError('Failed to fetch supplier') },
       { status: 500 }
     )
   }
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 // PUT - Update supplier
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -167,7 +167,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating supplier:')
     return NextResponse.json(
-      { error: await translateError('Failed to update supplier'), details: error.message },
+      { error: await translateError('Failed to update supplier') },
       { status: 500 }
     )
   }
@@ -178,7 +178,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -221,7 +221,7 @@ export async function DELETE(
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting supplier:')
     return NextResponse.json(
-      { error: await translateError('Failed to delete supplier'), details: error.message },
+      { error: await translateError('Failed to delete supplier') },
       { status: 500 }
     )
   }

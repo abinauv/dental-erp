@@ -46,6 +46,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { templateService } from '@/lib/services/template.service'
 import { smsService } from '@/lib/services/sms.service'
 import { emailService } from '@/lib/services/email.service'
+import { prisma } from '@/lib/prisma'
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
 
@@ -256,7 +257,7 @@ describe('POST /api/communications/sms', () => {
     expect(body.smsLogId).toBe('sms1')
   })
 
-  it('returns 500 for validation error (phone too short)', async () => {
+  it('returns 400 for validation error (phone too short)', async () => {
     mockAuth()
     const res = await smsPOST(
       makeReq('/api/communications/sms', 'POST', {
@@ -264,10 +265,10 @@ describe('POST /api/communications/sms', () => {
         message: 'Hello',
       })
     )
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(400)
   })
 
-  it('returns 500 for validation error (message too long)', async () => {
+  it('returns 400 for validation error (message too long)', async () => {
     mockAuth()
     const res = await smsPOST(
       makeReq('/api/communications/sms', 'POST', {
@@ -275,7 +276,7 @@ describe('POST /api/communications/sms', () => {
         message: 'x'.repeat(501),
       })
     )
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(400)
   })
 })
 
@@ -381,6 +382,7 @@ describe('POST /api/communications/email', () => {
   it('sends email with template', async () => {
     mockAuth()
     vi.mocked(emailService.sendWithTemplate).mockResolvedValue('em2' as any)
+    vi.mocked(prisma.communicationTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
 
     const res = await emailPOST(
       makeReq('/api/communications/email', 'POST', {
@@ -404,6 +406,7 @@ describe('POST /api/communications/email', () => {
 
     it.each(Object.entries(messages))('go with %s, ten at most', async (_what, message) => {
       mockAuth()
+      vi.mocked(prisma.communicationTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
       const send = (attachments: any[]) =>
         emailPOST(makeReq('/api/communications/email', 'POST', { ...message, attachments }))
 

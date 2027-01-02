@@ -26,6 +26,7 @@ describe('GET /api/patients/[id]/timeline', () => {
     mockAuth.requireAuthAndRole.mockResolvedValue({
       error: null,
       hospitalId: 'hospital-1',
+      user: { id: 'user-1', role: 'DOCTOR' },
       session: { user: { id: 'user-1', role: 'DOCTOR' } },
     })
   })

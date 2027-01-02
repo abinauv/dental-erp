@@ -121,6 +121,35 @@ describe('Staff Shifts API', () => {
       expect(body.error).toContain('dayOfWeek')
     })
 
+    it('takes only a whole day number', async () => {
+      ;(prisma.staff.findFirst as any).mockResolvedValue({ id: 'staff-1' })
+      for (const dayOfWeek of [-1, 1.5, '1', null]) {
+        const shifts = [{ dayOfWeek, startTime: '09:00', endTime: '17:00' }]
+        expect((await shiftsModule.PUT(makeRequest('PUT', { shifts }), ctx)).status).toBe(400)
+      }
+      const res = await shiftsModule.PUT(makeRequest('PUT', { shifts: [null] }), ctx)
+      expect(res.status).toBe(400)
+    })
+
+    it('takes only times of day, and changes nothing otherwise', async () => {
+      ;(prisma.staff.findFirst as any).mockResolvedValue({ id: 'staff-1' })
+      for (const times of [
+        { startTime: '09:00', endTime: '99:99' },
+        { startTime: 'nine', endTime: '17:00' },
+        { startTime: '09:00', endTime: 1700 },
+      ]) {
+        const shifts = [
+          { dayOfWeek: 1, startTime: '09:00', endTime: '17:00' },
+          { dayOfWeek: 2, ...times },
+        ]
+        const res = await shiftsModule.PUT(makeRequest('PUT', { shifts }), ctx)
+        expect(res.status).toBe(400)
+        expect((await res.json()).error).toContain('times of day')
+      }
+      expect(prisma.staffShift.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.staffShift.createMany).not.toHaveBeenCalled()
+    })
+
     it('validates startTime and endTime required', async () => {
       ;(prisma.staff.findFirst as any).mockResolvedValue({ id: 'staff-1' })
 

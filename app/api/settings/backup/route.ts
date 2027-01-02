@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Backup export error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to export backup') },
+      { error: await translateError('Failed to export backup') },
       { status: 500 }
     )
   }
@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Backup stats error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get backup statistics') },
+      { error: await translateError('Failed to get backup statistics') },
       { status: 500 }
     )
   }

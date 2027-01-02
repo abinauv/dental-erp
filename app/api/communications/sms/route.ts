@@ -4,6 +4,8 @@ import { smsService } from '@/lib/services/sms.service'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { errorForUser } from '@/lib/user-error'
+import { findMissingLink } from '@/lib/services/message-links'
 
 const sendSMSSchema = z.object({
   phone: z.string().min(10),
@@ -25,7 +27,7 @@ const historySchema = z.object({
 
 // POST /api/communications/sms - Send SMS
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -35,6 +37,11 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
     const data = sendSMSSchema.parse(body)
+
+    const missing = await findMissingLink(hospitalId, [data.patientId], data.templateId)
+    if (missing) {
+      return NextResponse.json({ error: await translateError(missing) }, { status: 404 })
+    }
 
     const smsLogId = await smsService.sendSMS({
       phone: data.phone,
@@ -51,9 +58,16 @@ export async function POST(req: NextRequest) {
       message: data.scheduledFor ? 'SMS scheduled successfully' : 'SMS sent successfully',
     })
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: await translateError('Validation failed'), details: error.issues },
+        { status: 400 }
+      )
+    }
+
     logger.error({ err: error }, 'SMS send error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to send SMS') },
+      { error: await translateError(errorForUser(error, 'Failed to send SMS')) },
       { status: 500 }
     )
   }
@@ -61,7 +75,7 @@ export async function POST(req: NextRequest) {
 
 // GET /api/communications/sms - Get SMS history
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -95,7 +109,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get SMS history error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get SMS history') },
+      { error: await translateError('Failed to get SMS history') },
       { status: 500 }
     )
   }

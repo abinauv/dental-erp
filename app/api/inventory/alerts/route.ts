@@ -16,7 +16,7 @@ function parseAlertType(value: string | null): StockAlertType | null {
 
 // GET - Fetch stock alerts
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching stock alerts:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch stock alerts'), details: error.message },
+      { error: await translateError('Failed to fetch stock alerts') },
       { status: 500 }
     )
   }
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Acknowledge alert
 export async function POST(request: NextRequest) {
-  const { error, hospitalId, session } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Error acknowledging alert:')
     return NextResponse.json(
-      { error: await translateError('Failed to acknowledge alert'), details: error.message },
+      { error: await translateError('Failed to acknowledge alert') },
       { status: 500 }
     )
   }

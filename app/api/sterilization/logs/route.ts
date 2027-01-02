@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 /**
  * GET /api/sterilization/logs
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
   const instrumentId = searchParams.get('instrumentId')
   const result = searchParams.get('result')
   const method = searchParams.get('method')
-  const limit = Number(searchParams.get('limit') || '50')
+  const limit = listLimit(searchParams, 50)
 
   const where: Record<string, unknown> = { hospitalId: hospitalId! }
   if (instrumentId) where.instrumentId = instrumentId

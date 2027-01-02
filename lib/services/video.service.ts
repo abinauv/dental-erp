@@ -7,6 +7,8 @@
  * If DAILY_API_KEY is not set, falls back to Jitsi Meet (free, no API key needed).
  */
 
+import { randomBytes } from 'crypto'
+
 const DAILY_API_BASE = 'https://api.daily.co/v1'
 
 function getDailyApiKey(): string | null {
@@ -55,15 +57,16 @@ interface CreateRoomResult {
 }
 
 /**
- * Create a video room for a consultation.
+ * Create a video room for a consultation, under a random name.
  * - Daily.co: creates a room via API with auto-expiry
- * - Jitsi: generates a deterministic room URL (no API call needed)
+ * - Jitsi: generates a room URL (no API call needed)
  */
-export async function createRoom(consultationId: string): Promise<CreateRoomResult> {
+export async function createRoom(): Promise<CreateRoomResult> {
   const provider = getVideoProvider()
+  const roomId = randomBytes(16).toString('hex')
 
   if (provider === 'daily') {
-    const roomName = `dental-${consultationId}`
+    const roomName = `dental-${roomId}`
     const expiryTime = Math.floor(Date.now() / 1000) + 24 * 60 * 60 // 24h from now
 
     const room = await dailyFetch('/rooms', {
@@ -91,7 +94,7 @@ export async function createRoom(consultationId: string): Promise<CreateRoomResu
   }
 
   // Jitsi fallback — no API needed
-  const roomName = `DentalConsult-${consultationId}`
+  const roomName = `DentalConsult-${roomId}`
   const jitsiDomain = getJitsiDomain()
 
   return {

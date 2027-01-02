@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom } from '@/lib/services/video.service'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 /**
  * GET /api/video/consultations
@@ -10,12 +11,12 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Filters: status, doctorId, patientId, date range
  */
 export async function GET(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
 
   const { searchParams } = new URL(req.url)
   const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
-  const limit = Math.min(50, parseInt(searchParams.get('limit') || '20'))
+  const limit = Math.min(50, listLimit(searchParams, 20))
   const status = searchParams.get('status')
   const doctorId = searchParams.get('doctorId')
   const patientId = searchParams.get('patientId')
@@ -35,6 +36,8 @@ export async function GET(req: Request) {
   const [consultations, total] = await Promise.all([
     prisma.videoConsultation.findMany({
       where,
+      // The room is where the patient and the doctor meet: see /api/video/token.
+      omit: { roomUrl: true, roomName: true, recordingUrl: true },
       include: {
         patient: {
           select: { id: true, patientId: true, firstName: true, lastName: true, phone: true },
@@ -105,7 +108,7 @@ export async function POST(req: Request) {
   // If linked to appointment, validate it
   if (appointmentId) {
     const appointment = await prisma.appointment.findFirst({
-      where: { id: appointmentId, hospitalId },
+      where: { id: appointmentId, hospitalId, patientId },
     })
     if (!appointment) {
       return NextResponse.json(
@@ -127,8 +130,7 @@ export async function POST(req: Request) {
   }
 
   // Create video room
-  const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const room = await createRoom(tempId)
+  const room = await createRoom()
 
   const consultation = await prisma.videoConsultation.create({
     data: {
@@ -141,6 +143,7 @@ export async function POST(req: Request) {
       scheduledAt: new Date(scheduledAt),
       notes: notes || null,
     },
+    omit: { roomUrl: true, roomName: true },
     include: {
       patient: { select: { id: true, patientId: true, firstName: true, lastName: true } },
       doctor: { select: { id: true, firstName: true, lastName: true } },

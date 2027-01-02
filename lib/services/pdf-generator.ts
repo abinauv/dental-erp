@@ -8,6 +8,7 @@
  */
 
 import { escapeHtml } from '@/lib/html'
+import { signatureImage } from '@/lib/file-safety'
 
 interface PdfFormData {
   clinicName: string
@@ -31,12 +32,13 @@ interface PdfFormData {
 }
 
 export function generateFormPdfHtml(data: PdfFormData): string {
-  const signatureBlock = data.signature
+  const signature = signatureImage(data.signature)
+  const signatureBlock = signature
     ? `
     <div class="signature-section">
       <h3>Patient Signature</h3>
       <div class="signature-box">
-        <img src="${data.signature}" alt="Patient Signature" class="signature-image" />
+        <img src="${escapeHtml(signature)}" alt="Patient Signature" class="signature-image" />
       </div>
       <p class="signed-date">Signed on: ${data.signedAt ? new Date(data.signedAt).toLocaleString() : 'N/A'}</p>
     </div>

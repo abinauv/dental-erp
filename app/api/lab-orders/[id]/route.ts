@@ -10,7 +10,7 @@ const DELETABLE_STATUSES: LabOrderStatus[] = [LabOrderStatus.CREATED, LabOrderSt
 
 // GET - Fetch single lab order by ID
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -100,7 +100,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching lab order:')
     return NextResponse.json(
-      { error: await translateError('Failed to fetch lab order'), details: error.message },
+      { error: await translateError('Failed to fetch lab order') },
       { status: 500 }
     )
   }
@@ -108,7 +108,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 // PUT - Update lab order
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId, session } = await requireAuthAndRole()
+  const { error, hospitalId, session } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -163,6 +163,30 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       )
     }
 
+    // As when creating: both are this clinic's own
+    const [patient, vendor] = await Promise.all([
+      prisma.patient.findFirst({
+        where: { id: String(patientId), hospitalId },
+        select: { id: true },
+      }),
+      prisma.labVendor.findFirst({
+        where: { id: String(labVendorId), hospitalId },
+        select: { id: true },
+      }),
+    ])
+    if (!patient) {
+      return NextResponse.json(
+        { error: await translateError('Patient not found') },
+        { status: 404 }
+      )
+    }
+    if (!vendor) {
+      return NextResponse.json(
+        { error: await translateError('Lab vendor not found') },
+        { status: 404 }
+      )
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.labOrder.update({
         where: { id },
@@ -206,7 +230,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error: any) {
     logger.error({ err: error }, 'Error updating lab order:')
     return NextResponse.json(
-      { error: await translateError('Failed to update lab order'), details: error.message },
+      { error: await translateError('Failed to update lab order') },
       { status: 500 }
     )
   }
@@ -217,7 +241,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -260,7 +284,7 @@ export async function DELETE(
   } catch (error: any) {
     logger.error({ err: error }, 'Error deleting lab order:')
     return NextResponse.json(
-      { error: await translateError('Failed to delete lab order'), details: error.message },
+      { error: await translateError('Failed to delete lab order') },
       { status: 500 }
     )
   }

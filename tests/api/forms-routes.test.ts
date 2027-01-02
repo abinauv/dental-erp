@@ -119,7 +119,13 @@ describe('GET /api/forms', () => {
 })
 
 describe('POST /api/forms', () => {
-  beforeEach(() => vi.clearAllMocks())
+  const SIGNATURE = 'data:image/png;base64,iVBORw0KGgo='
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue({ id: 'p1' } as any)
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue({ id: 'a1' } as any)
+  })
 
   it('returns 401 when unauthenticated', async () => {
     mockAuthError()
@@ -172,28 +178,98 @@ describe('POST /api/forms', () => {
 
     expect(res.status).toBe(201)
     expect(body.submission.templateId).toBe('t1')
+    expect(vi.mocked(prisma.formSubmission.create).mock.calls[0][0].data).toMatchObject({
+      hospitalId: 'h1',
+      patientId: 'p1',
+      appointmentId: null,
+    })
   })
+
+  it('takes only a patient of this clinic', async () => {
+    mockAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
+    vi.mocked(prisma.patient.findFirst).mockResolvedValue(null)
+
+    const res = await formsPOST(
+      makeReq('/api/forms', 'POST', { templateId: 't1', patientId: 'p-elsewhere' })
+    )
+
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('Patient not found')
+    expect(vi.mocked(prisma.patient.findFirst).mock.calls[0][0].where).toEqual({
+      id: 'p-elsewhere',
+      hospitalId: 'h1',
+    })
+    expect(prisma.formSubmission.create).not.toHaveBeenCalled()
+  })
+
+  it('takes only an appointment of this clinic and that patient', async () => {
+    mockAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null)
+
+    const res = await formsPOST(
+      makeReq('/api/forms', 'POST', { templateId: 't1', patientId: 'p1', appointmentId: 'a9' })
+    )
+
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('Appointment not found')
+    expect(vi.mocked(prisma.appointment.findFirst).mock.calls[0][0].where).toEqual({
+      id: 'a9',
+      hospitalId: 'h1',
+      patientId: 'p1',
+    })
+    expect(prisma.formSubmission.create).not.toHaveBeenCalled()
+  })
+
+  it('needs neither a patient nor an appointment', async () => {
+    mockAuth()
+    vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
+    vi.mocked(prisma.formSubmission.create).mockResolvedValue({ id: 'fs1' } as any)
+
+    const res = await formsPOST(makeReq('/api/forms', 'POST', { templateId: 't1' }))
+
+    expect(res.status).toBe(201)
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled()
+    expect(prisma.appointment.findFirst).not.toHaveBeenCalled()
+    expect(vi.mocked(prisma.formSubmission.create).mock.calls[0][0].data).toMatchObject({
+      patientId: null,
+      appointmentId: null,
+      signature: null,
+    })
+  })
+
+  it.each(['sig_data', 'https://example.com/s.png', 'data:text/html;base64,PGI+', { a: 1 }])(
+    'refuses a signature that isn’t a drawn image: %j',
+    async (signature) => {
+      mockAuth()
+      vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
+      const res = await formsPOST(makeReq('/api/forms', 'POST', { templateId: 't1', signature }))
+      expect(res.status).toBe(400)
+      expect(prisma.formSubmission.create).not.toHaveBeenCalled()
+    }
+  )
 
   it('creates submission with signature and signedAt', async () => {
     mockAuth()
     vi.mocked(prisma.formTemplate.findFirst).mockResolvedValue({ id: 't1' } as any)
     vi.mocked(prisma.formSubmission.create).mockResolvedValue({
       id: 'fs1',
-      signature: 'sig_data',
+      signature: SIGNATURE,
       signedAt: new Date(),
     } as any)
 
     await formsPOST(
       makeReq('/api/forms', 'POST', {
         templateId: 't1',
-        signature: 'sig_data',
+        signature: SIGNATURE,
       })
     )
 
     expect(prisma.formSubmission.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          signature: 'sig_data',
+          signature: SIGNATURE,
           signedAt: expect.any(Date),
         }),
       })

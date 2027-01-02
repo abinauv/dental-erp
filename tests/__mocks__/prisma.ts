@@ -758,6 +758,13 @@ const mockPrismaClient = {
   },
 
   // PatientInsurance
+  insuranceProviderMaster: {
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   patientInsurance: {
     findUnique: vi.fn(),
     findFirst: vi.fn(),

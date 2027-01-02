@@ -398,62 +398,51 @@ export function formatDateTime(date: Date | string | null | undefined, locale?: 
   return baseFormatDateTime(date, { locale, hour12: true })
 }
 
-// Generate Invoice Number
-export async function generateInvoiceNo(prisma: any, prefix: string = 'INV'): Promise<string> {
+type NumberedTable = 'invoice' | 'insuranceClaim'
+
+/**
+ * The next number in a clinic's own monthly series: INV-202701-0001, -0002, …
+ *
+ * Each clinic counts for itself. Numbers compare as text in the database, which
+ * is the same as by value only while they all have four digits. An imported
+ * document can carry any number, and 9999 is followed by 10000, so when the last
+ * one isn't four digits the whole month is read and compared by value.
+ */
+async function nextDocumentNo(
+  prisma: any,
+  table: NumberedTable,
+  field: string,
+  hospitalId: string,
+  prefix: string
+): Promise<string> {
   const now = new Date()
-  const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
-  const datePrefix = `${prefix}-${year}${month}-`
-
-  const lastInvoice = await prisma.invoice.findFirst({
-    where: {
-      invoiceNo: {
-        startsWith: datePrefix,
-      },
-    },
-    orderBy: {
-      invoiceNo: 'desc',
-    },
-    select: {
-      invoiceNo: true,
-    },
-  })
-
-  if (lastInvoice) {
-    const lastNumber = parseInt(lastInvoice.invoiceNo.slice(-4))
-    return `${datePrefix}${String(lastNumber + 1).padStart(4, '0')}`
+  const series = `${prefix}-${now.getFullYear()}${month}-`
+  const where = { hospitalId, [field]: { startsWith: series } }
+  const select = { [field]: true }
+  const valueOf = (row: Record<string, string>): number => {
+    const digits = row[field].slice(series.length)
+    return /^\d{1,9}$/.test(digits) ? Number(digits) : 0
   }
 
-  return `${datePrefix}0001`
+  const last = await prisma[table].findFirst({ where, orderBy: { [field]: 'desc' }, select })
+  if (!last) return `${series}0001`
+
+  let highest = valueOf(last)
+  const digits = last[field].slice(series.length)
+  if (!/^\d{4}$/.test(digits) || highest >= 9999) {
+    const rows: Record<string, string>[] = await prisma[table].findMany({ where, select })
+    highest = rows.reduce((max, row) => Math.max(max, valueOf(row)), 0)
+  }
+  return `${series}${String(highest + 1).padStart(4, '0')}`
 }
 
-// Generate Insurance Claim Number
-export async function generateClaimNo(prisma: any, prefix: string = 'CLM'): Promise<string> {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const datePrefix = `${prefix}-${year}${month}-`
+export function generateInvoiceNo(prisma: any, hospitalId: string, prefix = 'INV') {
+  return nextDocumentNo(prisma, 'invoice', 'invoiceNo', hospitalId, prefix)
+}
 
-  const lastClaim = await prisma.insuranceClaim.findFirst({
-    where: {
-      claimNumber: {
-        startsWith: datePrefix,
-      },
-    },
-    orderBy: {
-      claimNumber: 'desc',
-    },
-    select: {
-      claimNumber: true,
-    },
-  })
-
-  if (lastClaim) {
-    const lastNumber = parseInt(lastClaim.claimNumber.slice(-4))
-    return `${datePrefix}${String(lastNumber + 1).padStart(4, '0')}`
-  }
-
-  return `${datePrefix}0001`
+export function generateClaimNo(prisma: any, hospitalId: string, prefix = 'CLM') {
+  return nextDocumentNo(prisma, 'insuranceClaim', 'claimNumber', hospitalId, prefix)
 }
 
 // Get patient display name

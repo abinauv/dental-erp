@@ -395,6 +395,31 @@ describe('POST /api/staff/leaves', () => {
     expect(body.error).toContain('End date')
   })
 
+  it('allows at most one year', async () => {
+    mockAuth()
+    vi.mocked(prisma.staff.findFirst).mockResolvedValue({ id: 's1' } as any)
+    vi.mocked(prisma.leave.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.leave.create).mockResolvedValue({ id: 'l1' } as any)
+    const request = (startDate: string, endDate: string) =>
+      leavesPOST(
+        makeReq('/api/staff/leaves', 'POST', {
+          staffId: 's1',
+          leaveType: 'MATERNITY',
+          startDate,
+          endDate,
+        })
+      )
+
+    expect((await request('2026-03-01', '2027-03-01')).status).toBe(201)
+    vi.mocked(prisma.leave.create).mockClear()
+
+    const tooLong = await request('2026-03-01', '2027-03-03')
+    expect(tooLong.status).toBe(400)
+    expect((await tooLong.json()).error).toContain('one year')
+    expect((await request('2026-03-01', 'not a date')).status).toBe(400)
+    expect(prisma.leave.create).not.toHaveBeenCalled()
+  })
+
   it('returns 400 for overlapping leave request', async () => {
     mockAuth()
     vi.mocked(prisma.staff.findFirst).mockResolvedValue({ id: 's1' } as any)

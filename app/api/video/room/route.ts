@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     )
   }
 
-  const room = await createRoom(consultation.id)
+  const room = await createRoom()
   return NextResponse.json(room, { status: 201 })
 }
 

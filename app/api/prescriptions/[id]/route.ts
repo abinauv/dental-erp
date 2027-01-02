@@ -6,7 +6,7 @@ import { translateError } from '@/lib/i18n/api-messages'
 
 // GET — single prescription with medications
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (err: any) {
     logger.error({ err }, 'Error fetching prescription:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to fetch prescription') },
+      { error: await translateError('Failed to fetch prescription') },
       { status: 500 }
     )
   }
@@ -112,7 +112,7 @@ export async function DELETE(
   } catch (err: any) {
     logger.error({ err }, 'Error deleting prescription:')
     return NextResponse.json(
-      { error: await translateError(err.message || 'Failed to delete prescription') },
+      { error: await translateError('Failed to delete prescription') },
       { status: 500 }
     )
   }
