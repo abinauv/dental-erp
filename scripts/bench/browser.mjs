@@ -8,7 +8,8 @@
  * ordinary one (20 Mbit/s, 20 ms), because on a developer's machine every page
  * is fast. Per screen it prints, for a first visit (nothing cached) and a later
  * one: when something useful is on screen, when its data is there, how long the
- * page was too busy to react, and how much was downloaded.
+ * page was too busy to react, when it asked for its data and how long the answer
+ * took, and how much was downloaded.
  *
  * Options: --runs=5  --cpu=4  --only=<text>  --json=<file>
  * BENCH_BROWSER_CHANNEL=msedge (or chrome) uses an installed browser.
@@ -107,11 +108,25 @@ async function visit(context, base, path, api) {
     { timeout: 60000 }
   )
   await page.waitForLoadState('networkidle')
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate((api) => {
     const shown = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0
-    // A page without placeholders is ready when it is shown.
-    return { fcp: shown, ready: Math.max(shown, window.__bench.ready), busy: window.__bench.busy }
-  })
+    // The request for its data: when it was sent, and how long the answer took.
+    const data = api
+      ? performance
+          .getEntriesByType('resource')
+          .find((entry) => new URL(entry.name).pathname.startsWith(api))
+      : undefined
+    const asked = data?.startTime ?? 0
+    const answered = data?.responseEnd ?? 0
+    return {
+      fcp: shown,
+      // A page without placeholders is ready when it is shown, or has its data.
+      ready: Math.max(shown, answered, window.__bench.ready),
+      busy: window.__bench.busy,
+      asked,
+      answer: answered - asked,
+    }
+  }, api)
   await page.close()
   return { ...result, sent }
 }
@@ -145,6 +160,7 @@ for (const [name, path, api] of screens) {
       return (
         `shown ${Math.round(median(of('fcp')))} ms, ready ${Math.round(median(of('ready')))} ms ` +
         `(${range(of('ready'))}), busy ${Math.round(median(of('busy')))} ms, ` +
+        `data asked at ${Math.round(median(of('asked')))} ms, took ${Math.round(median(of('answer')))} ms, ` +
         `html ${kb(sent.Document)} js ${kb(sent.Script)} css ${kb(sent.Stylesheet)} data ${kb(sent.Fetch)}`
       )
     })
