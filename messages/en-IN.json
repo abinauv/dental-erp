@@ -764,9 +764,11 @@
         "cancel": "Cancel Invoice"
       },
       "cancelDialog": {
-        "title": "Cancel Invoice",
-        "description": "Are you sure you want to delete/cancel this invoice?",
-        "confirm": "Cancel Invoice"
+        "title": "Cancel this invoice?",
+        "description": "It stays in the list as cancelled, with its payments, and can't be paid any more. Its treatments can be billed again. This can't be undone.",
+        "confirm": "Cancel invoice",
+        "keep": "Keep it",
+        "failed": "The invoice wasn't cancelled"
       },
       "pagination": {
         "showing": "Showing {from} to {to} of {total} invoices",

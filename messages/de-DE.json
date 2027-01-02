@@ -764,9 +764,11 @@
         "cancel": "Rechnung stornieren"
       },
       "cancelDialog": {
-        "title": "Rechnung stornieren",
-        "description": "Möchten Sie diese Rechnung wirklich löschen/stornieren?",
-        "confirm": "Rechnung stornieren"
+        "title": "Diese Rechnung stornieren?",
+        "description": "Sie bleibt mit ihren Zahlungen als storniert in der Liste und kann nicht mehr bezahlt werden. Ihre Behandlungen können erneut abgerechnet werden. Das lässt sich nicht rückgängig machen.",
+        "confirm": "Rechnung stornieren",
+        "keep": "Behalten",
+        "failed": "Die Rechnung wurde nicht storniert"
       },
       "pagination": {
         "showing": "{from} bis {to} von {total} Rechnungen",

@@ -57,6 +57,25 @@ export async function changePaid(tx: Tx, invoice: Invoice, change: Prisma.Decima
   })
 }
 
+/**
+ * Cancel an invoice. It stays, with its payments and with the checkouts that were
+ * opened for it: if somebody still pays in one of them, the money is recorded here
+ * and can be given back. What is left of its payment plan is waived. Call it inside
+ * withInvoice.
+ */
+export async function cancelInvoice(tx: Tx, invoice: Invoice): Promise<Invoice> {
+  const plans = { invoiceId: invoice.id, status: 'ACTIVE' as const }
+  await tx.paymentPlanSchedule.updateMany({
+    where: { plan: plans, status: { in: ['PENDING', 'OVERDUE'] } },
+    data: { status: 'WAIVED' },
+  })
+  await tx.paymentPlan.updateMany({
+    where: plans,
+    data: { status: 'CANCELLED', nextDueDate: null },
+  })
+  return tx.invoice.update({ where: { id: invoice.id }, data: { status: 'CANCELLED' } })
+}
+
 /** Record a payment that was received, and apply it. Call it inside withInvoice. */
 export async function recordPayment(
   tx: Tx,

@@ -49,7 +49,7 @@ export async function POST(req: Request) {
 
   const [invoices, appointments, inventoryItems, labOrders] = await Promise.all([
     prisma.invoice.findMany({
-      where: { hospitalId, createdAt: { gte: thirtyDaysAgo } },
+      where: { hospitalId, createdAt: { gte: thirtyDaysAgo }, status: { not: 'CANCELLED' } },
       select: { totalAmount: true, paidAmount: true, status: true, createdAt: true },
     }),
     prisma.appointment.findMany({

@@ -63,6 +63,7 @@ import {
 } from '@/lib/billing-utils'
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { PaymentCheckout } from '@/components/billing/payment-checkout'
+import { isPayable } from '@/lib/invoice-status'
 
 interface Invoice {
   id: string
@@ -638,7 +639,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   <span className="text-muted-foreground">{t('dueDate')}</span>
                   <div className="text-right">
                     <div>{formatDate(invoice.dueDate)}</div>
-                    {dueDays.isOverdue && invoice.status !== 'PAID' && (
+                    {dueDays.isOverdue && isPayable(invoice.status) && (
                       <div className="text-xs text-red-600 flex items-center justify-end gap-1">
                         <Clock className="h-3 w-3" />
                         {dueDays.label}

@@ -573,7 +573,13 @@ export async function execCreateInvoice(
     return { success: false, message: `Patient "${params.query || params.patientName}" not found.` }
 
   const unbilled = await prisma.treatment.findMany({
-    where: { hospitalId, patientId: patient.id, status: 'COMPLETED', invoiceItems: { none: {} } },
+    where: {
+      hospitalId,
+      patientId: patient.id,
+      status: 'COMPLETED',
+      // On no invoice, or only on cancelled ones
+      invoiceItems: { none: { invoice: { status: { not: 'CANCELLED' } } } },
+    },
     include: { procedure: { select: { name: true } } },
   })
   if (unbilled.length === 0)

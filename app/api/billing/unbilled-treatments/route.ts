@@ -48,8 +48,9 @@ export async function GET(request: NextRequest) {
         hospitalId,
         patientId,
         status: { in: ['COMPLETED', 'IN_PROGRESS'] },
+        // On no invoice, or only on cancelled ones
         invoiceItems: {
-          none: {},
+          none: { invoice: { status: { not: 'CANCELLED' } } },
         },
       },
       include: {

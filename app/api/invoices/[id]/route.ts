@@ -7,7 +7,7 @@ import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { invoiceProblem } from '@/lib/invoice-input'
-import { withInvoice } from '@/lib/invoice-payments'
+import { cancelInvoice, withInvoice } from '@/lib/invoice-payments'
 import { billsOwnTreatments } from '@/lib/invoice-treatments'
 
 // GET - Get single invoice with full details
@@ -287,6 +287,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         await tx.invoiceItem.deleteMany({ where: { invoiceId: id } })
         await tx.invoiceItem.createMany({ data: newItems })
       }
+      if (updateData.status === 'CANCELLED') await cancelInvoice(tx, current)
       return tx.invoice.update({
         where: { id, hospitalId },
         data: updateData,
@@ -342,7 +343,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-// DELETE - Delete/Cancel invoice
+// DELETE - Cancel an invoice. Nothing is erased: its number, its payments and any
+// checkout that is still open stay in the books.
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -365,52 +367,15 @@ export async function DELETE(
 
     const { id } = await params
 
-    // Check if invoice exists
-    const existingInvoice = await prisma.invoice.findUnique({
-      where: { id, hospitalId },
-      include: {
-        payments: true,
-      },
-    })
-
-    if (!existingInvoice) {
+    const invoice = await withInvoice(hospitalId, id, (tx, current) => cancelInvoice(tx, current))
+    if (!invoice) {
       return NextResponse.json(
         { error: await translateError('Invoice not found') },
         { status: 404 }
       )
     }
 
-    // If there are any completed payments, don't delete - just cancel
-    const completedPayments = existingInvoice.payments.filter((p) => p.status === 'COMPLETED')
-
-    if (completedPayments.length > 0) {
-      // Cancel instead of delete
-      const invoice = await prisma.invoice.update({
-        where: { id, hospitalId },
-        data: { status: 'CANCELLED' },
-      })
-      return NextResponse.json({
-        message: 'Invoice cancelled (has payment history)',
-        invoice,
-      })
-    }
-
-    // If no payments, we can delete the invoice
-    // First delete related records
-    await prisma.invoiceItem.deleteMany({
-      where: { invoiceId: id },
-    })
-
-    await prisma.payment.deleteMany({
-      where: { invoiceId: id },
-    })
-
-    // Delete the invoice
-    await prisma.invoice.delete({
-      where: { id },
-    })
-
-    return NextResponse.json({ message: 'Invoice deleted successfully' })
+    return NextResponse.json({ message: 'Invoice cancelled', invoice })
   } catch (error) {
     logger.error({ err: error }, 'Error deleting invoice:')
     return NextResponse.json(
