@@ -21,6 +21,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { allergyRecord } from '@/lib/allergies'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -180,7 +181,7 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
         {
           role: 'system',
           content:
-            'You are a pharmaceutical interaction checker for a dental clinic. Check the new medication for interactions with what the patient takes, for the patient\'s recorded allergies (related drugs included) and for contraindications with their illnesses. "recordedHistory": null means that nothing is recorded; say in the recommendations that allergies and illnesses have to be asked for first.\n\nOutput valid JSON ONLY:\n{"safe":true,"interactions":[{"drugs":"drug A + drug B","severity":"low|moderate|high","description":"..."}],"allergies":[{"allergen":"...","reaction":"..."}],"recommendations":["..."]}\n\n"safe" is false for any interaction, allergy or contraindication, and when you are not sure.\n\nIMPORTANT: This output is for doctor review only — not a diagnosis or prescription.',
+            'You are a pharmaceutical interaction checker for a dental clinic. Check the new medication for interactions with what the patient takes, for the patient\'s recorded allergies (related drugs included) and for contraindications with their illnesses. "recordedHistory": null means that nothing is recorded, and "not recorded" that nobody wrote anything down about that part; say in the recommendations that it has to be asked for first.\n\nOutput valid JSON ONLY:\n{"safe":true,"interactions":[{"drugs":"drug A + drug B","severity":"low|moderate|high","description":"..."}],"allergies":[{"allergen":"...","reaction":"..."}],"recommendations":["..."]}\n\n"safe" is false for any interaction, allergy or contraindication, and when you are not sure.\n\nIMPORTANT: This output is for doctor review only — not a diagnosis or prescription.',
         },
         {
           role: 'user',
@@ -208,16 +209,15 @@ async function drugCheck(hospitalId: string, body: Record<string, unknown>) {
     const safe = data.safe && !listed(data.interactions) && !listed(data.allergies)
     return NextResponse.json({
       success: true,
-      data: { ...data, safe, historyRecorded: !!patient.medicalHistory },
+      data: { ...data, safe, ...checkedAgainst(patient.medicalHistory) },
     })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })
   }
 }
 
-/** What matters for choosing a drug. */
-function recordedHistory(history: MedicalHistory) {
-  const illnesses = [
+function recordedIllnesses(history: MedicalHistory) {
+  return [
     history.isPregnant &&
       `Pregnant${history.pregnancyWeeks ? ` (${history.pregnancyWeeks} weeks)` : ''}`,
     history.hasBleedingDisorder && 'Bleeding disorder',
@@ -231,12 +231,38 @@ function recordedHistory(history: MedicalHistory) {
     history.hasEpilepsy && 'Epilepsy',
     history.otherConditions,
   ].filter(Boolean)
+}
+
+/** What matters for choosing a drug. */
+function recordedHistory(history: MedicalHistory) {
+  const allergies = allergyRecord(history)
+  const illnesses = recordedIllnesses(history)
   return {
-    drugAllergies:
-      history.drugAllergies || (history.hasAllergies ? 'yes, no details' : 'none recorded'),
-    otherAllergies: [history.foodAllergies, history.materialAllergies].filter(Boolean),
-    illnesses,
-    takes: history.currentMedications || 'nothing recorded',
+    allergies: {
+      ALLERGIC: {
+        drugs: allergies.drug ?? 'not named',
+        others: [allergies.food, allergies.material].filter(Boolean),
+      },
+      NONE_KNOWN: 'none known, the patient was asked',
+      NOT_RECORDED: 'not recorded',
+    }[allergies.status],
+    illnesses: illnesses.length ? illnesses : 'not recorded',
+    takes: history.currentMedications || 'not recorded',
+  }
+}
+
+/**
+ * Which parts could be checked. Allergies are recorded on their own, so a
+ * history can exist and still say nothing about illnesses.
+ */
+function checkedAgainst(history: MedicalHistory | null) {
+  const allergiesRecorded = allergyRecord(history).status !== 'NOT_RECORDED'
+  const illnessesRecorded =
+    !!history && (recordedIllnesses(history).length > 0 || !!history.currentMedications)
+  return {
+    historyRecorded: allergiesRecorded || illnessesRecorded,
+    allergiesRecorded,
+    illnessesRecorded,
   }
 }
 

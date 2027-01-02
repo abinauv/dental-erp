@@ -1422,7 +1422,38 @@ describe('POST /api/ai/clinical', () => {
       for (const word of ['Penicillin', 'Bleeding disorder', 'Warfarin', 'Amoxicillin']) {
         expect(sent).toContain(word)
       }
-      expect(body.data.historyRecorded).toBe(true)
+      expect(body.data).toMatchObject({
+        historyRecorded: true,
+        allergiesRecorded: true,
+        illnessesRecorded: true,
+      })
+    })
+
+    it('says which half of the history nobody asked about', async () => {
+      const ask = async (medicalHistory: object) => {
+        const { body } = await check({ age: 40, medicalHistory }, SAFE)
+        const { allergiesRecorded, illnessesRecorded, historyRecorded } = body.data
+        const sent = JSON.parse(vi.mocked(complete).mock.calls[0][0][1].content as string)
+        return { allergiesRecorded, illnessesRecorded, historyRecorded, ...sent.recordedHistory }
+      }
+      const allergiesAskedAt = new Date()
+      expect(await ask({ hasAllergies: false, allergiesAskedAt })).toMatchObject({
+        allergiesRecorded: true,
+        illnessesRecorded: false,
+        allergies: 'none known, the patient was asked',
+        illnesses: 'not recorded',
+        takes: 'not recorded',
+      })
+      expect(await ask({ hasDiabetes: true })).toMatchObject({
+        allergiesRecorded: false,
+        illnessesRecorded: true,
+        allergies: 'not recorded',
+      })
+      expect(await ask({ hasAllergies: true, materialAllergies: 'Latex' })).toMatchObject({
+        allergies: { drugs: 'not named', others: ['Latex'] },
+      })
+      // A history in which every answer is still the default
+      expect((await ask({ hasAllergies: false })).historyRecorded).toBe(false)
     })
 
     it('says when there is no history to check against', async () => {

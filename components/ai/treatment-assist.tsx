@@ -264,6 +264,15 @@ function DrugCheck({
           {result.historyRecorded === false && (
             <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">{t('noHistory')}</p>
           )}
+          {/* Only one half is recorded: say which one nobody asked about. */}
+          {result.historyRecorded === true &&
+            (result.allergiesRecorded === false || result.illnessesRecorded === false) && (
+              <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">
+                {t(
+                  result.allergiesRecorded === false ? 'noAllergiesRecorded' : 'noIllnessesRecorded'
+                )}
+              </p>
+            )}
 
           {(result.interactions as any[])?.map((interaction, i) => (
             <div

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { allergyRecord } from '@/lib/allergies'
 
 /**
  * POST /api/ai/analyze
@@ -46,36 +47,45 @@ export async function POST(req: Request) {
         { error: await translateError('Patient not found') },
         { status: 404 }
       )
-    if (!patient.medicalHistory) {
+    const h = patient.medicalHistory
+    const allergies = allergyRecord(h)
+    const illnesses = h
+      ? [
+          h.hasDiabetes && `Diabetes${h.diabetesType ? ` (${h.diabetesType})` : ''}`,
+          h.hasHypertension && 'Hypertension',
+          h.hasHeartDisease && `Heart disease${h.heartCondition ? `: ${h.heartCondition}` : ''}`,
+          h.hasHepatitis && `Hepatitis${h.hepatitisType ? ` (${h.hepatitisType})` : ''}`,
+          h.hasHiv && 'HIV+',
+          h.hasEpilepsy && 'Epilepsy',
+          h.isPregnant && `Pregnant${h.pregnancyWeeks ? ` (${h.pregnancyWeeks} weeks)` : ''}`,
+          h.hasBleedingDisorder && 'Bleeding disorder',
+          h.smokingStatus !== 'NEVER' && `Smoking: ${h.smokingStatus}`,
+          h.alcoholConsumption !== 'NEVER' && `Alcohol: ${h.alcoholConsumption}`,
+          h.currentMedications && `Current medications: ${h.currentMedications}`,
+          h.otherConditions && `Other: ${h.otherConditions}`,
+        ].filter(Boolean)
+      : []
+    // A record whose every answer is still the default says nothing.
+    if (allergies.status === 'NOT_RECORDED' && illnesses.length === 0) {
       return NextResponse.json(
         { error: await translateError('No medical history on file for this patient') },
         { status: 400 }
       )
     }
-
-    const h = patient.medicalHistory
+    const substances = [allergies.drug, allergies.material, allergies.food].filter(Boolean)
     const historyText = [
-      h.drugAllergies && `Drug allergies: ${h.drugAllergies}`,
-      h.hasDiabetes && `Diabetes${h.diabetesType ? ` (${h.diabetesType})` : ''}`,
-      h.hasHypertension && 'Hypertension',
-      h.hasHeartDisease && `Heart disease${h.heartCondition ? `: ${h.heartCondition}` : ''}`,
-      h.hasHepatitis && `Hepatitis${h.hepatitisType ? ` (${h.hepatitisType})` : ''}`,
-      h.hasHiv && 'HIV+',
-      h.hasEpilepsy && 'Epilepsy',
-      h.isPregnant && `Pregnant${h.pregnancyWeeks ? ` (${h.pregnancyWeeks} weeks)` : ''}`,
-      h.hasBleedingDisorder && 'Bleeding disorder',
-      h.smokingStatus !== 'NEVER' && `Smoking: ${h.smokingStatus}`,
-      h.alcoholConsumption !== 'NEVER' && `Alcohol: ${h.alcoholConsumption}`,
-      h.currentMedications && `Current medications: ${h.currentMedications}`,
-      h.otherConditions && `Other: ${h.otherConditions}`,
-    ]
-      .filter(Boolean)
-      .join('\n')
+      {
+        ALLERGIC: `Allergies: ${substances.join(', ') || 'yes, substance not recorded'}`,
+        NONE_KNOWN: 'Allergies: none known',
+        NOT_RECORDED: 'Allergies: not recorded',
+      }[allergies.status],
+      ...(illnesses.length ? illnesses : ['Illnesses and medicines: not recorded']),
+    ].join('\n')
 
     const prompt = `You are a dental risk-scoring system. Based on the patient's medical history, calculate a risk score from 0–100 and list specific contraindications for dental treatment.
 
 SCORING GUIDE:
-- Drug allergies: +15
+- Allergies: +15
 - Diabetes (uncontrolled +20, controlled +10)
 - Hypertension: +10
 - Heart disease: +15
@@ -87,7 +97,9 @@ SCORING GUIDE:
 - Heavy smoking/alcohol: +10 each
 
 PATIENT MEDICAL HISTORY:
-${historyText || '(none on file)'}
+${historyText}
+
+"Not recorded" means that nobody asked. Don't count it as healthy, and say in the recommendation what has to be asked.
 
 Respond ONLY with JSON:
 {

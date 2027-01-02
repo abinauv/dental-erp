@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TreatmentAssist } from '@/components/ai/treatment-assist'
 
 const SAFE = '✓ No interactions detected'
@@ -76,5 +76,27 @@ describe('the drug check in the treatment form', () => {
     type('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText(/No medical history is recorded/)).toBeTruthy()
+  })
+
+  it('says which half of the history nobody asked about', async () => {
+    for (const [recorded, warning] of [
+      [{ allergiesRecorded: false, illnessesRecorded: true }, /Allergies are not recorded/],
+      [
+        { allergiesRecorded: true, illnessesRecorded: false },
+        /Nothing is recorded about illnesses/,
+      ],
+      [{ allergiesRecorded: true, illnessesRecorded: true }, null],
+    ] as const) {
+      fetchMock.mockResolvedValue(
+        answer({ safe: true, interactions: [], historyRecorded: true, ...recorded })
+      )
+      const { type } = renderForm()
+      type('Paracetamol')
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      expect(await screen.findByText(SAFE)).toBeTruthy()
+      if (warning) expect(screen.getByText(warning)).toBeTruthy()
+      else expect(screen.queryByText(/Ask first/)).toBeNull()
+      cleanup()
+    }
   })
 })

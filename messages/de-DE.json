@@ -1952,6 +1952,8 @@
       "drugPlaceholder": "e.g. Amoxicillin 500 mg",
       "check": "Check",
       "noHistory": "Für diesen Patienten ist keine Anamnese hinterlegt. Allergien und Erkrankungen konnten nicht geprüft werden. Bitte zuerst erfragen.",
+      "noAllergiesRecorded": "Allergien sind für diesen Patienten nicht eingetragen und konnten nicht geprüft werden. Bitte zuerst erfragen.",
+      "noIllnessesRecorded": "Zu Erkrankungen und Medikamenten ist nichts eingetragen, sie konnten nicht geprüft werden. Bitte zuerst erfragen.",
       "noInteractions": "✓ No interactions detected",
       "interactionsDetected": "⚠ Interactions detected",
       "allergyLine": "🚫 Allergy: {allergen} — {reaction}",

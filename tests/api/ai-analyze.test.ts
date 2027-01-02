@@ -90,6 +90,22 @@ describe('POST /api/ai/analyze', () => {
     expect(body.error).toContain('No medical history')
   })
 
+  it('does not rate a patient about whom nothing was asked', async () => {
+    const blank = { hasAllergies: false, smokingStatus: 'NEVER', alcoholConsumption: 'NEVER' }
+    ;(prisma.patient.findUnique as any).mockResolvedValue({ id: 'p1', medicalHistory: blank })
+    expect((await mod.POST(makeRequest({ type: 'risk_score', patientId: 'p1' }))).status).toBe(400)
+
+    // With only the allergies known, the AI hears that the rest is not
+    ;(prisma.patient.findUnique as any).mockResolvedValue({
+      id: 'p1',
+      medicalHistory: { ...blank, allergiesAskedAt: new Date() },
+    })
+    mockOpenRouter.complete.mockRejectedValue(new Error('away'))
+    await mod.POST(makeRequest({ type: 'risk_score', patientId: 'p1' }))
+    const prompt = mockOpenRouter.complete.mock.calls.at(-1)[0][0].content
+    expect(prompt).toContain('Allergies: none known\nIllnesses and medicines: not recorded')
+  })
+
   it('calculates risk score with AI and persists it', async () => {
     ;(prisma.patient.findUnique as any).mockResolvedValue({
       id: 'p1',
@@ -139,7 +155,7 @@ describe('POST /api/ai/analyze', () => {
       id: 'p1',
       medicalHistory: {
         drugAllergies: null,
-        hasDiabetes: false,
+        hasDiabetes: true,
         hasHypertension: false,
         hasHeartDisease: false,
         hasHepatitis: false,
