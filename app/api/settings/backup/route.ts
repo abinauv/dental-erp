@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { format } from 'date-fns'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { settingForResponse } from '@/lib/clinic-settings'
 
 // GET /api/settings/backup - Export database data
 export async function GET(req: NextRequest) {
@@ -69,9 +70,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (type === 'full' || type === 'settings') {
-      data.settings = await prisma.setting.findMany({
-        where: { hospitalId },
-      })
+      // Without the mail password and the SMS key: the file is for keeping the
+      // clinic's data, and those are entered again on a new server.
+      data.settings = (await prisma.setting.findMany({ where: { hospitalId } })).map(
+        settingForResponse
+      )
       data.clinicInfo = await prisma.hospital.findUnique({
         where: { id: hospitalId },
         select: {

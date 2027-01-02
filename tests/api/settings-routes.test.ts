@@ -69,6 +69,35 @@ describe('GET /api/settings', () => {
     expect(res.status).toBe(401)
   })
 
+  it('is for admins only', async () => {
+    mockAuth()
+    vi.mocked(prisma.setting.findMany).mockResolvedValue([])
+    await settingsGET(makeReq('/api/settings'))
+    expect(requireAuthAndRole).toHaveBeenCalledWith(['ADMIN'])
+  })
+
+  it('never returns a saved password or key', async () => {
+    mockAuth()
+    vi.mocked(prisma.setting.findMany).mockResolvedValue([
+      { key: 'email.smtp.password', value: 'saved-secret', category: 'email' },
+      { key: 'sms.apiKey', value: 'saved-secret', category: 'sms' },
+      {
+        key: 'email_settings',
+        value: JSON.stringify({ smtp_host: 'mail.example.com', smtp_password: 'saved-secret' }),
+        category: 'email',
+      },
+      { key: 'billing.taxRate', value: '18', category: 'billing' },
+    ] as any)
+
+    const text = await (await settingsGET(makeReq('/api/settings'))).text()
+
+    expect(text).not.toContain('saved-secret')
+    const body = JSON.parse(text)
+    expect(body.data).toHaveLength(4)
+    expect(body.data[3].value).toBe('18')
+    expect(JSON.parse(body.grouped.email[1].value)).toEqual({ smtp_host: 'mail.example.com' })
+  })
+
   it('returns all settings grouped by category', async () => {
     mockAuth()
     const mockSettings = [
@@ -167,6 +196,20 @@ describe('POST /api/settings', () => {
     )
   })
 
+  it.each([
+    { key: 'email.smtp.host', value: 'mail.example.com' },
+    { key: 'email_settings', value: '{}' },
+    { key: 'sms.apiKey', value: 'x' },
+    { key: 'passwordMinLength', value: '1' },
+    { key: 'anything', value: 'x', category: 'security' },
+  ])('leaves settings with a page of their own to it: %j', async (setting) => {
+    mockAuth()
+    const res = await settingsPOST(makeReq('/api/settings', 'POST', setting))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('its own settings page')
+    expect(prisma.setting.upsert).not.toHaveBeenCalled()
+  })
+
   it('returns 500 for invalid schema (missing key)', async () => {
     mockAuth()
     const res = await settingsPOST(makeReq('/api/settings', 'POST', { value: 'only-value' }))
@@ -216,6 +259,34 @@ describe('PUT /api/settings', () => {
     expect(body.success).toBe(true)
     expect(body.count).toBe(2)
     expect(prisma.setting.upsert).toHaveBeenCalledTimes(2)
+  })
+
+  it('saves none of them when one has a page of its own', async () => {
+    mockAuth()
+    const res = await settingsPUT(
+      makeReq('/api/settings', 'PUT', {
+        settings: [
+          { key: 'billing.taxRate', value: '18' },
+          { key: 'email.smtp.host', value: 'mail.example.com' },
+        ],
+      })
+    )
+    expect(res.status).toBe(400)
+    expect(prisma.setting.upsert).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 for anything that isn’t a setting, or too many', async () => {
+    mockAuth()
+    for (const settings of [
+      [{ key: 'a', value: { b: 1 } }],
+      [{ value: '1' }],
+      [null],
+      Array.from({ length: 201 }, (_, i) => ({ key: `k${i}`, value: '1' })),
+    ]) {
+      const res = await settingsPUT(makeReq('/api/settings', 'PUT', { settings }))
+      expect(res.status).toBe(400)
+    }
+    expect(prisma.setting.upsert).not.toHaveBeenCalled()
   })
 
   it('handles empty settings array', async () => {

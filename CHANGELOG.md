@@ -11,6 +11,46 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.2] - 2027-01-02
+
+A security release: please update as soon as you can. It closes two ways in which
+anyone with a login, whatever their role, could get at passwords and keys. No
+database migration.
+
+### Security
+
+- **Anyone signed in could get files from the server by email, its secret keys
+  included.** The email API accepted attachments by file path or web address. With
+  the keys, someone could sign in as an admin of any clinic on the server. An
+  attachment now has to bring its own content, at most ten per message, and the
+  mail connection refuses to read files or addresses. Affects 2.0.0 to 3.3.1.
+- **Anyone signed in could read and change the saved mail and SMS settings**,
+  passwords included. Reading and changing clinic settings now needs the admin role
+  on the server, not only in the menu. Affects 2.0.0 to 3.3.1.
+- The saved mail password and SMS key are no longer sent to the browser, not even
+  to admins. Settings → Communications says that one is saved; leave the field
+  blank to keep it. Changing the mail server or the username asks for the password
+  again. The JSON export under System Settings → Backup & Export leaves both out.
+
+### Upgrading
+
+- No migrations and no configuration changes.
+- **Has anyone you don't fully trust had a login, or can your server be reached from
+  the internet? Then replace these after updating**, because updating doesn't undo a
+  leak. The
+  [security advisories](https://github.com/abinauv/dental-erp/security/advisories)
+  have the exact steps and ways to look for misuse.
+  1. `NEXTAUTH_SECRET` in `.env`. Everyone has to sign in again.
+  2. Your mail password and SMS key, at the provider, then in Settings →
+     Communications.
+  3. The database passwords: in MySQL first, then in `.env`. Changing only `.env`
+     locks the app out of its database.
+  4. Payment gateway keys, at the provider. Put a new `ENCRYPTION_KEY` in `.env`
+     at the same time, then enter the new keys in Settings → Billing: the saved
+     ones can't be read after that change.
+  5. Any other password or key in `.env`, such as those for AI, file storage and
+     single sign-on.
+
 ## [3.3.1] - 2027-01-01
 
 Fixes for the AI features: they follow each person's role, use models that still
