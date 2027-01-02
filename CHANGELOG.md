@@ -11,6 +11,11 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.3] - 2027-01-02
+
+Importing a file could save wrong birth dates without a warning. If you have ever
+imported one, please update and check your dates. No database migration.
+
 ### Fixed
 
 - **Importing a file changed some dates and phone numbers.** Dates were read
