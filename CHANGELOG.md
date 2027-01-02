@@ -11,6 +11,69 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.3.3] - 2027-01-02
+
+Three important fixes: online payments could go missing, importing a file could save
+wrong birth dates without a warning, and the AI drug check didn't know the patient's
+allergies. Please update soon, and read the notes under Upgrading first if you take
+online payments or have ever imported a file. No database migration.
+
+### Fixed
+
+- **Online payments could go missing in a clinic that also takes cash.** Each way of
+  paying counted its payment numbers differently, and after a few online payments and
+  then one in cash the next number was already taken. The app didn't save the order
+  then, but opened the checkout all the same: the patient paid, and the invoice stayed
+  open. Installments failed the same way, with an error. All payments now share one
+  series of numbers, and a checkout opens only once its order is saved. Affects 2.0.0
+  to 3.3.2.
+- **Importing a file changed some dates and phone numbers.** Dates were read
+  month-first or day-first depending on how each one was written, so 03-04-2020
+  could become 4 March while 25-04-2020 in the same column stayed 25 April. In CSV
+  files, phone numbers, postcodes and record numbers also lost a leading 0 or +.
+  Values are now taken as they are written, and each column of dates is read one
+  way:
+  - 2020-04-03, 3 Apr 2020, and dates an Excel file stores as dates: always 3 April.
+  - 03-04-2020, 03/04/2020 and 03.04.2020, also with a two-digit year or a time:
+    one date in the column that can only be read one way, such as 25-04-2020,
+    decides for all of them.
+  - If every date could be either, they are read as the clinic's country writes
+    them: month first in the US, day first elsewhere. The check step says so before
+    anything is saved, with an example.
+- **Imported birth dates could be in the future.** With a two-digit year, 03-04-49
+  became 2049. For birth dates it is now 1949, and one written as 2049 is reported
+  in the check step and left empty. Other dates, such as due dates, may still be in
+  the future.
+- **The AI drug check in the treatment form didn't know the patient's allergies.** It
+  never got the recorded allergies, illnesses and medicines, and could answer "No
+  interactions detected" for a drug the patient is allergic to. It said the same when
+  the AI's answer couldn't be read. Now it gets what is recorded, warns when nothing
+  is, and shows an error when there is no clear answer. An answer also disappears when
+  you type another drug or choose another patient, and Enter no longer saves the
+  treatment.
+
+### Upgrading
+
+- **Do you take online payments? Save the app's log before you update, and compare the
+  payments in your Razorpay dashboard with those in Billing → Payments.** Payments
+  that went missing aren't added by the update, and the log, which names their
+  orders, can be lost when the container is replaced:
+  `docker compose logs --no-color app > app-before-update.log`.
+  The guide [Finding online payments that went missing](docs/MISSING_PAYMENTS.md) has
+  every step.
+- **If you have imported patients, staff, appointments, invoices or payments from a
+  file, check their dates.** Records from a CSV file with dates like 03-04-2020 may
+  have day and month swapped. So may those from any file with dates like 03.04.2020,
+  3/4/20 or 03/04/2020 00:00, or with the month first. Dates stored by Excel as
+  dates are right.
+- **Check for birth dates in the future too**: patients born before 1950 whose file
+  had two-digit years, as Excel often writes them in CSV files.
+- The guide [Checking dates from imported files](docs/IMPORTED_DATES.md) shows how to
+  find these records and correct them, and what can't be found.
+- **Using AI?** The drug check now sends your AI provider the patient's age and recorded
+  allergies, illnesses and medicines, without the name. It remains an aid: the dentist
+  decides.
+
 ## [3.3.2] - 2027-01-02
 
 A security release: please update as soon as you can. It closes two ways in which

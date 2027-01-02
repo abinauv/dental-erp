@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import { generatePaymentNo } from '@/lib/billing-utils'
+import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 import { PaymentMethod } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -146,27 +146,26 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       )
     }
 
-    // Generate payment number
-    const paymentNo = await generatePaymentNo(prisma)
-
-    // Create payment
-    const payment = await prisma.payment.create({
-      data: {
-        hospitalId,
-        paymentNo,
-        invoiceId: id,
-        amount,
-        paymentMethod: paymentMethod as PaymentMethod,
-        paymentDate: new Date(paymentDate),
-        status: 'COMPLETED',
-        transactionId,
-        bankName,
-        chequeNumber,
-        chequeDate: chequeDate ? new Date(chequeDate) : null,
-        upiId,
-        notes,
-      },
-    })
+    // Create payment, under the clinic's next number
+    const payment = await retryTakenNumber(async () =>
+      prisma.payment.create({
+        data: {
+          hospitalId,
+          paymentNo: await nextPaymentNo(prisma, hospitalId),
+          invoiceId: id,
+          amount,
+          paymentMethod: paymentMethod as PaymentMethod,
+          paymentDate: new Date(paymentDate),
+          status: 'COMPLETED',
+          transactionId,
+          bankName,
+          chequeNumber,
+          chequeDate: chequeDate ? new Date(chequeDate) : null,
+          upiId,
+          notes,
+        },
+      })
+    )
 
     // Update invoice amounts
     const newPaidAmount = Number(invoice.paidAmount) + amount

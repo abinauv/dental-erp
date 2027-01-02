@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 
 // POST /api/payment-plans/[id]/pay — Record payment for an installment
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -71,27 +73,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const payAmount = amount ? Number(amount) : Number(schedule.amount)
 
-    // Generate payment number
-    const lastPayment = await prisma.payment.findFirst({
-      where: { hospitalId },
-      orderBy: { createdAt: 'desc' },
-      select: { paymentNo: true },
-    })
-
-    let nextNum = 1
-    if (lastPayment?.paymentNo) {
-      const match = lastPayment.paymentNo.match(/(\d+)$/)
-      if (match) nextNum = parseInt(match[1]) + 1
-    }
-    const paymentNo = `PAY${String(nextNum).padStart(5, '0')}`
-
     // Create payment and update schedule in a transaction
-    const result = await prisma.$transaction(async (tx) => {
+    const record = async (tx: Prisma.TransactionClient) => {
       // Create the payment record on the invoice
       const payment = await tx.payment.create({
         data: {
           hospitalId,
-          paymentNo,
+          paymentNo: await nextPaymentNo(tx, hospitalId),
           invoiceId: plan.invoiceId,
           amount: payAmount,
           paymentMethod: paymentMethod as any,
@@ -163,7 +151,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       return { payment, remainingInstallments: remainingCount }
-    })
+    }
+    const result = await retryTakenNumber(() => prisma.$transaction(record))
 
     return NextResponse.json({
       message: `Payment of ₹${payAmount.toLocaleString('en-IN')} recorded`,

@@ -102,8 +102,9 @@ export async function POST(req: NextRequest) {
       customerPhone: link.invoice.patient.phone,
     })
 
-    // Reserve a PENDING payment so a webhook can settle this order even if the
-    // payer never returns to the page. Best-effort — don't block checkout.
+    // Save the order before the customer can pay it. The webhook and the
+    // confirmation find the invoice through it: money paid for an order that
+    // wasn't saved would be missing here. So without it, there is no checkout.
     try {
       await reservePendingPayment({
         hospitalId: link.hospitalId,
@@ -114,8 +115,16 @@ export async function POST(req: NextRequest) {
       })
     } catch (reserveErr) {
       logger.error(
-        { err: order.orderId, reserveErr },
-        'Failed to reserve pending payment for order'
+        { err: reserveErr, gatewayOrderId: order.orderId },
+        'Online payment not started: its order could not be saved'
+      )
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'The payment could not be started, and nothing was charged. Please try again.'
+          ),
+        },
+        { status: 503 }
       )
     }
 
