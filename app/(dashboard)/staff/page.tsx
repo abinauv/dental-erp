@@ -36,7 +36,6 @@ import {
   Edit,
   Phone,
   Mail,
-  Calendar,
   BarChart3,
   UserX,
 } from 'lucide-react'
@@ -218,18 +217,6 @@ export default function StaffPage() {
               }))
             }
           />
-          <Link href="/staff/attendance">
-            <Button variant="outline">
-              <Calendar className="h-4 w-4 mr-2" />
-              {t('attendance')}
-            </Button>
-          </Link>
-          <Link href="/staff/leaves">
-            <Button variant="outline">
-              <Calendar className="h-4 w-4 mr-2" />
-              {t('leaves')}
-            </Button>
-          </Link>
           <Link href="/staff/new">
             <Button>
               <Plus className="h-4 w-4 mr-2" />

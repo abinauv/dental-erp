@@ -2645,6 +2645,14 @@
           "title": "Integrations",
           "desc": "Connect Google Calendar and other external services"
         },
+        "ai": {
+          "title": "AI Features",
+          "desc": "Turn the assistant and its parts on or off, and see whether the AI key works"
+        },
+        "pricing": {
+          "title": "Pricing Advisor",
+          "desc": "Suggestions for your prices, based on what was booked in the last months"
+        },
         "import": {
           "title": "Data Import",
           "desc": "Import data from CSV, Excel, or PDF files from your previous ERP"
@@ -4625,8 +4633,6 @@
     "list": {
       "title": "Staff Management",
       "subtitle": "Manage staff members, roles, and permissions",
-      "attendance": "Attendance",
-      "leaves": "Leaves",
       "addStaff": "Add Staff",
       "searchPlaceholder": "Search by name, employee ID, phone, or email…",
       "rolePlaceholder": "Role",
@@ -5377,6 +5383,7 @@
     "Patients": "Patients",
     "Appointments": "Appointments",
     "All Appointments": "All Appointments",
+    "Queue": "Queue",
     "Waitlist": "Waitlist",
     "Video Consults": "Video Consults",
     "Treatments": "Treatments",
@@ -5477,7 +5484,8 @@
         "closeDialog": "Close dialog / modal",
         "openCommandBar": "Open AI command bar"
       }
-    }
+    },
+    "sectionPages": "Pages in {section}"
   },
   "adminNotices": {
     "updateTitle": "Security update: please update to {version} or later",

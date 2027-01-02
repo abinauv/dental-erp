@@ -154,6 +154,25 @@ describe('proxy', () => {
     expect(mockRedirect).toHaveBeenCalled()
   })
 
+  // A page with rules of its own inside a section that more roles can open
+  it('keeps admin pages inside a section for admins', async () => {
+    for (const [path, role] of [
+      ['/communications/analytics', 'RECEPTIONIST'],
+      ['/communications/automations', 'RECEPTIONIST'],
+      ['/communications/feedback', 'RECEPTIONIST'],
+      ['/reports/audit-log', 'ACCOUNTANT'],
+      ['/reports/audit-log', 'DOCTOR'],
+      ['/appointments/waitlist', 'LAB_TECH'],
+    ]) {
+      mockRedirect.mockClear()
+      await middleware(makeRequest(path, { loggedIn: true, role }))
+      expect(mockRedirect.mock.calls[0]?.[0].pathname, path).toBe('/dashboard')
+      mockRedirect.mockClear()
+      await middleware(makeRequest(path, { loggedIn: true, role: 'ADMIN' }))
+      expect(mockRedirect, path).not.toHaveBeenCalled()
+    }
+  })
+
   // Onboarding and dashboard are allowed for any authenticated role.
   it('allows authenticated user to access /onboarding', async () => {
     await middleware(makeRequest('/onboarding', { loggedIn: true, role: 'ADMIN' }))
