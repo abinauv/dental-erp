@@ -6,6 +6,7 @@ import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { enqueue } from '@/lib/queue'
 import { fillTemplate } from '@/lib/template-variables'
+import { UserError } from '@/lib/user-error'
 
 export interface EmailConfig {
   host: string
@@ -69,7 +70,7 @@ class EmailService {
     const server = await this.serverConfig(hospitalId)
     if (server) return server
 
-    throw new Error(clinic ? 'Email SMTP configuration incomplete' : 'Email not configured')
+    throw new UserError(clinic ? 'Email SMTP configuration incomplete' : 'Email not configured')
   }
 
   // The server-wide fallback from the environment. Authentication is optional
@@ -141,7 +142,7 @@ class EmailService {
     try {
       await transporter.verify()
     } catch (error) {
-      throw new Error('Failed to connect to SMTP server')
+      throw new UserError('Failed to connect to SMTP server')
     }
 
     cached?.transporter.close()
@@ -158,7 +159,7 @@ class EmailService {
   async sendEmail(payload: EmailPayload): Promise<string> {
     // Validate email address
     if (!this.isValidEmail(payload.to)) {
-      throw new Error('Invalid email address')
+      throw new UserError('Invalid email address')
     }
 
     // Check patient preferences if patient is provided. A patient without a
@@ -169,7 +170,7 @@ class EmailService {
       })
 
       if (preference && !preference.emailEnabled) {
-        throw new Error('Patient has disabled email communication')
+        throw new UserError('Patient has disabled email communication')
       }
     }
 
@@ -178,11 +179,11 @@ class EmailService {
     // A scheduled email is sent later from its log row, which keeps only the
     // attachments' names, not their content.
     if (scheduled && payload.attachments?.length) {
-      throw new Error('A scheduled email cannot have attachments')
+      throw new UserError('A scheduled email cannot have attachments')
     }
     // Nor can it hold back part of its body from the log.
     if (scheduled && payload.logBody !== undefined && payload.logBody !== payload.body) {
-      throw new Error('A scheduled email cannot have a separate log body')
+      throw new UserError('A scheduled email cannot have a separate log body')
     }
 
     // Create email log entry
@@ -275,7 +276,7 @@ class EmailService {
         return { filename, content: Buffer.from(data.data), contentType }
       }
       if (typeof content !== 'string' && !Buffer.isBuffer(content)) {
-        throw new Error('An attachment has no content')
+        throw new UserError('An attachment has no content')
       }
       return { filename, content, contentType }
     })
@@ -301,11 +302,11 @@ class EmailService {
     })
 
     if (!template || !template.isActive) {
-      throw new Error('Template not found or inactive')
+      throw new UserError('Template not found or inactive')
     }
 
     if (template.channel !== 'EMAIL') {
-      throw new Error('Template is not for email channel')
+      throw new UserError('Template is not for email channel')
     }
 
     const subject = fillTemplate(

@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { listLimit } from '@/lib/list-limit'
 
 const submitResponseSchema = z.object({
   patientId: z.string().optional(),
@@ -13,7 +14,7 @@ const submitResponseSchema = z.object({
 
 // POST /api/communications/surveys/[id]/responses - Submit survey response
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
 
   if (error || !hospitalId) {
     return (
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (error: any) {
     logger.error({ err: error }, 'Submit survey response error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to submit response') },
+      { error: await translateError('Failed to submit response') },
       { status: 500 }
     )
   }
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
 // GET /api/communications/surveys/[id]/responses - Get survey responses
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
 
   if (error || !hospitalId) {
     return (
@@ -120,19 +121,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const survey = await prisma.survey.findFirst({
       where: { id, hospitalId },
-      select: { id: true },
+      select: { id: true, isAnonymous: true },
     })
     if (!survey) {
       return NextResponse.json({ error: await translateError('Survey not found') }, { status: 404 })
     }
 
     const searchParams = req.nextUrl.searchParams
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 100
+    const limit = listLimit(searchParams, 100)
 
     const responses = await prisma.surveyResponse.findMany({
       where: {
         surveyId: id,
       },
+      omit: { ipAddress: true, userAgent: true },
       orderBy: {
         createdAt: 'desc',
       },
@@ -142,6 +144,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Parse answers
     const parsedResponses = responses.map((r) => ({
       ...r,
+      // Anonymous means to the clinic too
+      patientId: survey.isAnonymous ? null : r.patientId,
       answers: JSON.parse(r.answers),
     }))
 
@@ -171,7 +175,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: any) {
     logger.error({ err: error }, 'Get survey responses error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get responses') },
+      { error: await translateError('Failed to get responses') },
       { status: 500 }
     )
   }

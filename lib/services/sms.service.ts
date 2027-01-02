@@ -4,6 +4,7 @@
 import prisma from '@/lib/prisma'
 import { enqueue } from '@/lib/queue'
 import { fillTemplate } from '@/lib/template-variables'
+import { errorForUser, UserError } from '@/lib/user-error'
 
 export interface SMSConfig {
   gateway: 'MSG91' | 'TEXTLOCAL' | 'FAST2SMS' | 'TWILIO'
@@ -48,7 +49,7 @@ class SMSService {
     })
 
     if (settings.length === 0) {
-      throw new Error('SMS gateway not configured')
+      throw new UserError('SMS gateway not configured')
     }
 
     const config: SMSConfig = {
@@ -60,7 +61,7 @@ class SMSService {
     }
 
     if (!config.apiKey) {
-      throw new Error('SMS API key not configured')
+      throw new UserError('SMS API key not configured')
     }
     return config
   }
@@ -73,7 +74,7 @@ class SMSService {
   async sendSMS(payload: SMSPayload): Promise<string> {
     // Validate phone number (Indian format)
     if (!this.isValidIndianPhoneNumber(payload.phone)) {
-      throw new Error('Invalid phone number format')
+      throw new UserError('Invalid phone number format')
     }
 
     // Check DND registry if patient is provided. A patient without a
@@ -84,11 +85,11 @@ class SMSService {
       })
 
       if (preference?.dndRegistered) {
-        throw new Error('Patient is on DND registry')
+        throw new UserError('Patient is on DND registry')
       }
 
       if (preference && !preference.smsEnabled) {
-        throw new Error('Patient has disabled SMS communication')
+        throw new UserError('Patient has disabled SMS communication')
       }
     }
 
@@ -98,17 +99,17 @@ class SMSService {
     // message will actually go out.
     if (!payload.transactional) {
       if (scheduled && !isWithinSmsHours(payload.scheduledFor)) {
-        throw new Error('SMS can only be scheduled between 9 AM and 9 PM IST')
+        throw new UserError('SMS can only be scheduled between 9 AM and 9 PM IST')
       }
       if (!scheduled && !isWithinSmsHours()) {
-        throw new Error('SMS cannot be sent outside 9 AM - 9 PM IST')
+        throw new UserError('SMS cannot be sent outside 9 AM - 9 PM IST')
       }
     }
 
     // A scheduled SMS is sent later from its log row, so the log has to hold
     // the real text.
     if (scheduled && payload.logMessage !== undefined && payload.logMessage !== payload.message) {
-      throw new Error('A scheduled SMS cannot have a separate log message')
+      throw new UserError('A scheduled SMS cannot have a separate log message')
     }
 
     // Create SMS log entry
@@ -190,7 +191,7 @@ class SMSService {
         ? { success: true, id: result.value }
         : {
             success: false,
-            error: result.reason instanceof Error ? result.reason.message : 'SMS delivery failed',
+            error: errorForUser(result.reason, 'SMS delivery failed'),
           }
     )
   }
@@ -209,7 +210,7 @@ class SMSService {
       case 'TWILIO':
         return this.sendViaTwilio(payload, config)
       default:
-        throw new Error('Unsupported SMS gateway')
+        throw new UserError('Unsupported SMS gateway')
     }
   }
 
@@ -241,7 +242,7 @@ class SMSService {
     const data = await response.json()
 
     if (data.type === 'error') {
-      throw new Error(data.message || 'Failed to send SMS via MSG91')
+      throw new UserError(data.message || 'Failed to send SMS via MSG91')
     }
 
     return {
@@ -274,7 +275,7 @@ class SMSService {
     const data = await response.json()
 
     if (data.status !== 'success') {
-      throw new Error(data.errors?.[0]?.message || 'Failed to send SMS via TextLocal')
+      throw new UserError(data.errors?.[0]?.message || 'Failed to send SMS via TextLocal')
     }
 
     return {
@@ -306,7 +307,7 @@ class SMSService {
     const data = await response.json()
 
     if (!data.return || data.status_code !== 200) {
-      throw new Error(data.message || 'Failed to send SMS via Fast2SMS')
+      throw new UserError(data.message || 'Failed to send SMS via Fast2SMS')
     }
 
     return {
@@ -341,7 +342,7 @@ class SMSService {
     const data = await response.json()
 
     if (data.error_code) {
-      throw new Error(data.error_message || 'Failed to send SMS via Twilio')
+      throw new UserError(data.error_message || 'Failed to send SMS via Twilio')
     }
 
     return {
@@ -368,7 +369,7 @@ class SMSService {
     })
 
     if (!template || !template.isActive) {
-      throw new Error('Template not found or inactive')
+      throw new UserError('Template not found or inactive')
     }
 
     return fillTemplate(template.content, variables)
@@ -380,7 +381,7 @@ class SMSService {
     })
 
     if (!smsLog) {
-      throw new Error('SMS log not found')
+      throw new UserError('SMS log not found')
     }
 
     // In a real implementation, you would query the gateway API for delivery status

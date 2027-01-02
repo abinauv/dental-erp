@@ -4,6 +4,8 @@ import { emailService } from '@/lib/services/email.service'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { errorForUser } from '@/lib/user-error'
+import { findMissingLink } from '@/lib/services/message-links'
 
 // Query-string filters for GET. Dates may be plain dates or full timestamps.
 const historySchema = z.object({
@@ -47,7 +49,7 @@ const sendWithTemplateSchema = z.object({
 
 // POST /api/communications/email - Send email
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -60,6 +62,11 @@ export async function POST(req: NextRequest) {
     // Check if it's a template-based email
     if (body.templateId && body.variables) {
       const data = sendWithTemplateSchema.parse(body)
+
+      const missing = await findMissingLink(hospitalId, [data.patientId], data.templateId)
+      if (missing) {
+        return NextResponse.json({ error: await translateError(missing) }, { status: 404 })
+      }
 
       const emailLogId = await emailService.sendWithTemplate(
         hospitalId,
@@ -77,6 +84,11 @@ export async function POST(req: NextRequest) {
       })
     } else {
       const data = sendEmailSchema.parse(body)
+
+      const missing = await findMissingLink(hospitalId, [data.patientId], data.templateId)
+      if (missing) {
+        return NextResponse.json({ error: await translateError(missing) }, { status: 404 })
+      }
 
       const emailLogId = await emailService.sendEmail({
         to: data.to,
@@ -96,9 +108,16 @@ export async function POST(req: NextRequest) {
       })
     }
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: await translateError('Validation failed'), details: error.issues },
+        { status: 400 }
+      )
+    }
+
     logger.error({ err: error }, 'Email send error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to send email') },
+      { error: await translateError(errorForUser(error, 'Failed to send email')) },
       { status: 500 }
     )
   }
@@ -106,7 +125,7 @@ export async function POST(req: NextRequest) {
 
 // GET /api/communications/email - Get email history
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'RECEPTIONIST'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
@@ -140,7 +159,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     logger.error({ err: error }, 'Get email history error:')
     return NextResponse.json(
-      { error: await translateError(error.message || 'Failed to get email history') },
+      { error: await translateError('Failed to get email history') },
       { status: 500 }
     )
   }
