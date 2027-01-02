@@ -217,6 +217,7 @@ Email and SMS are set up per clinic in **Settings → Communications**; the
 | [Development](docs/DEVELOPMENT.md)       | Running from source, the dev services, scripts, tests        |
 | [File storage](docs/STORAGE.md)          | Local disk or S3, and moving between them                    |
 | [Localization](docs/LOCALIZATION.md)     | Languages, tax systems, translating the UI and API messages  |
+| [Performance](docs/PERFORMANCE.md)       | What the app spends time on, and how to measure it           |
 | [Infrastructure](docs/INFRASTRUCTURE.md) | How DentalERP is packaged and deployed, and what comes next  |
 | [Changelog](CHANGELOG.md)                | What changed in each release, and how to upgrade             |
 
