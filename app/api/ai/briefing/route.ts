@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { insightData } from '@/lib/ai/insight-access'
 
 /**
  * GET /api/ai/briefing
@@ -140,7 +141,7 @@ Keep it under 300 words. Use clear formatting.`
         severity: 'INFO',
         title: `Morning Briefing – ${todayStr}`,
         description: content,
-        data: dataPayload as any,
+        data: insightData('briefing', dataPayload),
         expiresAt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
       },
     })

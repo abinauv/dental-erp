@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { isCronRequest } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { translateError } from '@/lib/i18n/api-messages'
+import { insightData } from '@/lib/ai/insight-access'
 
 /**
  * GET /api/cron/inventory
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
           severity: 'CRITICAL',
           title: 'Critical Stock Levels',
           description: `${criticalItems.length} item(s) at or below minimum stock: ${criticalItems.map((i) => `${i.name} (${i.currentStock} ${i.unit})`).join(', ')}`,
-          data: criticalItems as any,
+          data: insightData('inventory', criticalItems),
           expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
         },
       })
@@ -85,7 +86,7 @@ export async function GET(req: Request) {
           severity: 'WARNING',
           title: 'Reorder Level Reached',
           description: `${approachingItems.length} item(s) at reorder level: ${approachingItems.map((i) => `${i.name} (${i.currentStock} ${i.unit})`).join(', ')}. Consider placing purchase orders.`,
-          data: approachingItems as any,
+          data: insightData('inventory', approachingItems),
           expiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000),
         },
       })
@@ -101,11 +102,14 @@ export async function GET(req: Request) {
           severity: 'WARNING',
           title: 'Batches Expiring Soon',
           description: `${expiringBatches.length} batch(es) expiring within 30 days: ${expiringBatches.map((b) => `${b.item.name} (exp: ${b.expiryDate?.toISOString().split('T')[0]})`).join(', ')}. Use FEFO priority.`,
-          data: expiringBatches.map((b) => ({
-            item: b.item.name,
-            expiryDate: b.expiryDate?.toISOString().split('T')[0],
-            remainingQty: b.remainingQty,
-          })) as any,
+          data: insightData(
+            'inventory',
+            expiringBatches.map((b) => ({
+              item: b.item.name,
+              expiryDate: b.expiryDate?.toISOString().split('T')[0],
+              remainingQty: b.remainingQty,
+            }))
+          ),
           expiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000),
         },
       })
@@ -153,7 +157,7 @@ export async function GET(req: Request) {
             severity: 'INFO',
             title: 'Weekly Inventory Forecast',
             description: `Top consumed items this month:\n${topItems.join('\n')}`,
-            data: highUsageItems as any,
+            data: insightData('inventory', highUsageItems),
             expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
           },
         })

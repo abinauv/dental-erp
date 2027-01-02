@@ -13,6 +13,7 @@
  * that surfaces in the Insights Panel on the dashboard.
  */
 
+import { insightData } from '@/lib/ai/insight-access'
 import { prisma } from '@/lib/prisma'
 
 // ---------------------------------------------------------------------------
@@ -89,6 +90,7 @@ function insightExpiry(hours: number) {
 }
 
 async function createInsight(
+  source: EventType,
   hospitalId: string,
   category: string,
   severity: string,
@@ -105,7 +107,7 @@ async function createInsight(
       severity: severity as 'INFO' | 'WARNING' | 'CRITICAL',
       title,
       description,
-      data: data as object,
+      data: insightData(source, data),
       expiresAt: insightExpiry(ttlHours),
     },
   })
@@ -116,6 +118,7 @@ async function createInsight(
 // ---------------------------------------------------------------------------
 async function onTreatmentCompleted(hospitalId: string, payload: Record<string, unknown>) {
   await createInsight(
+    'treatment.completed',
     hospitalId,
     'REVENUE',
     'INFO',
@@ -128,6 +131,7 @@ async function onTreatmentCompleted(hospitalId: string, payload: Record<string, 
 
 async function onAppointmentNoShow(hospitalId: string, payload: Record<string, unknown>) {
   await createInsight(
+    'appointment.no_show',
     hospitalId,
     'PATIENT',
     'WARNING',
@@ -141,6 +145,7 @@ async function onAppointmentNoShow(hospitalId: string, payload: Record<string, u
 async function onInventoryBelowReorder(hospitalId: string, payload: Record<string, unknown>) {
   const isZero = Number(payload.currentStock) === 0
   await createInsight(
+    'inventory.below_reorder',
     hospitalId,
     'INVENTORY',
     isZero ? 'CRITICAL' : 'WARNING',
@@ -153,6 +158,7 @@ async function onInventoryBelowReorder(hospitalId: string, payload: Record<strin
 
 async function onLabOrderDelayed(hospitalId: string, payload: Record<string, unknown>) {
   await createInsight(
+    'lab_order.delayed',
     hospitalId,
     'OPERATIONAL',
     'CRITICAL',
@@ -166,6 +172,7 @@ async function onLabOrderDelayed(hospitalId: string, payload: Record<string, unk
 async function onPaymentReceived(hospitalId: string, payload: Record<string, unknown>) {
   if (Number(payload.amount || 0) > 5000) {
     await createInsight(
+      'payment.received',
       hospitalId,
       'REVENUE',
       'INFO',
@@ -179,6 +186,7 @@ async function onPaymentReceived(hospitalId: string, payload: Record<string, unk
 
 async function onPatientCreated(hospitalId: string, payload: Record<string, unknown>) {
   await createInsight(
+    'patient.created',
     hospitalId,
     'PATIENT',
     'INFO',

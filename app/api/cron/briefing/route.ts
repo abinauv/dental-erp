@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { insightData } from '@/lib/ai/insight-access'
 import { getAISettings } from '@/lib/ai/settings'
 import { runAsAuditActor } from '@/lib/audit-context'
 
@@ -118,7 +119,7 @@ export async function GET(req: Request) {
           severity: 'INFO',
           title: `Morning Briefing – ${todayStr}`,
           description: content,
-          data: dataPayload as any,
+          data: insightData('briefing', dataPayload),
           expiresAt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
         },
       })

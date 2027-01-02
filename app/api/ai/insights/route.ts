@@ -5,6 +5,7 @@ import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { extractJSON } from '@/lib/ai/openrouter'
 import { translateError } from '@/lib/i18n/api-messages'
+import { insightData, mayReadInsight } from '@/lib/ai/insight-access'
 
 /**
  * GET /api/ai/insights – fetch recent, non-dismissed insights
@@ -12,7 +13,20 @@ import { translateError } from '@/lib/i18n/api-messages'
  * PUT  /api/ai/insights – dismiss or mark action-taken on an insight
  */
 
-// GET – list insights
+/** What the page gets. Not `data`: it holds the figures of the whole clinic. */
+const SHOWN = {
+  id: true,
+  category: true,
+  severity: true,
+  title: true,
+  description: true,
+  dismissed: true,
+  actionTaken: true,
+  createdAt: true,
+  expiresAt: true,
+} as const
+
+// GET – list the insights that the person's role may read
 export async function GET(req: NextRequest) {
   const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !user || !hospitalId)
@@ -29,10 +43,17 @@ export async function GET(req: NextRequest) {
   const insights = await prisma.aIInsight.findMany({
     where,
     orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
-    take: 20,
+    // More than are shown, as many are for admins only. They expire within a week.
+    take: 200,
+    select: { ...SHOWN, data: true },
   })
 
-  return NextResponse.json({ insights })
+  return NextResponse.json({
+    insights: insights
+      .filter((insight) => mayReadInsight(insight, user.role))
+      .slice(0, 20)
+      .map(({ data: _data, ...shown }) => shown),
+  })
 }
 
 // POST – generate fresh insights via AI
@@ -132,9 +153,10 @@ Respond ONLY with a JSON array of insight objects:
           severity: (ins.severity as any) || 'INFO',
           title: ins.title,
           description: ins.description,
-          data: dataSnapshot as any,
+          data: insightData('analysis', dataSnapshot),
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
         },
+        select: SHOWN,
       })
     )
   )
