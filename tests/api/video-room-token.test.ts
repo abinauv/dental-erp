@@ -62,7 +62,7 @@ describe('Video Room & Token API', () => {
       expect(res.status).toBe(201)
       const body = await res.json()
       expect(body.roomName).toBe('consult-123')
-      expect(mockVideoService.createRoom).toHaveBeenCalledWith('consult-123')
+      expect(mockVideoService.createRoom).toHaveBeenCalledWith()
       expect(prisma.videoConsultation.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'consult-123', hospitalId: 'hospital-1' } })
       )

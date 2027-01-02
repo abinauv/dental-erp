@@ -9,13 +9,14 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Get a single video consultation with full details.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
 
   const { id } = await params
 
   const consultation = await prisma.videoConsultation.findFirst({
     where: { id, hospitalId },
+    omit: { recordingUrl: true },
     include: {
       patient: {
         select: {
@@ -196,6 +197,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const updated = await prisma.videoConsultation.update({
     where: { id },
     data,
+    omit: { roomUrl: true, roomName: true, recordingUrl: true },
     include: {
       patient: { select: { id: true, firstName: true, lastName: true } },
       doctor: { select: { id: true, firstName: true, lastName: true } },
