@@ -11,6 +11,8 @@ before it are not itemized here; see the git history and the
 
 ## [Unreleased]
 
+## [3.6.0] - 2027-01-02
+
 Allergies can be recorded at last, and stay in view wherever a patient is treated. The
 medical history is shown by role, cancelling an invoice keeps it, and online payments are
 offered through Razorpay only. One small database migration.
