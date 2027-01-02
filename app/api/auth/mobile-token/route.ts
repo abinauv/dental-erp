@@ -60,16 +60,22 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const user = await prisma.user.findUnique({
+    // The password is checked before anything else about the account is read, so
+    // that every refusal takes the same steps.
+    const account = await prisma.user.findUnique({
       where: { email },
-      include: {
-        staff: true,
-        hospital: true,
-      },
+      select: { id: true, password: true, isActive: true },
     })
 
-    const passwordMatch = await verifyPassword(password, user?.password || NO_ACCOUNT_HASH)
-    if (!user || !user.isActive || !passwordMatch) {
+    const passwordMatch = await verifyPassword(password, account?.password || NO_ACCOUNT_HASH)
+    const user =
+      account?.isActive && passwordMatch
+        ? await prisma.user.findUnique({
+            where: { id: account.id },
+            include: { staff: true, hospital: true },
+          })
+        : null
+    if (!user?.isActive) {
       return NextResponse.json(
         { error: await translateError('Invalid credentials') },
         { status: 401 }
