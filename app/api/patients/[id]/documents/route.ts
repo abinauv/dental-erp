@@ -6,10 +6,11 @@ import { buildStorageKey, getStorage } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { DOCUMENT_KINDS, checkUpload, originalNameFor } from '@/lib/file-safety'
+import { withoutClinicalText } from '@/lib/medical-history'
 
 // GET /api/patients/[id]/documents - Get all documents for a patient
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -72,7 +73,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     return NextResponse.json({
       success: true,
-      documents,
+      documents: documents.map((document) => ({
+        ...document,
+        treatment: document.treatment && withoutClinicalText(document.treatment, user.role),
+      })),
     })
   } catch (error: any) {
     logger.error({ err: error }, 'Error fetching documents:')

@@ -4,10 +4,11 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { handleCancellationWaitlist } from '@/lib/services/smart-scheduler'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { medicalHistoryFor } from '@/lib/medical-history'
 
 // GET - Get single appointment
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -32,16 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             email: true,
             address: true,
             city: true,
-            medicalHistory: {
-              select: {
-                hasAllergies: true,
-                drugAllergies: true,
-                hasDiabetes: true,
-                hasHypertension: true,
-                hasHeartDisease: true,
-                currentMedications: true,
-              },
-            },
+            medicalHistory: true,
           },
         },
         doctor: {
@@ -80,7 +72,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       )
     }
 
-    return NextResponse.json(appointment)
+    const { medicalHistory, ...patient } = appointment.patient
+    return NextResponse.json({
+      ...appointment,
+      patient: { ...patient, ...medicalHistoryFor(medicalHistory, user.role) },
+    })
   } catch (error) {
     logger.error({ err: error }, 'Error fetching appointment:')
     return NextResponse.json(

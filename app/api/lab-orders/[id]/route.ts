@@ -4,13 +4,14 @@ import { prisma } from '@/lib/prisma'
 import { LabOrderStatus, QualityCheckStatus } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { ALERT_SELECT, medicalHistoryFor } from '@/lib/medical-history'
 
 // Only orders that have not been sent anywhere yet may be removed.
 const DELETABLE_STATUSES: LabOrderStatus[] = [LabOrderStatus.CREATED, LabOrderStatus.CANCELLED]
 
 // GET - Fetch single lab order by ID
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'LAB_TECH'])
 
   if (error || !hospitalId) {
     return (
@@ -41,6 +42,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             lastName: true,
             phone: true,
             email: true,
+            // For whoever handles the impression: allergies and infection risks
+            medicalHistory: { select: ALERT_SELECT },
           },
         },
         history: {
@@ -86,6 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         patientName: `${patient.firstName} ${patient.lastName}`,
         patientPhone: patient.phone,
         patientEmail: patient.email,
+        ...medicalHistoryFor(patient.medicalHistory, user.role),
         createdByName: createdByUser?.name ?? null,
         history: history.map(({ changedByUser, ...h }) => ({
           ...h,

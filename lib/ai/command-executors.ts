@@ -7,6 +7,7 @@
 import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
+import { medicalAccess, medicalHistoryFor, medicalNotes } from '@/lib/medical-history'
 import { getTaxProvider } from '@/lib/tax'
 import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
@@ -1310,7 +1311,11 @@ export async function execDailySummary(hospitalId: string) {
 // 10. PATIENT DETAILS (deep look-up, extended version of check_patient)
 // ---------------------------------------------------------------------------
 
-export async function execCheckPatient(params: Record<string, string>, hospitalId: string) {
+export async function execCheckPatient(
+  params: Record<string, string>,
+  hospitalId: string,
+  role: string
+) {
   const q = params.query
   const patient = await prisma.patient.findFirst({
     where: {
@@ -1331,15 +1336,7 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
   })
   if (!patient) return { success: false, message: `Patient "${q}" not found.` }
 
-  const flags: string[] = []
-  if (patient.medicalHistory) {
-    const h = patient.medicalHistory
-    if (h.drugAllergies) flags.push(`Allergies: ${h.drugAllergies}`)
-    if (h.hasDiabetes) flags.push('Diabetes')
-    if (h.hasHypertension) flags.push('Hypertension')
-    if (h.isPregnant) flags.push('Pregnant')
-    if (h.hasBleedingDisorder) flags.push('Bleeding Disorder')
-  }
+  const { medicalHistory } = medicalHistoryFor(patient.medicalHistory, role)
 
   return {
     success: true,
@@ -1350,7 +1347,7 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
       phone: patient.phone,
       gender: patient.gender,
       email: patient.email,
-      medicalFlags: flags,
+      medicalHistory: medicalNotes(medicalHistory, medicalAccess(role)),
       outstandingBalance: `₹${patient.invoices.reduce((s, i) => s + Number(i.balanceAmount), 0).toLocaleString('en-IN')}`,
       recentAppointments: patient.appointments.map(
         (a) => `${a.scheduledDate.toISOString().split('T')[0]} – ${a.appointmentType} (${a.status})`
@@ -1399,7 +1396,7 @@ export async function executeIntent(
     case 'search_patients':
       return execSearchPatients(params, hospitalId)
     case 'check_patient':
-      return execCheckPatient(params, hospitalId)
+      return execCheckPatient(params, hospitalId, role)
 
     // Appointments
     case 'book_appointment':

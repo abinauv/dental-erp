@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { listLimit } from '@/lib/list-limit'
 import { seesCharges } from '@/lib/patient-privacy'
+import { medicalAccess } from '@/lib/medical-history'
 
 interface TimelineEvent {
   id: string
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const offset = offsetParam ? parseInt(offsetParam) : 0
 
     const withCharges = seesCharges(user.role)
+    const withDiagnosis = medicalAccess(user.role) === 'full'
     const events: TimelineEvent[] = []
 
     // Fetch appointments
@@ -112,7 +114,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             category: treatment.procedure.category,
             toothNumbers: treatment.toothNumbers,
             cost: withCharges ? treatment.cost : undefined,
-            diagnosis: treatment.diagnosis,
+            diagnosis: withDiagnosis ? treatment.diagnosis : undefined,
           },
         })
       })
@@ -212,7 +214,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             ? `by Dr. ${rx.doctor.firstName} ${rx.doctor.lastName}`
             : undefined,
           metadata: {
-            diagnosis: rx.diagnosis,
+            diagnosis: withDiagnosis ? rx.diagnosis : undefined,
           },
         })
       })

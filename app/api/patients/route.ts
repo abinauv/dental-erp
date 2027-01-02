@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole, checkPatientLimit } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { redactPatient } from '@/lib/patient-privacy'
+import { medicalHistoryFor } from '@/lib/medical-history'
 
 // Generate unique patient ID for the hospital
 async function generatePatientId(hospitalId: string): Promise<string> {
@@ -112,7 +114,7 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new patient
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
@@ -217,7 +219,13 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json(patient, { status: 201 })
+    // Whoever registers a patient may record the history, but reads back only what
+    // their role sees.
+    const { medicalHistory: recorded, ...rest } = redactPatient(patient, user.role)
+    return NextResponse.json(
+      { ...rest, ...medicalHistoryFor(recorded, user.role) },
+      { status: 201 }
+    )
   } catch (error) {
     logger.error({ err: error }, 'Error creating patient:')
     return NextResponse.json(

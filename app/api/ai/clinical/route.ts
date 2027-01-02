@@ -21,6 +21,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { medicalAccess } from '@/lib/medical-history'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -49,6 +50,10 @@ export async function POST(req: NextRequest) {
 
   switch (body.type) {
     case 'patient_summary':
+      // It draws on the risk score, and with it on the medical history.
+      if (medicalAccess(user.role) !== 'full') {
+        return NextResponse.json({ error: await translateError('Forbidden') }, { status: 403 })
+      }
       return patientSummary(hospitalId!, body)
     case 'drug_check':
       // It answers from the medical history, for those who treat the patient.

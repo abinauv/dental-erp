@@ -5,6 +5,7 @@ import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { redactPatient, seesCharges, seesIdNumber } from '@/lib/patient-privacy'
+import { medicalHistoryFor, withoutClinicalText } from '@/lib/medical-history'
 
 // GET /api/patients/[id] - Get a specific patient with all details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -85,15 +86,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const withCharges = seesCharges(user.role)
-    const { invoices, ...rest } = redactPatient(patient, user.role)
+    const { invoices, medicalHistory, treatments, ...rest } = redactPatient(patient, user.role)
 
     return NextResponse.json({
       success: true,
       patient: {
         ...rest,
-        treatments: withCharges
-          ? rest.treatments
-          : rest.treatments.map(({ cost: _cost, ...treatment }) => treatment),
+        ...medicalHistoryFor(medicalHistory, user.role),
+        treatments: treatments
+          .map((treatment) => withoutClinicalText(treatment, user.role))
+          .map(({ cost, ...treatment }) => (withCharges ? { cost, ...treatment } : treatment)),
         // Left out, not empty: the page hides its billing tab then.
         ...(withCharges && { invoices }),
       },
