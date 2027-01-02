@@ -2390,6 +2390,7 @@
       "itemLine": "{description} x{quantity}",
       "paymentHistory": "Payment History",
       "paymentLine": "{no} — {method} — {date}",
+      "refunded": "{amount} of {total} refunded",
       "payOnline": "Pay {amount} Online",
       "pageOf": "Page {page} of {total}"
     },
