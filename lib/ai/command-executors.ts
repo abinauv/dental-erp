@@ -8,6 +8,7 @@ import { Prisma } from '@/lib/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { nextPaymentNo, retryTakenNumber } from '@/lib/payment-number'
 import { medicalAccess, medicalHistoryFor, medicalNotes } from '@/lib/medical-history'
+import { seesCharges } from '@/lib/patient-privacy'
 import { getTaxProvider } from '@/lib/tax'
 import { INTENT_ROLES, mayRunIntent } from './intent-permissions'
 
@@ -1247,7 +1248,9 @@ export async function execShowStaff(hospitalId: string) {
 // 9. DAILY SUMMARY / ANALYTICS
 // ---------------------------------------------------------------------------
 
-export async function execDailySummary(hospitalId: string) {
+export async function execDailySummary(hospitalId: string, role: string) {
+  // As on the dashboard: money is for the roles with Billing or Reports.
+  const withMoney = seesCharges(role)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const tomorrow = new Date(today)
@@ -1272,12 +1275,16 @@ export async function execDailySummary(hospitalId: string) {
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'COMPLETED' } }),
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'CANCELLED' } }),
     prisma.appointment.count({ where: { hospitalId, scheduledDate: today, status: 'NO_SHOW' } }),
-    prisma.invoice.count({ where: { hospitalId, status: { in: ['PENDING', 'PARTIALLY_PAID'] } } }),
-    prisma.invoice.count({ where: { hospitalId, status: 'OVERDUE' } }),
-    prisma.payment.aggregate({
-      where: { hospitalId, paymentDate: { gte: today, lt: tomorrow }, status: 'COMPLETED' },
-      _sum: { amount: true },
-    }),
+    withMoney &&
+      prisma.invoice.count({
+        where: { hospitalId, status: { in: ['PENDING', 'PARTIALLY_PAID'] } },
+      }),
+    withMoney && prisma.invoice.count({ where: { hospitalId, status: 'OVERDUE' } }),
+    withMoney &&
+      prisma.payment.aggregate({
+        where: { hospitalId, paymentDate: { gte: today, lt: tomorrow }, status: 'COMPLETED' },
+        _sum: { amount: true },
+      }),
     prisma.inventoryItem
       .findMany({
         where: { hospitalId, isActive: true },
@@ -1302,11 +1309,14 @@ export async function execDailySummary(hospitalId: string) {
         noShow: noShowToday,
         remaining: todayAppointments - completedToday - cancelledToday - noShowToday,
       },
-      billing: {
-        todayCollected: `₹${Number(todayRevenue._sum.amount || 0).toLocaleString('en-IN')}`,
-        pendingInvoices,
-        overdueInvoices,
-      },
+      // The words keep the AI from calling it zero
+      billing: todayRevenue
+        ? {
+            todayCollected: `₹${Number(todayRevenue._sum.amount || 0).toLocaleString('en-IN')}`,
+            pendingInvoices,
+            overdueInvoices,
+          }
+        : 'not shown to this role',
       lowStockItems: lowStockCount,
       activeLabOrders,
     },
@@ -1354,7 +1364,9 @@ export async function execCheckPatient(
       gender: patient.gender,
       email: patient.email,
       medicalHistory: medicalNotes(medicalHistory, medicalAccess(role)),
-      outstandingBalance: `₹${patient.invoices.reduce((s, i) => s + Number(i.balanceAmount), 0).toLocaleString('en-IN')}`,
+      outstandingBalance: seesCharges(role)
+        ? `₹${patient.invoices.reduce((s, i) => s + Number(i.balanceAmount), 0).toLocaleString('en-IN')}`
+        : 'not shown to this role',
       recentAppointments: patient.appointments.map(
         (a) => `${a.scheduledDate.toISOString().split('T')[0]} – ${a.appointmentType} (${a.status})`
       ),
@@ -1474,7 +1486,7 @@ export async function executeIntent(
 
     // Analytics
     case 'daily_summary':
-      return execDailySummary(hospitalId)
+      return execDailySummary(hospitalId, role)
 
     default:
       return null

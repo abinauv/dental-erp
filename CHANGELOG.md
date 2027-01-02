@@ -31,6 +31,10 @@ offered through Razorpay only. One small database migration.
   do the AI's suggestions. The AI's stock forecast, which receptionists could call, and its
   patient segments with what each patient paid, which doctors could call, are for admins,
   like the pages they belong to.
+- **The dashboard shows revenue to the roles with Billing or Reports only**: admins,
+  doctors, receptionists and accountants. Lab technicians saw it too, on the dashboard and
+  in the AI chat's daily summary. They now get a dashboard without money and without
+  buttons to pages that they can't open.
 
 ### Added
 
@@ -108,6 +112,9 @@ offered through Razorpay only. One small database migration.
   certain internet connections, use your firewall, a VPN or your reverse proxy.
 - **Accountants and lab technicians see less of a patient's record now.** If someone
   needs the whole history for their work, an admin can change their role under Staff.
+- **Lab technicians no longer see revenue on the dashboard.** There is nothing to set up.
+  For a program of your own that reads `/api/dashboard/stats`: the answer says so in
+  `moneyAccess` (`full` or `none`), and the amounts are missing then, not 0.
 - **Do you use PhonePe or Paytm?** Compare the payments in its dashboard with your
   invoices, and record the missing ones on the invoice. Once you switch it off, it can't
   be switched on again for now.

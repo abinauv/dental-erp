@@ -5,6 +5,7 @@ import { startOfDay, endOfDay, startOfMonth, endOfMonth, subDays, subMonths } fr
 import { logger } from '@/lib/logger'
 import { ceilToUTCDay } from '@/lib/date-column'
 import { translateError } from '@/lib/i18n/api-messages'
+import { seesCharges } from '@/lib/patient-privacy'
 
 // Helper function to convert BigInt to Number in query results
 function convertBigIntToNumber(obj: any): any {
@@ -23,14 +24,19 @@ function convertBigIntToNumber(obj: any): any {
 }
 
 // GET /api/dashboard/stats - Get dashboard statistics
+//
+// Money is for the roles with Billing or Reports. For the others it isn't even read:
+// those fields are missing and `moneyAccess` says 'none'. A missing figure never means 0.
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
   }
+
+  const withMoney = seesCharges(user.role)
 
   try {
     const now = new Date()
@@ -123,9 +129,10 @@ export async function GET(req: NextRequest) {
         }),
 
         // Revenue: all time, this month, today, last month
-        prisma.$queryRaw<
-          { total: unknown; thisMonth: unknown; today: unknown; prevMonth: unknown }[]
-        >`
+        withMoney &&
+          prisma.$queryRaw<
+            { total: unknown; thisMonth: unknown; today: unknown; prevMonth: unknown }[]
+          >`
         SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
           SUM(amount) as total,
           SUM(IF(createdAt >= ${monthStart} AND createdAt <= ${monthEnd}, amount, 0)) as thisMonth,
@@ -137,18 +144,20 @@ export async function GET(req: NextRequest) {
       `,
 
         // Pending payments
-        prisma.invoice.aggregate({
-          where: {
-            hospitalId,
-            status: { in: ['PENDING', 'PARTIALLY_PAID'] },
-          },
-          _sum: {
-            totalAmount: true,
-          },
-        }),
+        withMoney &&
+          prisma.invoice.aggregate({
+            where: {
+              hospitalId,
+              status: { in: ['PENDING', 'PARTIALLY_PAID'] },
+            },
+            _sum: {
+              totalAmount: true,
+            },
+          }),
 
         // Last 7 days revenue (daily breakdown)
-        prisma.$queryRaw`
+        withMoney &&
+          prisma.$queryRaw`
         SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
           DATE(createdAt) as date,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
@@ -161,7 +170,8 @@ export async function GET(req: NextRequest) {
       `,
 
         // Last 6 months revenue (monthly breakdown)
-        prisma.$queryRaw`
+        withMoney &&
+          prisma.$queryRaw`
         SELECT /*+ INDEX(\`Payment\` \`Payment_hospitalId_status_createdAt_amount_idx\`) */
           DATE_FORMAT(createdAt, '%Y-%m') as month,
           CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
@@ -275,7 +285,7 @@ export async function GET(req: NextRequest) {
       pendingAppointments,
       completedAppointmentsToday,
       pendingAppointmentsToday,
-      [revenue],
+      revenueRows,
       pendingPayments,
       rawLast7DaysRevenue,
       rawLast6MonthsRevenue,
@@ -290,13 +300,15 @@ export async function GET(req: NextRequest) {
     const totalPatients = Number(patientCounts?.total ?? 0)
     const newPatientsThisMonth = Number(patientCounts?.thisMonth ?? 0)
     const prevMonthPatients = Number(patientCounts?.prevMonth ?? 0)
+    const [revenue] = revenueRows || []
     const thisMonthRevenue = Number(revenue?.thisMonth ?? 0)
     const prevMonthRevenue = Number(revenue?.prevMonth ?? 0)
 
     // Convert BigInt values from raw SQL queries
-    const last7DaysRevenue = convertBigIntToNumber(rawLast7DaysRevenue)
-    const last6MonthsRevenue = convertBigIntToNumber(rawLast6MonthsRevenue)
-    const topProcedures = convertBigIntToNumber(rawTopProcedures)
+    const topProcedures = convertBigIntToNumber(rawTopProcedures).map(
+      ({ revenue, ...procedure }: { revenue: number }) =>
+        withMoney ? { ...procedure, revenue } : procedure
+    )
     const lowStockItems = convertBigIntToNumber(rawLowStockItems)
 
     // Calculate growth percentages
@@ -314,6 +326,7 @@ export async function GET(req: NextRequest) {
 
     // Format response
     const stats = {
+      moneyAccess: withMoney ? 'full' : 'none',
       overview: {
         totalPatients,
         newPatientsThisMonth,
@@ -324,15 +337,19 @@ export async function GET(req: NextRequest) {
         pendingAppointments,
         completedAppointmentsToday,
         pendingAppointmentsToday,
-        thisMonthRevenue,
-        todayRevenue: Number(revenue?.today ?? 0),
-        revenueGrowth: parseFloat(revenueGrowth.toFixed(1)),
-        pendingPayments: Number(pendingPayments._sum.totalAmount || 0),
-        totalRevenue: Number(revenue?.total ?? 0),
+        ...(withMoney && {
+          thisMonthRevenue,
+          todayRevenue: Number(revenue?.today ?? 0),
+          revenueGrowth: parseFloat(revenueGrowth.toFixed(1)),
+          pendingPayments: Number((pendingPayments && pendingPayments._sum.totalAmount) || 0),
+          totalRevenue: Number(revenue?.total ?? 0),
+        }),
       },
       charts: {
-        last7DaysRevenue,
-        last6MonthsRevenue,
+        ...(withMoney && {
+          last7DaysRevenue: convertBigIntToNumber(rawLast7DaysRevenue),
+          last6MonthsRevenue: convertBigIntToNumber(rawLast6MonthsRevenue),
+        }),
         appointmentsByStatus: appointmentsByStatus.map((item: any) => ({
           status: item.status,
           count: item._count.status,

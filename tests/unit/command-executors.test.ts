@@ -336,7 +336,7 @@ describe('Command Executors', () => {
       ;(prisma.inventoryItem.findMany as any).mockResolvedValue(findManyResult)
       ;(prisma.labOrder.count as any).mockResolvedValue(3)
 
-      const result = await execDailySummary('h1')
+      const result = await execDailySummary('h1', 'ADMIN')
       expect(result.success).toBe(true)
       expect(result.summary).toBeDefined()
       expect(result.summary.totalPatients).toBe(100)
