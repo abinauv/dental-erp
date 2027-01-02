@@ -105,7 +105,7 @@ export function AllergyDialog({ patientId, record, onRecord, onClose }: AllergyD
               {t(message)}
             </p>
           )}
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               {tCommon('actions.cancel')}
             </Button>

@@ -156,9 +156,13 @@ export default function PrescriptionDetailPage() {
             </Button>
           </div>
         </div>
-        {/* On screen only: the printed sheet goes to the pharmacy. */}
-        <PatientAllergies patientId={prescription.patient.id} />
       </div>
+
+      {/* On screen only: the printed sheet goes to the pharmacy. */}
+      <PatientAllergies
+        patientId={prescription.patient.id}
+        className="mx-auto mb-6 w-[calc(100%-3rem)] max-w-[53rem]"
+      />
 
       {/* Printable prescription */}
       <div
