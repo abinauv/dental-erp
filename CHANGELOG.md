@@ -13,8 +13,10 @@ before it are not itemized here; see the git history and the
 
 ## [3.3.3] - 2027-01-02
 
-Importing a file could save wrong birth dates without a warning. If you have ever
-imported one, please update and check your dates. No database migration.
+Two fixes that matter for your patients' safety. Importing a file could save wrong
+birth dates without a warning, and the AI drug check didn't know the patient's
+allergies. If you have ever imported a file, please update and check your dates. No
+database migration.
 
 ### Fixed
 
@@ -35,6 +37,13 @@ imported one, please update and check your dates. No database migration.
   became 2049. For birth dates it is now 1949, and one written as 2049 is reported
   in the check step and left empty. Other dates, such as due dates, may still be in
   the future.
+- **The AI drug check in the treatment form didn't know the patient's allergies.** It
+  never got the recorded allergies, illnesses and medicines, and could answer "No
+  interactions detected" for a drug the patient is allergic to. It said the same when
+  the AI's answer couldn't be read. Now it gets what is recorded, warns when nothing
+  is, and shows an error when there is no clear answer. An answer also disappears when
+  you type another drug or choose another patient, and Enter no longer saves the
+  treatment.
 
 ### Upgrading
 
@@ -47,6 +56,9 @@ imported one, please update and check your dates. No database migration.
   had two-digit years, as Excel often writes them in CSV files.
 - The guide [Checking dates from imported files](docs/IMPORTED_DATES.md) shows how to
   find these records and correct them, and what can't be found.
+- **Using AI?** The drug check now sends your AI provider the patient's age and recorded
+  allergies, illnesses and medicines, without the name. It remains an aid: the dentist
+  decides.
 
 ## [3.3.2] - 2027-01-02
 
