@@ -55,18 +55,21 @@ describe('Encryption (AES-256-GCM)', () => {
       expect(() => decrypt('abcdef')).toThrow('Invalid encrypted data format')
     })
 
-    it('throws on tampered ciphertext', () => {
-      const encrypted = encrypt('sensitive data')
-      const parts = encrypted.split(':')
-      parts[1] = parts[1].slice(0, -2) + 'ff'
-      expect(() => decrypt(parts.join(':'))).toThrow()
-    })
+    // One bit of the last byte, so that it is a different value every time.
+    const flipLastBit = (hex: string) => {
+      const bytes = Buffer.from(hex, 'hex')
+      bytes[bytes.length - 1] ^= 1
+      return bytes.toString('hex')
+    }
 
-    it('throws on tampered auth tag', () => {
-      const encrypted = encrypt('sensitive data')
-      const parts = encrypted.split(':')
-      parts[2] = '0'.repeat(32)
-      expect(() => decrypt(parts.join(':'))).toThrow()
+    it.each([
+      ['initialization vector', 0],
+      ['ciphertext', 1],
+      ['auth tag', 2],
+    ])('throws on tampered %s', (_, part) => {
+      const parts = encrypt('sensitive data').split(':')
+      parts[part] = flipLastBit(parts[part])
+      expect(() => decrypt(parts.join(':'))).toThrow(/unable to authenticate/)
     })
   })
 
