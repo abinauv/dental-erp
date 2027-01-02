@@ -102,7 +102,8 @@ offered through Razorpay only. One small database migration.
 - **Record your patients' allergies.** Until somebody does, the line says "not recorded"
   for almost everybody. That is no fault: it means that the app doesn't know. Answers
   that patients gave on an intake form are still found under Forms on the patient's page;
-  they aren't taken over by themselves.
+  they aren't taken over by themselves. [docs/ALLERGIES.md](docs/ALLERGIES.md) is a short
+  guide for your team.
 - The update adds one column to the database, for the date on which somebody asked.
   `docker compose up -d` does that by itself. It also clears the AI summaries of
   patients, which may have said "no allergies"; the next visit to the patient's page

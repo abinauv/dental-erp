@@ -220,6 +220,7 @@ Email and SMS are set up per clinic in **Settings → Communications**; the
 | Guide                                    | What it covers                                               |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | [Self-hosting](SELF_HOSTING.md)          | Installing, HTTPS, email, backups, upgrades, troubleshooting |
+| [Allergies](docs/ALLERGIES.md)           | Where to record them, what the line says, and who sees it    |
 | [Development](docs/DEVELOPMENT.md)       | Running from source, the dev services, scripts, tests        |
 | [File storage](docs/STORAGE.md)          | Local disk or S3, and moving between them                    |
 | [Localization](docs/LOCALIZATION.md)     | Languages, tax systems, translating the UI and API messages  |
