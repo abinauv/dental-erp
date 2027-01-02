@@ -329,7 +329,7 @@ describe('recording allergies', () => {
     expect(sent()).toEqual([
       {
         allergies: expect.objectContaining({ status: 'ALLERGIC', drug: 'Penicillin' }),
-        askedAt: null,
+        seen: nothing,
       },
     ])
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -380,7 +380,7 @@ describe('recording allergies', () => {
     fireEvent.click(screen.getByRole('radio', { name: /No known allergies/ }))
     save()
     await waitFor(() => expect(sent()).toHaveLength(1))
-    expect(sent()[0].askedAt).toBeNull()
+    expect(sent()[0].seen).toEqual(nothing)
   })
 
   it('says when it was not saved, and keeps what was typed', async () => {

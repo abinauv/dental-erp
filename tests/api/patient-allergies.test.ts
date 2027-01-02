@@ -26,6 +26,8 @@ const penicillin = {
   materialAllergies: null,
   allergiesAskedAt: new Date(asked),
 }
+/** As the label got it, when the penicillin was recorded. */
+const seen = { status: 'ALLERGIC', drug: 'Penicillin', material: null, food: null, askedAt: asked }
 const recorded = (medicalHistory) =>
   prisma.patient.findFirst.mockResolvedValue({ id: 'p1', medicalHistory })
 const put = (body) =>
@@ -79,7 +81,7 @@ describe('GET /api/patients/[id]/allergies', () => {
       expect(body).toEqual({ medicalAccess })
       expect(prisma.patient.findFirst).not.toHaveBeenCalled()
     }
-    const saved = await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: asked })
+    const saved = await put({ allergies: { status: 'NONE_KNOWN' }, seen })
     expect(saved.status).toBe(canEdit ? 200 : 403)
   })
 
@@ -114,7 +116,7 @@ describe('PUT /api/patients/[id]/allergies', () => {
     recorded(null)
     const res = await put({
       allergies: { status: 'ALLERGIC', material: 'Latex' },
-      askedAt: null,
+      seen: { status: 'NOT_RECORDED', drug: null, material: null, food: null, askedAt: null },
     })
     expect(res.status).toBe(200)
     const { where, create, update } = prisma.medicalHistory.upsert.mock.calls[0][0]
@@ -132,7 +134,7 @@ describe('PUT /api/patients/[id]/allergies', () => {
 
   it('touches only the allergies of an existing history', async () => {
     recorded(penicillin)
-    await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: asked })
+    await put({ allergies: { status: 'NONE_KNOWN' }, seen })
     expect(Object.keys(prisma.medicalHistory.upsert.mock.calls[0][0].update).sort()).toEqual([
       'allergiesAskedAt',
       'drugAllergies',
@@ -144,24 +146,65 @@ describe('PUT /api/patients/[id]/allergies', () => {
 
   it('wants the substance', async () => {
     recorded(null)
-    const res = await put({ allergies: { status: 'ALLERGIC', drug: 'none' }, askedAt: null })
+    const res = await put({ allergies: { status: 'ALLERGIC', drug: 'none' } })
     expect(res.status).toBe(400)
     expect(prisma.medicalHistory.upsert).not.toHaveBeenCalled()
-    expect((await put({ askedAt: null })).status).toBe(400)
+    expect((await put({})).status).toBe(400)
     expect((await PUT(new Request('http://localhost/x', { method: 'PUT' }), ctx)).status).toBe(400)
   })
 
   it('does not overwrite what somebody else recorded in the meantime', async () => {
     recorded(penicillin)
-    const res = await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: null })
+    const res = await put({ allergies: { status: 'NONE_KNOWN' } })
     expect(res.status).toBe(409)
-    expect((await res.json()).allergies).toMatchObject({ status: 'ALLERGIC', drug: 'Penicillin' })
+    expect((await res.json()).allergies).toEqual(seen)
     expect(prisma.medicalHistory.upsert).not.toHaveBeenCalled()
+  })
+
+  it('notices a change of an old record, which has no date', async () => {
+    const old = { ...penicillin, allergiesAskedAt: null }
+    const sawOld = { ...seen, askedAt: null }
+    for (const [now, saw, status] of [
+      [old, sawOld, 200],
+      [{ ...old, drugAllergies: 'Penicillin, Aspirin' }, sawOld, 409],
+      [{ ...old, materialAllergies: 'Latex' }, sawOld, 409],
+      [{ ...old, hasAllergies: false, drugAllergies: null }, sawOld, 409],
+      [{ ...old, drugAllergies: null }, sawOld, 409],
+      [old, { ...sawOld, status: 'NOT_RECORDED', drug: null }, 409],
+    ]) {
+      recorded(now)
+      expect((await put({ allergies: { status: 'NONE_KNOWN' }, seen: saw })).status).toBe(status)
+    }
+  })
+
+  it('locks the patient before it reads, and writes in the same transaction', async () => {
+    const order = []
+    prisma.$queryRaw.mockImplementationOnce(async (sql, ...values) => {
+      order.push('lock')
+      expect(sql.join('?')).toMatch(/FROM `Patient` WHERE id = \? AND hospitalId = \? FOR UPDATE/)
+      expect(values).toEqual(['p1', 'h1'])
+    })
+    prisma.patient.findFirst.mockImplementationOnce(async () => {
+      order.push('read')
+      return { id: 'p1', medicalHistory: null }
+    })
+    prisma.medicalHistory.upsert.mockImplementationOnce(async ({ create }) => {
+      order.push('write')
+      return create
+    })
+    prisma.$transaction.mockImplementationOnce(async (work) => {
+      order.push('begin')
+      const result = await work(prisma)
+      order.push('commit')
+      return result
+    })
+    expect((await put({ allergies: { status: 'NONE_KNOWN' } })).status).toBe(200)
+    expect(order).toEqual(['begin', 'lock', 'read', 'write', 'commit'])
   })
 
   it('leaves another clinic’s patient alone', async () => {
     prisma.patient.findFirst.mockResolvedValueOnce(null)
-    expect((await put({ allergies: { status: 'NONE_KNOWN' }, askedAt: null })).status).toBe(404)
+    expect((await put({ allergies: { status: 'NONE_KNOWN' } })).status).toBe(404)
     expect(prisma.medicalHistory.upsert).not.toHaveBeenCalled()
     expect(prisma.patient.update).not.toHaveBeenCalled()
   })

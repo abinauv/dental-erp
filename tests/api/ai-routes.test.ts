@@ -73,6 +73,9 @@ vi.mock('@/lib/prisma', () => ({
     patientRiskScore: {
       findMany: vi.fn(),
     },
+    medicalHistory: {
+      findUnique: vi.fn(),
+    },
   },
 }))
 
@@ -1107,6 +1110,21 @@ describe('POST /api/ai/clinical', () => {
       expect(data.success).toBe(true)
       expect(data.data.summary).toContain('Alice Smith')
       expect(data.data.nextAction).toBe('Schedule follow-up')
+      expect(prisma.patient.update).toHaveBeenCalledOnce()
+
+      // Somebody recorded an allergy while the AI was writing: that summary isn't kept
+      vi.mocked(prisma.patient.update).mockClear()
+      vi.mocked(prisma.medicalHistory.findUnique).mockResolvedValueOnce({
+        updatedAt: new Date(),
+      } as any)
+      const again = await clinicalPOST(
+        new NextRequest('http://localhost/api/ai/clinical', {
+          method: 'POST',
+          body: JSON.stringify({ type: 'patient_summary', patientId: 'p1' }),
+        })
+      )
+      expect((await again.json()).cached).toBe(false)
+      expect(prisma.patient.update).not.toHaveBeenCalled()
     })
   })
 

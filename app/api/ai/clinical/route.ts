@@ -161,11 +161,18 @@ async function patientSummary(hospitalId: string, body: Record<string, unknown>)
 
     const data = safeParseJSON(response.content) ?? { summary: response.content }
 
-    // Cache the generated summary in the patient record
-    await prisma.patient.update({
-      where: { id: patientId },
-      data: { aiSummary: data as any, aiSummaryAt: new Date() },
+    // Cache the generated summary in the patient record, unless the medical history
+    // changed while the AI was writing: the summary doesn't know about that.
+    const history = await prisma.medicalHistory.findUnique({
+      where: { patientId },
+      select: { updatedAt: true },
     })
+    if (Number(history?.updatedAt ?? 0) === Number(patient.medicalHistory?.updatedAt ?? 0)) {
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: { aiSummary: data as any, aiSummaryAt: new Date() },
+      })
+    }
 
     return NextResponse.json({ success: true, data, cached: false })
   } catch (err) {

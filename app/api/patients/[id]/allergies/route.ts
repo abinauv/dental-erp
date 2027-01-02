@@ -9,14 +9,15 @@ import {
   allergyProblem,
   allergyRecord,
   infectionRisks,
+  sameAllergies,
   type AllergyInput,
 } from '@/lib/allergies'
 import { MEDICAL_ROLES, medicalAccess, medicalHistoryFor } from '@/lib/medical-history'
 
 type Context = { params: Promise<{ id: string }> }
 
-const find = (id: string, hospitalId: string) =>
-  prisma.patient.findFirst({
+const find = (db: Prisma.TransactionClient, id: string, hospitalId: string) =>
+  db.patient.findFirst({
     where: { id, hospitalId },
     select: { id: true, medicalHistory: true },
   })
@@ -35,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
   if (access === 'none') return NextResponse.json({ medicalAccess: access })
 
   try {
-    const patient = await find((await params).id, hospitalId)
+    const patient = await find(prisma, (await params).id, hospitalId)
     if (!patient) return fail('Patient not found', 404)
     const shown = medicalHistoryFor(patient.medicalHistory, user.role)
     return NextResponse.json({
@@ -50,9 +51,9 @@ export async function GET(_req: NextRequest, { params }: Context) {
   }
 }
 
-// PUT /api/patients/[id]/allergies — { allergies, askedAt }
-// `askedAt` is the date of the record the person was looking at. If somebody
-// recorded something else since, nothing is overwritten.
+// PUT /api/patients/[id]/allergies — { allergies, seen }
+// `seen` is the record the person was looking at. If somebody recorded something
+// else since, even in the same moment, nothing is overwritten.
 export async function PUT(req: NextRequest, { params }: Context) {
   const { error, hospitalId } = await requireAuthAndRole(MEDICAL_ROLES)
   if (error || !hospitalId) return error || fail('Unauthorized', 401)
@@ -73,27 +74,39 @@ export async function PUT(req: NextRequest, { params }: Context) {
       )
     }
 
-    const patient = await find(id, hospitalId)
-    if (!patient) return fail('Patient not found', 404)
-    const current = allergyRecord(patient.medicalHistory)
-    if (current.askedAt !== (body.askedAt ?? null)) {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        // One answer at a time. The patient's row is locked, because there may be no
+        // history yet. Nothing may be read before this: a transaction keeps seeing
+        // the database as it was at its first read.
+        await tx.$queryRaw`SELECT id FROM \`Patient\` WHERE id = ${id} AND hospitalId = ${hospitalId} FOR UPDATE`
+        const patient = await find(tx, id, hospitalId)
+        if (!patient) return null
+        const current = allergyRecord(patient.medicalHistory)
+        if (!sameAllergies(current, body.seen)) return { saved: false, allergies: current }
+
+        // The AI summary of the patient was written without this.
+        await tx.patient.update({
+          where: { id },
+          data: { aiSummary: Prisma.JsonNull, aiSummaryAt: null },
+        })
+        const columns = allergyColumns(input)
+        const history = await tx.medicalHistory.upsert({
+          where: { patientId: id },
+          create: { patientId: id, ...columns },
+          update: columns,
+        })
+        return { saved: true, allergies: allergyRecord(history) }
+      },
+      { maxWait: 10_000, timeout: 20_000 }
+    )
+    if (!result) return fail('Patient not found', 404)
+    if (!result.saved) {
       return fail('The allergies were changed in the meantime. Check them again.', 409, {
-        allergies: current,
+        allergies: result.allergies,
       })
     }
-
-    // The AI summary of the patient was written without this.
-    await prisma.patient.update({
-      where: { id },
-      data: { aiSummary: Prisma.JsonNull, aiSummaryAt: null },
-    })
-    const columns = allergyColumns(input)
-    const saved = await prisma.medicalHistory.upsert({
-      where: { patientId: id },
-      create: { patientId: id, ...columns },
-      update: columns,
-    })
-    return NextResponse.json({ allergies: allergyRecord(saved) })
+    return NextResponse.json({ allergies: result.allergies })
   } catch (err) {
     logger.error({ err }, 'Error saving allergies:')
     return fail('Failed to save the allergies', 500)

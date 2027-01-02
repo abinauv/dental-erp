@@ -95,6 +95,19 @@ export function allergyRecord(history: Partial<AllergyColumns> | null | undefine
   }
 }
 
+/**
+ * Whether what is recorded is still what somebody saw. The date alone isn't enough:
+ * records from before it existed have none, whatever they say. Having seen nothing
+ * is the same as having seen "not recorded".
+ */
+export function sameAllergies(now: AllergyRecord, seen?: Partial<AllergyRecord> | null): boolean {
+  return (
+    now.status === (seen?.status ?? 'NOT_RECORDED') &&
+    now.askedAt === (seen?.askedAt ?? null) &&
+    ALLERGY_KINDS.every((kind) => now[kind] === (seen?.[kind] ?? null))
+  )
+}
+
 export function infectionRisks(
   history: Partial<MedicalHistory> | null | undefined
 ): InfectionRisks {

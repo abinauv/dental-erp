@@ -57,7 +57,7 @@ export function AllergyDialog({ patientId, record, onRecord, onClose }: AllergyD
       const res = await fetch(`/api/patients/${patientId}/allergies`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allergies: value, askedAt: seen.askedAt }),
+        body: JSON.stringify({ allergies: value, seen }),
       })
       const data = await res.json().catch(() => null)
       if (res.ok && data?.allergies) {
